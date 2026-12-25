@@ -352,6 +352,20 @@ async def seed() -> None:
                         session, school, plans_by_code[plan_code], sub_status
                     )
                     campus = await _get_or_create_campus(session, school)
+                    north_campus = await session.scalar(
+                        select(Campus).where(Campus.school_id == school.id, Campus.code == "NORTH")
+                    )
+                    if north_campus is None:
+                        session.add(
+                            Campus(
+                                school_id=school.id,
+                                code="NORTH",
+                                name="North Campus",
+                                is_default=False,
+                                status="active",
+                            )
+                        )
+                        await session.flush()
                     await _get_or_create_year(session, school, campus)
 
                     roles_by_code = {}

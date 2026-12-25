@@ -158,17 +158,27 @@ def assert_can_delegate_permissions(
 
 
 def require_permission(action: str) -> Callable:
-    """FastAPI dependency enforcing an active staff permission in the current school."""
+    """FastAPI dependency enforcing an active staff permission in the current school/campus."""
 
     async def _dependency(
+        request: Request,
         tenant_db: tuple[AsyncSession, TenantContext] = Depends(get_tenant_db),
     ) -> tuple[AsyncSession, TenantContext]:
         session, tenant = tenant_db
-        if not await has_permission(session, tenant, action):
+        raw_campus = request.path_params.get("campus_id") or request.query_params.get("campus_id")
+        campus_id: uuid.UUID | None = None
+        if raw_campus:
+            try:
+                campus_id = uuid.UUID(str(raw_campus))
+            except ValueError:
+                campus_id = None
+        if not await has_permission(session, tenant, action, campus_id=campus_id):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail=f"Permission denied: {action}",
             )
+        if request.method not in ("GET", "HEAD", "OPTIONS"):
+            await writable(session, tenant.school_id)
         return session, tenant
 
     return _dependency
@@ -189,7 +199,12 @@ def school_grants(permissions: tuple[str, ...]):
 
 
 async def writable(db, school_id):
-    if (await get_school_entitlements(db, school_id)).subscription_status in {"suspended", "cancelled"}:
+    from app.modules.tenancy.models import School
+
+    school_status = await db.scalar(select(School.status).where(School.id == school_id))
+    if school_status in {"suspended", "cancelled"} or (
+        await get_school_entitlements(db, school_id)
+    ).subscription_status in {"suspended", "cancelled"}:
         raise HTTPException(403, "School is read-only")
 
 

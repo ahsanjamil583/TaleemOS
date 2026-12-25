@@ -1,7 +1,8 @@
+import secrets
 import uuid
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Response, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -22,7 +23,8 @@ from app.core.policy import (
     has_permission,
     require_permission,
 )
-from app.core.tenancy import TenantContext, get_tenant_db
+from app.core.tenancy import TenantContext, get_tenant_db, set_transaction_school_context
+from app.modules.auth.service import get_identity_adapter, hash_token
 from app.modules.rbac.schemas import (
     MembershipGrantSummary,
     MembershipGrantsUpdateRequest,
@@ -33,6 +35,11 @@ from app.modules.rbac.schemas import (
     RoleWithPermissions,
     SchoolBrandingSummary,
     SchoolContextResponse,
+    StaffInvitationCreateRequest,
+    StaffInvitationCreateResponse,
+    StaffInvitationRedeemRequest,
+    StaffInvitationRedeemResponse,
+    StaffInvitationSummary,
     StaffMembershipSummary,
 )
 from app.modules.setup.models import SchoolSetting
@@ -43,6 +50,7 @@ from app.modules.tenancy.models import (
     RoleGrant,
     RolePermission,
     School,
+    StaffInvitation,
     User,
 )
 
@@ -92,7 +100,7 @@ def _build_menu_items(
                 key="communications", label="Calendar & Circulars", path="/office/communications"
             )
         )
-    if "fees.collect" in permissions or "fees.refund" in permissions or "setup.manage" in permissions:
+    if "fees.collect" in permissions or "fees.refund" in permissions:
         items.append(MenuItemSummary(key="finance", label="Fees & Finance", path="/office/finance"))
     if "students.manage" in permissions or "setup.manage" in permissions:
         items.append(MenuItemSummary(key="documents", label="Templates & Cards", path="/office/documents"))
@@ -104,7 +112,7 @@ def _build_menu_items(
         items.append(MenuItemSummary(key="staff_ops", label="Staff & Timetable", path="/office/staff-ops"))
     if "attendance.submit" in permissions or "setup.manage" in permissions:
         items.append(MenuItemSummary(key="planning", label="Planning & Support", path="/office/planning"))
-    if "payroll.read" in permissions or "setup.manage" in permissions:
+    if "payroll.read" in permissions:
         items.append(MenuItemSummary(key="payroll", label="Payroll", path="/office/payroll"))
     if "setup.manage" in permissions or "students.manage" in permissions:
         items.append(MenuItemSummary(key="operations", label="Library & Stock", path="/office/operations"))
@@ -608,3 +616,247 @@ async def replace_membership_grants(
         metadata={"grant_count": len(created), "role_codes": [c.role_code for c in created]},
     )
     return created
+
+
+staff_invite_public_router = APIRouter(tags=["staff-invitations"])
+
+
+@router.get(
+    "/staff-invitations",
+    response_model=list[StaffInvitationSummary],
+    operation_id="listStaffInvitations",
+)
+async def list_staff_invitations(
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("staff.manage")),
+) -> list[StaffInvitationSummary]:
+    session, tenant = tenant_db
+    rows = (
+        await session.execute(
+            select(StaffInvitation, Role)
+            .join(Role, Role.id == StaffInvitation.role_id)
+            .where(StaffInvitation.school_id == tenant.school_id)
+            .order_by(StaffInvitation.created_at.desc())
+        )
+    ).all()
+    return [
+        StaffInvitationSummary(
+            id=inv.id,
+            school_id=inv.school_id,
+            email=inv.email,
+            full_name=inv.full_name,
+            role_id=role.id,
+            role_code=role.code,
+            role_name=role.name,
+            campus_id=inv.campus_id,
+            expires_at=inv.expires_at,
+            redeemed_at=inv.redeemed_at,
+            revoked_at=inv.revoked_at,
+            created_at=inv.created_at,
+        )
+        for inv, role in rows
+    ]
+
+
+@router.post(
+    "/staff-invitations",
+    response_model=StaffInvitationCreateResponse,
+    status_code=status.HTTP_201_CREATED,
+    operation_id="createStaffInvitation",
+)
+async def create_staff_invitation(
+    body: StaffInvitationCreateRequest,
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("staff.manage")),
+) -> StaffInvitationCreateResponse:
+    session, tenant = tenant_db
+    role = await session.scalar(
+        select(Role).where(Role.school_id == tenant.school_id, Role.id == body.role_id)
+    )
+    if role is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Role not found")
+
+    if body.campus_id is not None:
+        campus = await session.scalar(
+            select(Campus).where(Campus.school_id == tenant.school_id, Campus.id == body.campus_id)
+        )
+        if campus is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Campus not found")
+
+    raw_token = secrets.token_urlsafe(32)
+    inv = StaffInvitation(
+        school_id=tenant.school_id,
+        token_hash=hash_token(raw_token),
+        email=body.email.strip().lower(),
+        full_name=body.full_name.strip(),
+        role_id=role.id,
+        campus_id=body.campus_id,
+        section_id=body.section_id,
+        subject_id=body.subject_id,
+        invited_by_user_id=tenant.user_id,
+        expires_at=datetime.now(timezone.utc) + timedelta(days=7),
+    )
+    session.add(inv)
+    await session.flush()
+
+    await record_audit_event(
+        session,
+        school_id=tenant.school_id,
+        actor_user_id=tenant.user_id,
+        actor_context=tenant.context_type,
+        action="staff_invitation.created",
+        target_type="staff_invitation",
+        target_id=str(inv.id),
+        metadata={"email": inv.email, "role_code": role.code},
+    )
+    await session.commit()
+    return StaffInvitationCreateResponse(
+        invitation=StaffInvitationSummary(
+            id=inv.id,
+            school_id=inv.school_id,
+            email=inv.email,
+            full_name=inv.full_name,
+            role_id=role.id,
+            role_code=role.code,
+            role_name=role.name,
+            campus_id=inv.campus_id,
+            expires_at=inv.expires_at,
+            redeemed_at=inv.redeemed_at,
+            revoked_at=inv.revoked_at,
+            created_at=inv.created_at,
+        ),
+        invite_token=raw_token,
+    )
+
+
+@router.post(
+    "/staff-invitations/{invitation_id}/revoke",
+    status_code=status.HTTP_204_NO_CONTENT,
+    operation_id="revokeStaffInvitation",
+)
+async def revoke_staff_invitation(
+    invitation_id: uuid.UUID,
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("staff.manage")),
+) -> Response:
+    session, tenant = tenant_db
+    inv = await session.scalar(
+        select(StaffInvitation).where(
+            StaffInvitation.school_id == tenant.school_id,
+            StaffInvitation.id == invitation_id,
+        )
+    )
+    if inv is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Invitation not found")
+    if inv.redeemed_at is not None:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Invitation already redeemed")
+    inv.revoked_at = datetime.now(timezone.utc)
+    await session.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@staff_invite_public_router.post(
+    "/staff-invitations/{token}/redeem",
+    response_model=StaffInvitationRedeemResponse,
+    status_code=status.HTTP_201_CREATED,
+    operation_id="redeemStaffInvitation",
+)
+async def redeem_staff_invitation(
+    token: str,
+    body: StaffInvitationRedeemRequest,
+    request: Request,
+) -> StaffInvitationRedeemResponse:
+    settings = request.app.state.settings
+    session_factory = request.app.state.db_session_factory
+    adapter = get_identity_adapter(settings)
+    now = datetime.now(timezone.utc)
+    token_digest = hash_token(token.strip())
+
+    async with session_factory() as db:
+        inv = await db.scalar(
+            select(StaffInvitation).where(StaffInvitation.token_hash == token_digest)
+        )
+        if inv is None or inv.revoked_at is not None or inv.redeemed_at is not None or inv.expires_at <= now:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid, expired, or already redeemed staff invitation",
+            )
+
+        await set_transaction_school_context(db, inv.school_id, use_runtime_role=False)
+        school = await db.scalar(select(School).where(School.id == inv.school_id))
+        role = await db.scalar(select(Role).where(Role.id == inv.role_id))
+        assert school is not None and role is not None
+
+        user = await db.scalar(select(User).where(User.email == inv.email))
+        if user is None:
+            user = User(
+                email=inv.email,
+                full_name=inv.full_name,
+                password_hash=adapter.hash_password(body.password),
+                account_state="active",
+                email_verified_at=now,
+            )
+            db.add(user)
+            await db.flush()
+        elif not user.password_hash:
+            user.password_hash = adapter.hash_password(body.password)
+
+        membership = await db.scalar(
+            select(Membership).where(
+                Membership.school_id == inv.school_id,
+                Membership.user_id == user.id,
+                Membership.context_type == "staff",
+            )
+        )
+        if membership is None:
+            membership = Membership(
+                school_id=inv.school_id,
+                user_id=user.id,
+                context_type="staff",
+                status="active",
+            )
+            db.add(membership)
+            await db.flush()
+        else:
+            membership.status = "active"
+
+        existing_grant = await db.scalar(
+            select(RoleGrant).where(
+                RoleGrant.school_id == inv.school_id,
+                RoleGrant.membership_id == membership.id,
+                RoleGrant.role_id == role.id,
+                RoleGrant.campus_id == inv.campus_id,
+            )
+        )
+        if existing_grant is None:
+            db.add(
+                RoleGrant(
+                    school_id=inv.school_id,
+                    membership_id=membership.id,
+                    role_id=role.id,
+                    campus_id=inv.campus_id,
+                    section_id=inv.section_id,
+                    subject_id=inv.subject_id,
+                )
+            )
+
+        inv.redeemed_at = now
+        inv.redeemed_by_user_id = user.id
+        await db.flush()
+
+        await record_audit_event(
+            db,
+            school_id=inv.school_id,
+            actor_user_id=user.id,
+            actor_context="staff",
+            action="staff_invitation.redeemed",
+            target_type="staff_invitation",
+            target_id=str(inv.id),
+            metadata={"role_code": role.code, "email": inv.email},
+        )
+        await db.commit()
+
+        return StaffInvitationRedeemResponse(
+            school_id=inv.school_id,
+            school_name=school.name,
+            user_id=user.id,
+            membership_id=membership.id,
+            role_code=role.code,
+        )

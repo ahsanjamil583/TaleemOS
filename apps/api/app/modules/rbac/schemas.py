@@ -1,5 +1,5 @@
 import uuid
-from datetime import date
+from datetime import date, datetime
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -89,3 +89,44 @@ class StaffMembershipSummary(BaseModel):
     context_type: Literal["staff", "guardian"]
     status: str
     grants: list[MembershipGrantSummary]
+
+
+class StaffInvitationCreateRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=255)
+    full_name: str = Field(min_length=2, max_length=200)
+    role_id: uuid.UUID
+    campus_id: uuid.UUID | None = None
+    section_id: uuid.UUID | None = None
+    subject_id: uuid.UUID | None = None
+
+
+class StaffInvitationSummary(BaseModel):
+    id: uuid.UUID
+    school_id: uuid.UUID
+    email: str
+    full_name: str
+    role_id: uuid.UUID
+    role_code: str
+    role_name: str
+    campus_id: uuid.UUID | None
+    expires_at: datetime
+    redeemed_at: datetime | None
+    revoked_at: datetime | None
+    created_at: datetime
+
+
+class StaffInvitationCreateResponse(BaseModel):
+    invitation: StaffInvitationSummary
+    invite_token: str
+
+
+class StaffInvitationRedeemRequest(BaseModel):
+    password: str = Field(min_length=8, max_length=255)
+
+
+class StaffInvitationRedeemResponse(BaseModel):
+    school_id: uuid.UUID
+    school_name: str
+    user_id: uuid.UUID
+    membership_id: uuid.UUID
+    role_code: str

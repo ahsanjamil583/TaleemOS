@@ -30,7 +30,8 @@ def hash_token(raw_value: str) -> str:
 
 def get_identity_adapter(settings: Settings) -> LocalTestIdentityAdapter:
     return LocalTestIdentityAdapter(
-        allow_test_mfa_fallback=settings.allow_test_mfa_fallback
+        allow_test_mfa_fallback=settings.allow_test_mfa_fallback,
+        app_secret_key=settings.app_secret_key,
     )
 
 

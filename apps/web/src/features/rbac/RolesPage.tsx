@@ -3,10 +3,13 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchMe, fetchSchoolCampuses } from "../auth/api";
 import {
   createCustomRole,
+  createStaffInvitation,
   fetchPermissionCatalog,
   fetchSchoolMemberships,
   fetchSchoolRoles,
+  fetchStaffInvitations,
   replaceMembershipGrants,
+  revokeStaffInvitation,
   updateRolePermissions,
 } from "./api";
 
@@ -18,6 +21,11 @@ export function RolesPage() {
   const [grantMembershipId, setGrantMembershipId] = useState("");
   const [grantRoleId, setGrantRoleId] = useState("");
   const [grantCampusId, setGrantCampusId] = useState("");
+  const [inviteEmail, setInviteEmail] = useState("");
+  const [inviteName, setInviteName] = useState("");
+  const [inviteRoleId, setInviteRoleId] = useState("");
+  const [inviteCampusId, setInviteCampusId] = useState("");
+  const [issuedToken, setIssuedToken] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -47,6 +55,47 @@ export function RolesPage() {
     queryFn: () => fetchSchoolCampuses(schoolId!),
     enabled: Boolean(schoolId),
   });
+
+  const invitationsQuery = useQuery({
+    queryKey: ["school", schoolId, "staff-invitations"],
+    queryFn: () => fetchStaffInvitations(schoolId!),
+    enabled: Boolean(schoolId),
+  });
+
+  async function handleCreateStaffInvite(event: FormEvent) {
+    event.preventDefault();
+    if (!schoolId || !inviteRoleId) return;
+    setError(null);
+    setFeedback(null);
+    setIssuedToken(null);
+    try {
+      const res = await createStaffInvitation(schoolId, {
+        email: inviteEmail,
+        full_name: inviteName,
+        role_id: inviteRoleId,
+        campus_id: inviteCampusId || null,
+      });
+      setInviteEmail("");
+      setInviteName("");
+      setIssuedToken(res.invite_token);
+      setFeedback(`Staff invitation created for ${res.invitation.email} (${res.invitation.role_code}).`);
+      await queryClient.invalidateQueries({ queryKey: ["school", schoolId, "staff-invitations"] });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to create staff invitation");
+    }
+  }
+
+  async function handleRevokeInvite(invitationId: string) {
+    if (!schoolId) return;
+    setError(null);
+    try {
+      await revokeStaffInvitation(schoolId, invitationId);
+      setFeedback("Invitation revoked.");
+      await queryClient.invalidateQueries({ queryKey: ["school", schoolId, "staff-invitations"] });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to revoke invitation");
+    }
+  }
 
   function togglePerm(key: string) {
     setSelectedPerms((prev) =>
@@ -340,6 +389,103 @@ export function RolesPage() {
             </button>
           </div>
         </form>
+      </section>
+
+      <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm space-y-4">
+        <div>
+          <h2 className="text-lg font-semibold text-slate-900">Invite Staff Member</h2>
+          <p className="text-xs text-slate-600">
+            Issue a single-use invitation token to create a Principal, Receptionist, Accountant, or Teacher login.
+          </p>
+        </div>
+        <form onSubmit={(e) => void handleCreateStaffInvite(e)} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <input
+            type="email"
+            required
+            placeholder="staff@school.test"
+            value={inviteEmail}
+            onChange={(e) => setInviteEmail(e.target.value)}
+            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+          />
+          <input
+            type="text"
+            required
+            placeholder="Full name"
+            value={inviteName}
+            onChange={(e) => setInviteName(e.target.value)}
+            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+          />
+          <select
+            required
+            value={inviteRoleId}
+            onChange={(e) => setInviteRoleId(e.target.value)}
+            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+          >
+            <option value="">Select role...</option>
+            {roles.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name} ({r.code})
+              </option>
+            ))}
+          </select>
+          <select
+            value={inviteCampusId}
+            onChange={(e) => setInviteCampusId(e.target.value)}
+            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+          >
+            <option value="">All Campuses (School-wide)</option>
+            {(campusesQuery.data ?? []).map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name} ({c.code})
+              </option>
+            ))}
+          </select>
+          <div className="sm:col-span-2 lg:col-span-4">
+            <button
+              type="submit"
+              className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800"
+            >
+              Issue Staff Invitation
+            </button>
+          </div>
+        </form>
+
+        {issuedToken ? (
+          <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-950">
+            <strong>Single-use Staff Invite Token:</strong>{" "}
+            <code className="break-all font-mono">{issuedToken}</code>
+          </div>
+        ) : null}
+
+        <ul className="space-y-2 text-xs">
+          {(invitationsQuery.data ?? []).map((inv) => {
+            const statusLabel = inv.redeemed_at
+              ? "REDEEMED"
+              : inv.revoked_at
+                ? "REVOKED"
+                : "PENDING";
+            return (
+              <li
+                key={inv.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 px-3 py-2"
+              >
+                <div>
+                  <strong>{inv.full_name}</strong> ({inv.email}) • {inv.role_name} ({inv.role_code}) •{" "}
+                  <span className="font-semibold">{statusLabel}</span>
+                </div>
+                {statusLabel === "PENDING" ? (
+                  <button
+                    type="button"
+                    onClick={() => void handleRevokeInvite(inv.id)}
+                    className="rounded border border-rose-300 px-2.5 py-1 text-rose-700 hover:bg-rose-50"
+                  >
+                    Revoke
+                  </button>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
       </section>
     </main>
   );

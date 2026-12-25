@@ -3,13 +3,14 @@ from contextlib import asynccontextmanager
 import logging
 import sys
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.core.config import Settings, get_settings
 from app.core.correlation import RequestCorrelationMiddleware
 from app.core.db import create_db_engine, create_session_factory
+from app.core.entitlements import require_module
 from app.modules.admissions.router import router as admissions_router
 from app.modules.approvals.router import router as approvals_router
 from app.modules.attendance.router import router as attendance_router
@@ -32,7 +33,10 @@ from app.modules.payroll.router import router as payroll_router
 from app.modules.pilot.router import router as pilot_router
 from app.modules.planning.router import router as planning_router
 from app.modules.platform.router import platform_router, school_subscription_router
-from app.modules.rbac.router import router as rbac_router
+from app.modules.rbac.router import (
+    router as rbac_router,
+    staff_invite_public_router,
+)
 from app.modules.rollover.router import router as rollover_router
 from app.modules.setup.router import router as setup_router
 from app.modules.staff.router import router as staff_router
@@ -110,27 +114,44 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(platform_router, prefix="/api/v1")
     app.include_router(school_subscription_router, prefix="/api/v1")
     app.include_router(rbac_router, prefix="/api/v1")
+    app.include_router(staff_invite_public_router, prefix="/api/v1")
     app.include_router(rollover_router, prefix="/api/v1")
     app.include_router(setup_router, prefix="/api/v1")
     app.include_router(staff_router, prefix="/api/v1")
     app.include_router(students_router, prefix="/api/v1")
     app.include_router(guardians_router, prefix="/api/v1")
-    app.include_router(attendance_router, prefix="/api/v1")
+    app.include_router(
+        attendance_router,
+        prefix="/api/v1",
+        dependencies=[Depends(require_module("attendance"))],
+    )
     app.include_router(homework_router, prefix="/api/v1")
     app.include_router(communications_router, prefix="/api/v1")
     app.include_router(conduct_router, prefix="/api/v1")
     app.include_router(dashboards_router, prefix="/api/v1")
     app.include_router(documents_router, prefix="/api/v1")
-    app.include_router(exams_router, prefix="/api/v1")
+    app.include_router(
+        exams_router,
+        prefix="/api/v1",
+        dependencies=[Depends(require_module("exams"))],
+    )
     app.include_router(imports_router, prefix="/api/v1")
     app.include_router(notifications_router, prefix="/api/v1")
-    app.include_router(operations_router, prefix="/api/v1")
+    app.include_router(
+        operations_router,
+        prefix="/api/v1",
+        dependencies=[Depends(require_module("library"))],
+    )
     app.include_router(payroll_router, prefix="/api/v1")
     app.include_router(pilot_router, prefix="/api/v1")
     app.include_router(planning_router, prefix="/api/v1")
     app.include_router(approvals_router, prefix="/api/v1")
     app.include_router(files_router, prefix="/api/v1")
-    app.include_router(finance_router, prefix="/api/v1")
+    app.include_router(
+        finance_router,
+        prefix="/api/v1",
+        dependencies=[Depends(require_module("billing"))],
+    )
     app.include_router(payment_hooks_router, prefix="/api/v1")
     app.include_router(forms_router, prefix="/api/v1")
     app.include_router(staff_ops_router, prefix="/api/v1")

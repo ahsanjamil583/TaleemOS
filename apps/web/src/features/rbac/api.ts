@@ -68,3 +68,43 @@ export function replaceMembershipGrants(
     }
   );
 }
+
+export interface StaffInvitationSummary {
+  id: string;
+  school_id: string;
+  email: string;
+  full_name: string;
+  role_id: string;
+  role_code: string;
+  role_name: string;
+  campus_id: string | null;
+  expires_at: string;
+  redeemed_at: string | null;
+  revoked_at: string | null;
+  created_at: string;
+}
+
+export interface StaffInvitationCreateResponse {
+  invitation: StaffInvitationSummary;
+  invite_token: string;
+}
+
+export function fetchStaffInvitations(schoolId: string): Promise<StaffInvitationSummary[]> {
+  return apiRequest<StaffInvitationSummary[]>(`/schools/${schoolId}/staff-invitations`);
+}
+
+export function createStaffInvitation(
+  schoolId: string,
+  payload: { email: string; full_name: string; role_id: string; campus_id: string | null }
+): Promise<StaffInvitationCreateResponse> {
+  return apiRequest<StaffInvitationCreateResponse>(`/schools/${schoolId}/staff-invitations`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function revokeStaffInvitation(schoolId: string, invitationId: string): Promise<void> {
+  return apiRequest<void>(`/schools/${schoolId}/staff-invitations/${invitationId}/revoke`, {
+    method: "POST",
+  });
+}

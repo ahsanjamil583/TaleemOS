@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from fastapi import Depends, HTTPException, Path, Request, status
-from sqlalchemy import select, text
+from sqlalchemy import case, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.tenancy.models import Membership, School
@@ -58,7 +58,7 @@ async def resolve_school_membership(
     Raises 404 if school is missing/inactive, 403 if membership is missing/inactive.
     """
     school_active = await session.scalar(
-        select(School.id).where(School.id == school_id, School.status == "active")
+        select(School.id).where(School.id == school_id, School.status.in_(("active", "suspended")))
     )
     if school_active is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="School not found")
@@ -67,10 +67,17 @@ async def resolve_school_membership(
         session, school_id, use_runtime_role=use_runtime_role
     )
 
-    stmt = select(Membership).where(
-        Membership.school_id == school_id,
-        Membership.user_id == user_id,
-        Membership.status == "active",
+    stmt = (
+        select(Membership)
+        .where(
+            Membership.school_id == school_id,
+            Membership.user_id == user_id,
+            Membership.status == "active",
+        )
+        .order_by(
+            case((Membership.context_type == "staff", 0), else_=1),
+            Membership.created_at.asc(),
+        )
     )
     if context_type is not None:
         stmt = stmt.where(Membership.context_type == context_type)

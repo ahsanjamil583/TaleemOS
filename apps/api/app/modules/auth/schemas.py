@@ -77,3 +77,32 @@ class MeResponse(BaseModel):
     active_school_id: uuid.UUID | None
     active_context_type: Literal["staff", "guardian"] | None
     memberships: list[SchoolMembershipSummary]
+
+
+class MfaEnrollResponse(BaseModel):
+    secret: str
+    otpauth_uri: str
+    recovery_codes: list[str]
+
+
+class MfaConfirmRequest(BaseModel):
+    code: str = Field(min_length=6, max_length=12)
+
+
+class PasswordChangeRequest(BaseModel):
+    current_password: str = Field(min_length=1, max_length=255)
+    new_password: str = Field(min_length=8, max_length=255)
+
+
+class PasswordResetRequest(BaseModel):
+    identifier: str = Field(min_length=3, max_length=255)
+
+
+class PasswordResetResponse(BaseModel):
+    requested: bool = True
+    dev_reset_token: str | None = None
+
+
+class PasswordResetConfirmRequest(BaseModel):
+    token: str = Field(min_length=10, max_length=255)
+    new_password: str = Field(min_length=8, max_length=255)

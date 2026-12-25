@@ -12,6 +12,9 @@ import secrets
 from typing import Protocol
 
 
+from app.modules.auth.totp import decrypt_mfa_secret, verify_totp_code
+
+
 class IdentityAdapter(Protocol):
     def hash_password(self, raw_password: str) -> str: ...
     def verify_password(self, raw_password: str, stored_hash: str) -> bool: ...
@@ -24,8 +27,14 @@ class LocalTestIdentityAdapter:
     ITERATIONS = 120_000
     TEST_FALLBACK_MFA_CODE = "123456"
 
-    def __init__(self, *, allow_test_mfa_fallback: bool = True) -> None:
+    def __init__(
+        self,
+        *,
+        allow_test_mfa_fallback: bool = True,
+        app_secret_key: str = "",
+    ) -> None:
         self._allow_test_mfa_fallback = allow_test_mfa_fallback
+        self._app_secret_key = app_secret_key
 
     def hash_password(self, raw_password: str) -> str:
         salt = secrets.token_hex(16)
@@ -48,14 +57,36 @@ class LocalTestIdentityAdapter:
         ).hex()
         return hmac.compare_digest(derived, expected)
 
-    def verify_mfa_code(self, secret: str | None, code: str) -> bool:
+    def verify_mfa_code(
+        self,
+        secret: str | None,
+        code: str,
+        *,
+        last_used_step: int | None = None,
+    ) -> bool:
+        ok, _ = self.verify_mfa_with_step(secret, code, last_used_step=last_used_step)
+        return ok
+
+    def verify_mfa_with_step(
+        self,
+        secret: str | None,
+        code: str,
+        *,
+        last_used_step: int | None = None,
+    ) -> tuple[bool, int | None]:
         cleaned = code.strip()
         if not cleaned:
-            return False
-        if secret and hmac.compare_digest(cleaned, secret):
-            return True
-        if self._allow_test_mfa_fallback and hmac.compare_digest(
-            cleaned, self.TEST_FALLBACK_MFA_CODE
+            return False, None
+        if secret:
+            plain_secret = decrypt_mfa_secret(secret, self._app_secret_key)
+            if plain_secret:
+                ok, step = verify_totp_code(plain_secret, cleaned, last_used_step=last_used_step)
+                if ok:
+                    return True, step
+        if (
+            self._allow_test_mfa_fallback
+            and not secret
+            and hmac.compare_digest(cleaned, self.TEST_FALLBACK_MFA_CODE)
         ):
-            return True
-        return False
+            return True, None
+        return False, None

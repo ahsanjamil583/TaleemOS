@@ -127,7 +127,7 @@ def test_high01_mfa_throttled_after_3_failures() -> None:
         expires_at=now + timedelta(hours=1),
         mfa_verified_at=None,
     )
-    usr = User(id=sess.user_id, email="t@example.test", full_name="T", mfa_enabled=True, mfa_secret="999999")
+    usr = User(id=sess.user_id, email="t@example.test", full_name="T", mfa_enabled=True, mfa_secret="JBSWY3DPEHPK3PXP")
 
     attempts = {"count": 0}
 
@@ -144,6 +144,7 @@ def test_high01_mfa_throttled_after_3_failures() -> None:
         return attempts["count"]
 
     mock_db = AsyncMock()
+    mock_db.scalar = AsyncMock(return_value=None)
     mock_db.__aenter__ = AsyncMock(return_value=mock_db)
     mock_db.__aexit__ = AsyncMock(return_value=False)
     app.state.db_session_factory = MagicMock(return_value=mock_db)
@@ -188,6 +189,7 @@ def test_high04_mfa_enabled_user_blocked_until_mfa_verified() -> None:
     )
     usr = User(id=sess.user_id, email="t@example.test", full_name="T", mfa_enabled=True)
     mock_db = AsyncMock()
+    mock_db.scalar = AsyncMock(return_value=None)
     mock_db.__aenter__ = AsyncMock(return_value=mock_db)
     mock_db.__aexit__ = AsyncMock(return_value=False)
     app.state.db_session_factory = MagicMock(return_value=mock_db)

@@ -120,6 +120,32 @@ export function fetchSchoolCampuses(schoolId: string): Promise<CampusSummary[]> 
   return apiRequest<CampusSummary[]>(`/schools/${schoolId}/campuses`);
 }
 
+export function redeemStaffInvitation(
+  token: string,
+  password: string
+): Promise<{ school_id: string; school_name: string; user_id: string; membership_id: string; role_code: string }> {
+  return apiRequest(`/staff-invitations/${encodeURIComponent(token.trim())}/redeem`, {
+    method: "POST",
+    body: JSON.stringify({ password }),
+  });
+}
+
+export function requestPasswordReset(
+  identifier: string
+): Promise<{ requested: boolean; dev_reset_token: string | null }> {
+  return apiRequest("/auth/password/reset-request", {
+    method: "POST",
+    body: JSON.stringify({ identifier }),
+  });
+}
+
+export function confirmPasswordReset(token: string, newPassword: string): Promise<void> {
+  return apiRequest<void>("/auth/password/reset-confirm", {
+    method: "POST",
+    body: JSON.stringify({ token, new_password: newPassword }),
+  });
+}
+
 export function requestContactVerification(
   payload: VerificationRequestInput
 ): Promise<VerificationChallengeResponse> {

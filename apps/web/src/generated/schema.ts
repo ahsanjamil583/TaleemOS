@@ -1476,6 +1476,16 @@ export interface MessageTemplateUpsertRequest {
   template_key: string;
 }
 
+export interface MfaConfirmRequest {
+  code: string;
+}
+
+export interface MfaEnrollResponse {
+  otpauth_uri: string;
+  recovery_codes: Array<string>;
+  secret: string;
+}
+
 export interface MfaVerifyRequest {
   code: string;
 }
@@ -1658,6 +1668,25 @@ export interface PageContent {
   fees: string;
   information: string;
   notices: string;
+}
+
+export interface PasswordChangeRequest {
+  current_password: string;
+  new_password: string;
+}
+
+export interface PasswordResetConfirmRequest {
+  new_password: string;
+  token: string;
+}
+
+export interface PasswordResetRequest {
+  identifier: string;
+}
+
+export interface PasswordResetResponse {
+  dev_reset_token?: string | null;
+  requested?: boolean;
 }
 
 export interface PaymentCreateRequest {
@@ -2471,6 +2500,47 @@ export interface StaffDirectoryItem {
   qualification: string | null;
   school_id: string;
   status: string;
+}
+
+export interface StaffInvitationCreateRequest {
+  campus_id?: string | null;
+  email: string;
+  full_name: string;
+  role_id: string;
+  section_id?: string | null;
+  subject_id?: string | null;
+}
+
+export interface StaffInvitationCreateResponse {
+  invitation: StaffInvitationSummary;
+  invite_token: string;
+}
+
+export interface StaffInvitationRedeemRequest {
+  password: string;
+}
+
+export interface StaffInvitationRedeemResponse {
+  membership_id: string;
+  role_code: string;
+  school_id: string;
+  school_name: string;
+  user_id: string;
+}
+
+export interface StaffInvitationSummary {
+  campus_id: string | null;
+  created_at: string;
+  email: string;
+  expires_at: string;
+  full_name: string;
+  id: string;
+  redeemed_at: string | null;
+  revoked_at: string | null;
+  role_code: string;
+  role_id: string;
+  role_name: string;
+  school_id: string;
 }
 
 export interface StaffLeaveBalanceOut {

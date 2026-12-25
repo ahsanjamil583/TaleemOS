@@ -309,6 +309,11 @@ async def update_platform_subscription(
             plan = await db.scalar(select(Plan).where(Plan.id == sub.plan_id))
             assert school is not None and plan is not None
 
+            if body.status == "suspended":
+                school.status = "suspended"
+            elif body.status in {"active", "trial"}:
+                school.status = "active"
+
             if body.issue_invoice:
                 inv_num = f"SAAS-{today.strftime('%Y%m')}-{secrets.token_hex(3).upper()}"
                 db.add(

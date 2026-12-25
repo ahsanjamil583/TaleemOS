@@ -1,15 +1,27 @@
+import secrets
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
-from sqlalchemy import or_, select, update
+from sqlalchemy import delete, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.auth.models import ContactVerification, UserSession
+from app.modules.auth.models import (
+    ContactVerification,
+    MfaRecoveryCode,
+    PasswordResetToken,
+    UserSession,
+)
 from app.modules.auth.schemas import (
     ContextSwitchRequest,
     MeResponse,
+    MfaConfirmRequest,
+    MfaEnrollResponse,
     MfaVerifyRequest,
+    PasswordChangeRequest,
+    PasswordResetConfirmRequest,
+    PasswordResetRequest,
+    PasswordResetResponse,
     SchoolMembershipSummary,
     SessionCreateRequest,
     SessionResponse,
@@ -17,6 +29,12 @@ from app.modules.auth.schemas import (
     VerificationChallengeResponse,
     VerificationConfirmInput,
     VerificationRequestInput,
+)
+from app.modules.auth.totp import (
+    build_otpauth_uri,
+    encrypt_mfa_secret,
+    generate_recovery_codes,
+    generate_totp_secret,
 )
 from app.modules.auth.service import (
     SESSION_COOKIE_NAME,
@@ -195,7 +213,7 @@ async def verify_session_mfa(
             await db.commit()
             raise
 
-        if not adapter.verify_mfa_code(user.mfa_secret, body.code):
+        if not await _verify_mfa_or_recovery(db, adapter, user, body.code):
             await record_db_attempt(db, mfa_bucket)
             from app.modules.auth.service import count_recent_attempts
             attempts = await count_recent_attempts(db, mfa_bucket)
@@ -524,4 +542,202 @@ async def confirm_contact_verification(
             db_user.phone_verified_at = now
         await db.commit()
 
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+async def _verify_mfa_or_recovery(
+    db: AsyncSession,
+    adapter,
+    user: User,
+    code: str,
+) -> bool:
+    ok, step = adapter.verify_mfa_with_step(
+        user.mfa_secret, code, last_used_step=user.last_totp_step
+    )
+    if ok:
+        if step is not None:
+            user.last_totp_step = step
+        return True
+    code_digest = hash_token(code.strip().upper())
+    rec = await db.scalar(
+        select(MfaRecoveryCode).where(
+            MfaRecoveryCode.user_id == user.id,
+            MfaRecoveryCode.code_hash == code_digest,
+            MfaRecoveryCode.used_at.is_(None),
+        )
+    )
+    if rec is not None:
+        rec.used_at = datetime.now(timezone.utc)
+        return True
+    return False
+
+
+@router.post("/sessions/mfa/enroll", response_model=MfaEnrollResponse, operation_id="enrollSessionMfa")
+async def enroll_session_mfa(request: Request) -> MfaEnrollResponse:
+    settings = request.app.state.settings
+    session_factory = request.app.state.db_session_factory
+    raw_token = request.cookies.get(SESSION_COOKIE_NAME)
+
+    async with session_factory() as db:
+        loaded = await load_valid_session(db, raw_token)
+        if loaded is None:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired session")
+        session_row, user = loaded
+        verify_csrf_token(request, session_row)
+
+        plain_secret = generate_totp_secret()
+        encrypted = encrypt_mfa_secret(plain_secret, settings.app_secret_key)
+        recovery_codes = generate_recovery_codes(8)
+
+        db_user = await db.scalar(select(User).where(User.id == user.id))
+        assert db_user is not None
+        db_user.mfa_secret = encrypted
+        db_user.last_totp_step = None
+
+        await db.execute(delete(MfaRecoveryCode).where(MfaRecoveryCode.user_id == user.id))
+        for code in recovery_codes:
+            db.add(MfaRecoveryCode(user_id=user.id, code_hash=hash_token(code)))
+        await db.commit()
+
+        account_name = user.email or user.phone or str(user.id)
+        return MfaEnrollResponse(
+            secret=plain_secret,
+            otpauth_uri=build_otpauth_uri(secret=plain_secret, account_name=account_name),
+            recovery_codes=recovery_codes,
+        )
+
+
+@router.post("/sessions/mfa/confirm", response_model=SessionResponse, operation_id="confirmSessionMfa")
+async def confirm_session_mfa(
+    body: MfaConfirmRequest,
+    request: Request,
+    response: Response,
+) -> SessionResponse:
+    settings = request.app.state.settings
+    session_factory = request.app.state.db_session_factory
+    adapter = get_identity_adapter(settings)
+    raw_token = request.cookies.get(SESSION_COOKIE_NAME)
+
+    async with session_factory() as db:
+        loaded = await load_valid_session(db, raw_token)
+        if loaded is None:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired session")
+        session_row, user = loaded
+        verify_csrf_token(request, session_row)
+
+        if not user.mfa_secret:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="MFA enrollment not initiated")
+        ok, step = adapter.verify_mfa_with_step(user.mfa_secret, body.code)
+        if not ok:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid TOTP code")
+
+        db_user = await db.scalar(select(User).where(User.id == user.id))
+        assert db_user is not None
+        db_user.mfa_enabled = True
+        if step is not None:
+            db_user.last_totp_step = step
+        new_raw_token = await rotate_session_after_mfa(db, session_row=session_row, settings=settings)
+        await db.commit()
+        set_session_cookies(
+            response, raw_token=new_raw_token, csrf_token=session_row.csrf_token, settings=settings
+        )
+        return SessionResponse(
+            session_id=session_row.id,
+            mfa_required=True,
+            mfa_verified=True,
+            active_school_id=session_row.active_school_id,
+            active_context_type=session_row.active_context_type,  # type: ignore[arg-type]
+            expires_at=session_row.expires_at,
+        )
+
+
+@router.post("/auth/password/change", status_code=status.HTTP_204_NO_CONTENT, operation_id="changePassword")
+async def change_password(
+    body: PasswordChangeRequest,
+    request: Request,
+    verified: tuple[UserSession, User] = Depends(require_verified_session),
+) -> Response:
+    session_row, user = verified
+    settings = request.app.state.settings
+    session_factory = request.app.state.db_session_factory
+    adapter = get_identity_adapter(settings)
+    now = datetime.now(timezone.utc)
+
+    if not user.password_hash or not adapter.verify_password(body.current_password, user.password_hash):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Current password is incorrect")
+
+    async with session_factory() as db:
+        db_user = await db.scalar(select(User).where(User.id == user.id))
+        assert db_user is not None
+        db_user.password_hash = adapter.hash_password(body.new_password)
+        await db.execute(
+            update(UserSession)
+            .where(UserSession.user_id == user.id, UserSession.id != session_row.id, UserSession.revoked_at.is_(None))
+            .values(revoked_at=now)
+        )
+        await db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/auth/password/reset-request", response_model=PasswordResetResponse, operation_id="requestPasswordReset")
+async def request_password_reset(body: PasswordResetRequest, request: Request) -> PasswordResetResponse:
+    settings = request.app.state.settings
+    session_factory = request.app.state.db_session_factory
+    identifier = body.identifier.strip().lower()
+    client_ip = get_client_ip(request)
+
+    async with session_factory() as db:
+        bucket = f"pw_reset:{client_ip}"
+        await check_db_throttle(db, bucket, max_attempts=10, window_seconds=300)
+        await record_db_attempt(db, bucket)
+        user = await db.scalar(
+            select(User).where(
+                or_(User.email == identifier, User.phone == identifier),
+                User.account_state == "active",
+            )
+        )
+        dev_token: str | None = None
+        if user is not None:
+            raw_token = secrets.token_urlsafe(32)
+            db.add(
+                PasswordResetToken(
+                    user_id=user.id,
+                    token_hash=hash_token(raw_token),
+                    expires_at=datetime.now(timezone.utc) + timedelta(minutes=30),
+                )
+            )
+            if settings.allow_dev_verification_codes:
+                dev_token = raw_token
+        await db.commit()
+        return PasswordResetResponse(requested=True, dev_reset_token=dev_token)
+
+
+@router.post("/auth/password/reset-confirm", status_code=status.HTTP_204_NO_CONTENT, operation_id="confirmPasswordReset")
+async def confirm_password_reset(body: PasswordResetConfirmRequest, request: Request) -> Response:
+    settings = request.app.state.settings
+    session_factory = request.app.state.db_session_factory
+    adapter = get_identity_adapter(settings)
+    now = datetime.now(timezone.utc)
+    token_digest = hash_token(body.token.strip())
+
+    async with session_factory() as db:
+        reset_row = await db.scalar(
+            select(PasswordResetToken).where(
+                PasswordResetToken.token_hash == token_digest,
+                PasswordResetToken.consumed_at.is_(None),
+                PasswordResetToken.expires_at > now,
+            )
+        )
+        if reset_row is None:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid or expired reset token")
+        reset_row.consumed_at = now
+        db_user = await db.scalar(select(User).where(User.id == reset_row.user_id))
+        assert db_user is not None
+        db_user.password_hash = adapter.hash_password(body.new_password)
+        await db.execute(
+            update(UserSession)
+            .where(UserSession.user_id == db_user.id, UserSession.revoked_at.is_(None))
+            .values(revoked_at=now)
+        )
+        await db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
