@@ -1,8 +1,10 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchMe } from "../auth/api";
+import { getSetupState } from "../setup/api";
 import {
   approveResultSnapshot,
+  createExamAssessment,
   createExamSession,
   createGradingScale,
   downloadMarkRegisterCsv,
@@ -26,6 +28,38 @@ export function ExamsPage() {
   const [sessionName, setSessionName] = useState("");
   const [sessionTerm, setSessionTerm] = useState("Term 1");
   const [selectedScaleId, setSelectedScaleId] = useState("");
+  const [assessSessionId, setAssessSessionId] = useState("");
+  const [assessSectionId, setAssessSectionId] = useState("");
+  const [assessSubjectId, setAssessSubjectId] = useState("");
+  const [assessTitle, setAssessTitle] = useState("");
+
+  const setupQuery = useQuery({
+    queryKey: ["setup", "state", schoolId],
+    queryFn: () => getSetupState(schoolId!),
+    enabled: Boolean(schoolId),
+  });
+
+  const createAssessmentMut = useMutation({
+    mutationFn: () =>
+      createExamAssessment(schoolId!, {
+        exam_session_id: assessSessionId,
+        section_id: assessSectionId,
+        subject_id: assessSubjectId,
+        title: assessTitle,
+        assessment_type: "midterm",
+        exam_date: new Date().toISOString().slice(0, 10),
+        theory_max_marks: 100,
+        practical_max_marks: 0,
+        weight_percent: 100,
+      }),
+    onSuccess: (a) => {
+      setAssessTitle("");
+      setSelectedAssessmentId(a.id);
+      setBanner(`Assessment "${a.title}" created.`);
+      void queryClient.invalidateQueries({ queryKey: ["exams", "assessments", schoolId] });
+    },
+    onError: (err) => setBanner(err instanceof Error ? err.message : "Failed to create assessment"),
+  });
 
   const [selectedAssessmentId, setSelectedAssessmentId] = useState("");
   const [scoreStudentId, setScoreStudentId] = useState("");
@@ -218,6 +252,30 @@ export function ExamsPage() {
           >
             Create Exam Session
           </button>
+          <div className="grid grid-cols-1 gap-2 border-t border-slate-100 pt-3 sm:grid-cols-2">
+            <select value={assessSessionId} onChange={(e) => setAssessSessionId(e.target.value)} className="rounded border border-slate-300 px-2 py-1.5 text-xs">
+              <option value="">Session for assessment...</option>
+              {(sessionsQuery.data ?? []).map((s) => (
+                <option key={s.id} value={s.id}>{s.name}</option>
+              ))}
+            </select>
+            <input value={assessTitle} onChange={(e) => setAssessTitle(e.target.value)} placeholder="Assessment title (e.g. Math Midterm)" className="rounded border border-slate-300 px-2.5 py-1.5 text-xs" />
+            <select value={assessSectionId} onChange={(e) => setAssessSectionId(e.target.value)} className="rounded border border-slate-300 px-2 py-1.5 text-xs">
+              <option value="">Section...</option>
+              {(setupQuery.data?.sections ?? []).map((s) => (
+                <option key={s.id} value={s.id}>{s.name}</option>
+              ))}
+            </select>
+            <select value={assessSubjectId} onChange={(e) => setAssessSubjectId(e.target.value)} className="rounded border border-slate-300 px-2 py-1.5 text-xs">
+              <option value="">Subject...</option>
+              {(setupQuery.data?.subjects ?? []).map((s) => (
+                <option key={s.id} value={s.id}>{s.name}</option>
+              ))}
+            </select>
+            <button type="button" disabled={!assessSessionId || !assessSectionId || !assessSubjectId || !assessTitle} onClick={() => createAssessmentMut.mutate()} className="sm:col-span-2 rounded bg-emerald-700 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50">
+              Create Assessment
+            </button>
+          </div>
         </section>
 
         <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">

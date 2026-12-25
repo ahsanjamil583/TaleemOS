@@ -1937,3 +1937,330 @@ export function runSafeCustomReport(
     body: JSON.stringify(payload),
   });
 }
+
+// --- Phase 3 Governance, Audit, Files, Operations & Missing Creators ---
+
+export interface AuditEventItem {
+  id: string;
+  actor_user_id: string | null;
+  actor_context: string;
+  action: string;
+  target_type: string;
+  target_id: string;
+  metadata_json: Record<string, unknown>;
+  occurred_at: string;
+}
+
+export function listAuditEvents(schoolId: string, action?: string): Promise<AuditEventItem[]> {
+  const qs = action ? `?action=${encodeURIComponent(action)}` : "";
+  return apiRequest<AuditEventItem[]>(`/schools/${schoolId}/audit-events${qs}`);
+}
+
+export interface StoredFileItem {
+  id: string;
+  original_filename: string;
+  detected_content_type: string;
+  size_bytes: number;
+  scan_status: string;
+  rejection_reason: string | null;
+  created_at: string;
+}
+
+export interface ExportJobItem {
+  id: string;
+  export_type: string;
+  status: string;
+  revoked_at: string | null;
+  created_at: string;
+}
+
+export interface RetentionPolicyItem {
+  id: string;
+  category: string;
+  retention_days: number;
+}
+
+export function listSchoolFiles(schoolId: string): Promise<StoredFileItem[]> {
+  return apiRequest<StoredFileItem[]>(`/schools/${schoolId}/files`);
+}
+
+export function uploadSchoolFile(
+  schoolId: string,
+  payload: { filename: string; content_type: string; content_base64: string }
+): Promise<StoredFileItem> {
+  return apiRequest<StoredFileItem>(`/schools/${schoolId}/files`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function downloadSchoolFileBlob(schoolId: string, fileId: string): Promise<Blob> {
+  const res = await fetch(`/api/v1/schools/${schoolId}/files/${fileId}`, {
+    credentials: "include",
+  });
+  if (!res.ok) throw new Error(`Download failed (${res.status})`);
+  return res.blob();
+}
+
+export function listSchoolExports(schoolId: string): Promise<ExportJobItem[]> {
+  return apiRequest<ExportJobItem[]>(`/schools/${schoolId}/exports`);
+}
+
+export function createSchoolExport(schoolId: string): Promise<ExportJobItem> {
+  return apiRequest<ExportJobItem>(`/schools/${schoolId}/exports`, { method: "POST" });
+}
+
+export async function downloadSchoolExportBlob(schoolId: string, exportId: string): Promise<Blob> {
+  const res = await fetch(`/api/v1/schools/${schoolId}/exports/${exportId}/download`, {
+    credentials: "include",
+  });
+  if (!res.ok) throw new Error(`Export download failed (${res.status})`);
+  return res.blob();
+}
+
+export function listTimetableRooms(
+  schoolId: string
+): Promise<Array<{ id: string; name: string; capacity: number }>> {
+  return apiRequest(`/schools/${schoolId}/timetable/rooms`);
+}
+
+export function listStaffOptions(
+  schoolId: string
+): Promise<Array<{ id: string; full_name: string }>> {
+  return apiRequest(`/schools/${schoolId}/staff`);
+}
+
+export function listSchoolYears(
+  schoolId: string
+): Promise<Array<{ id: string; name: string; code: string }>> {
+  return apiRequest(`/schools/${schoolId}/years`);
+}
+
+export function revokeSchoolExport(schoolId: string, exportId: string): Promise<void> {
+  return apiRequest<void>(`/schools/${schoolId}/exports/${exportId}/revoke`, { method: "POST" });
+}
+
+export function listRetentionPolicies(schoolId: string): Promise<RetentionPolicyItem[]> {
+  return apiRequest<RetentionPolicyItem[]>(`/schools/${schoolId}/retention`);
+}
+
+export function updateRetentionPolicy(
+  schoolId: string,
+  category: "audit_events" | "stored_files" | "export_jobs",
+  retentionDays: number
+): Promise<RetentionPolicyItem> {
+  return apiRequest<RetentionPolicyItem>(`/schools/${schoolId}/retention/${category}`, {
+    method: "PUT",
+    body: JSON.stringify({ retention_days: retentionDays }),
+  });
+}
+
+export function previewRolloverBatch(
+  schoolId: string,
+  payload: {
+    batch_key: string;
+    source_year_id: string;
+    target_year_id: string;
+    target_section_id?: string | null;
+  }
+): Promise<unknown> {
+  return apiRequest(`/schools/${schoolId}/rollover/preview`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function upsertSalaryStructure(
+  schoolId: string,
+  payload: { staff_id: string; base_salary_paisa: number; allowance_paisa: number; deduction_paisa: number }
+): Promise<unknown> {
+  return apiRequest(`/schools/${schoolId}/payroll/structures`, {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function createLessonPlanVersion(
+  schoolId: string,
+  payload: { section_id: string; subject_id: string; week_start: string; objectives: string; activities: string }
+): Promise<unknown> {
+  return apiRequest(`/schools/${schoolId}/planning/lesson-plans`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function submitCustomForm(
+  schoolId: string,
+  definitionId: string,
+  answersJson: Record<string, unknown>
+): Promise<unknown> {
+  return apiRequest(`/schools/${schoolId}/forms/definitions/${definitionId}/submit`, {
+    method: "POST",
+    body: JSON.stringify({ answers_json: answersJson }),
+  });
+}
+
+export function addConductAction(
+  schoolId: string,
+  caseId: string,
+  payload: { action_type: string; notes: string; follow_up_on?: string | null }
+): Promise<unknown> {
+  return apiRequest(`/schools/${schoolId}/conduct/cases/${caseId}/actions`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function submitStaffLeaveRequest(
+  schoolId: string,
+  payload: { staff_id: string; leave_type: string; starts_on: string; ends_on: string; reason: string }
+): Promise<unknown> {
+  return apiRequest(`/schools/${schoolId}/staff-ops/leave`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function compareCampuses(
+  schoolId: string,
+  periodKey: string
+): Promise<Array<{ campus_id: string; campus_name: string; student_count: number; collected_paisa: number }>> {
+  return apiRequest(`/schools/${schoolId}/dashboards/campus-comparison?period_key=${encodeURIComponent(periodKey)}`);
+}
+
+// --- Operations Module Write Helpers (BUG-01) ---
+
+export function createLibraryTitle(
+  schoolId: string,
+  payload: { title: string; author: string; isbn?: string }
+): Promise<{ id: string; title: string; author: string }> {
+  return apiRequest(`/schools/${schoolId}/operations/library/titles`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function createLibraryCopy(
+  schoolId: string,
+  payload: { title_id: string; barcode: string }
+): Promise<{ id: string; barcode: string; status: string }> {
+  return apiRequest(`/schools/${schoolId}/operations/library/copies`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function issueLibraryLoan(
+  schoolId: string,
+  payload: { copy_id: string; borrower_type: "student" | "staff"; borrower_id: string; due_on: string }
+): Promise<{ id: string }> {
+  return apiRequest(`/schools/${schoolId}/operations/library/loans`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function returnLibraryLoan(schoolId: string, loanId: string): Promise<unknown> {
+  return apiRequest(`/schools/${schoolId}/operations/library/loans/${loanId}/return`, {
+    method: "POST",
+  });
+}
+
+export function createStockItem(
+  schoolId: string,
+  payload: { category: string; name: string; room_id: string; initial_quantity: number }
+): Promise<{ id: string }> {
+  return apiRequest(`/schools/${schoolId}/operations/stock/items`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function createStockTransfer(
+  schoolId: string,
+  payload: { item_id: string; from_room_id: string; to_room_id: string; quantity: number; reason: string }
+): Promise<unknown> {
+  return apiRequest(`/schools/${schoolId}/operations/stock/transfers`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function createSchoolAsset(
+  schoolId: string,
+  payload: { asset_tag: string; name: string; room_id?: string | null }
+): Promise<{ id: string }> {
+  return apiRequest(`/schools/${schoolId}/operations/assets`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function recordAssetMaintenance(
+  schoolId: string,
+  assetId: string,
+  payload: { issue: string; resolution?: string; cost_paisa: number }
+): Promise<unknown> {
+  return apiRequest(`/schools/${schoolId}/operations/assets/${assetId}/maintenance`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function createTransportRoute(
+  schoolId: string,
+  payload: { route_name: string; vehicle_no: string; driver_name: string }
+): Promise<{ id: string }> {
+  return apiRequest(`/schools/${schoolId}/operations/transport/routes`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function assignTransportRider(
+  schoolId: string,
+  payload: { route_id: string; student_id: string; stop_name: string; starts_on: string }
+): Promise<{ id: string }> {
+  return apiRequest(`/schools/${schoolId}/operations/transport/riders`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function createPickupGrant(
+  schoolId: string,
+  payload: { student_id: string; authorized_person_name: string; relationship: string; expires_at: string }
+): Promise<{ id: string; status: string }> {
+  return apiRequest(`/schools/${schoolId}/operations/pickup/grants`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function recordPickupHandover(
+  schoolId: string,
+  grantId: string,
+  physicalIdChecked: boolean
+): Promise<unknown> {
+  return apiRequest(`/schools/${schoolId}/operations/pickup/grants/${grantId}/handover`, {
+    method: "POST",
+    body: JSON.stringify({ physical_id_checked: physicalIdChecked }),
+  });
+}
+
+export function checkInVisitor(
+  schoolId: string,
+  payload: { visitor_name: string; purpose: string }
+): Promise<{ id: string }> {
+  return apiRequest(`/schools/${schoolId}/operations/visitors/check-in`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function checkOutVisitor(schoolId: string, visitorId: string): Promise<unknown> {
+  return apiRequest(`/schools/${schoolId}/operations/visitors/${visitorId}/check-out`, {
+    method: "POST",
+  });
+}

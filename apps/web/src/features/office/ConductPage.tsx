@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchMe } from "../auth/api";
-import { createConductCase, listConductCases, listStudents } from "./api";
+import { addConductAction, createConductCase, listConductCases, listStudents } from "./api";
 
 export function ConductPage() {
   const queryClient = useQueryClient();
@@ -13,6 +13,7 @@ export function ConductPage() {
   const [privateNarrative, setPrivateNarrative] = useState("");
   const [guardianSummary, setGuardianSummary] = useState("");
   const [shareWithGuardian, setShareWithGuardian] = useState(false);
+  const [actionNotes, setActionNotes] = useState<Record<string, string>>({});
   const [banner, setBanner] = useState<string | null>(null);
 
   const casesQuery = useQuery({
@@ -44,6 +45,19 @@ export function ConductPage() {
       void queryClient.invalidateQueries({ queryKey: ["conduct", "cases", schoolId] });
     },
     onError: (err) => setBanner(err instanceof Error ? err.message : "Failed to record conduct case"),
+  });
+
+  const actionMut = useMutation({
+    mutationFn: (input: { caseId: string; notes: string }) =>
+      addConductAction(schoolId!, input.caseId, {
+        action_type: "follow_up",
+        notes: input.notes,
+      }),
+    onSuccess: () => {
+      setBanner("Follow-up action recorded.");
+      void queryClient.invalidateQueries({ queryKey: ["conduct", "cases", schoolId] });
+    },
+    onError: (err) => setBanner(err instanceof Error ? err.message : "Failed to add action"),
   });
 
   if (!schoolId) {
@@ -131,6 +145,22 @@ export function ConductPage() {
               {c.incident_date} • {c.category} ({c.status})
             </div>
             <div className="mt-1 text-slate-700">Private: {c.private_narrative}</div>
+            <div className="mt-2 flex gap-2">
+              <input
+                value={actionNotes[c.id] ?? ""}
+                onChange={(e) => setActionNotes((prev) => ({ ...prev, [c.id]: e.target.value }))}
+                placeholder="Add follow-up action note..."
+                className="flex-1 rounded border border-slate-300 bg-white px-2 py-1 text-xs"
+              />
+              <button
+                type="button"
+                disabled={!(actionNotes[c.id] ?? "").trim()}
+                onClick={() => actionMut.mutate({ caseId: c.id, notes: actionNotes[c.id] ?? "" })}
+                className="rounded bg-slate-900 px-2.5 py-1 text-white disabled:opacity-50"
+              >
+                Add Action
+              </button>
+            </div>
           </div>
         ))}
         {(casesQuery.data ?? []).length === 0 ? (

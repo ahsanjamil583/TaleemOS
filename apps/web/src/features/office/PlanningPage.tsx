@@ -1,12 +1,15 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchMe } from "../auth/api";
+import { getSetupState } from "../setup/api";
 import {
+  createLessonPlanVersion,
   decideEarlySupportFlag,
   listEarlySupportFlags,
   listLessonPlans,
   listSyllabusTopics,
   reviewLessonPlan,
+  updateSyllabusProgress,
 } from "./api";
 
 export function PlanningPage() {
@@ -14,6 +17,43 @@ export function PlanningPage() {
   const meQuery = useQuery({ queryKey: ["auth", "me"], queryFn: fetchMe });
   const schoolId = meQuery.data?.active_school_id ?? null;
   const [banner, setBanner] = useState<string | null>(null);
+  const [sectionId, setSectionId] = useState("");
+  const [subjectId, setSubjectId] = useState("");
+  const [objectives, setObjectives] = useState("");
+  const [syllabusId, setSyllabusId] = useState("");
+  const [coveredTopics, setCoveredTopics] = useState("1");
+
+  const setupQuery = useQuery({
+    queryKey: ["setup", "state", schoolId],
+    queryFn: () => getSetupState(schoolId!),
+    enabled: Boolean(schoolId),
+  });
+
+  const createPlanMut = useMutation({
+    mutationFn: () =>
+      createLessonPlanVersion(schoolId!, {
+        section_id: sectionId,
+        subject_id: subjectId,
+        week_start: new Date().toISOString().slice(0, 10),
+        objectives: objectives || "Weekly teaching objectives",
+        activities: "Classwork and assessment",
+      }),
+    onSuccess: () => {
+      setObjectives("");
+      setBanner("Lesson plan created.");
+      void queryClient.invalidateQueries({ queryKey: ["planning", "lesson-plans", schoolId] });
+    },
+    onError: (err) => setBanner(err instanceof Error ? err.message : "Failed to create lesson plan"),
+  });
+
+  const syllabusMut = useMutation({
+    mutationFn: () => updateSyllabusProgress(schoolId!, syllabusId, Number(coveredTopics)),
+    onSuccess: () => {
+      setBanner("Syllabus coverage updated.");
+      void queryClient.invalidateQueries({ queryKey: ["planning", "syllabus", schoolId] });
+    },
+    onError: (err) => setBanner(err instanceof Error ? err.message : "Syllabus update failed"),
+  });
 
   const plansQuery = useQuery({
     queryKey: ["planning", "lesson-plans", schoolId],
@@ -145,6 +185,40 @@ export function PlanningPage() {
         {(flagsQuery.data ?? []).length === 0 ? (
           <p className="text-xs text-slate-500">No early support flags open.</p>
         ) : null}
+      </section>
+
+      <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <h2 className="text-base font-semibold text-slate-900">Create Lesson Plan &amp; Update Syllabus</h2>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
+          <select value={sectionId} onChange={(e) => setSectionId(e.target.value)} className="rounded border border-slate-300 px-2 py-1.5 text-xs">
+            <option value="">Section...</option>
+            {(setupQuery.data?.sections ?? []).map((s) => (
+              <option key={s.id} value={s.id}>{s.name}</option>
+            ))}
+          </select>
+          <select value={subjectId} onChange={(e) => setSubjectId(e.target.value)} className="rounded border border-slate-300 px-2 py-1.5 text-xs">
+            <option value="">Subject...</option>
+            {(setupQuery.data?.subjects ?? []).map((s) => (
+              <option key={s.id} value={s.id}>{s.name}</option>
+            ))}
+          </select>
+          <input value={objectives} onChange={(e) => setObjectives(e.target.value)} placeholder="Weekly objectives" className="rounded border border-slate-300 px-2.5 py-1.5 text-xs" />
+          <button type="button" disabled={!sectionId || !subjectId} onClick={() => createPlanMut.mutate()} className="rounded bg-slate-900 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50">
+            Create Lesson Plan
+          </button>
+        </div>
+        <div className="grid grid-cols-1 gap-2 border-t border-slate-100 pt-2 sm:grid-cols-3">
+          <select value={syllabusId} onChange={(e) => setSyllabusId(e.target.value)} className="rounded border border-slate-300 px-2 py-1.5 text-xs">
+            <option value="">Syllabus topic plan...</option>
+            {(syllabusQuery.data ?? []).map((t) => (
+              <option key={t.id} value={t.id}>{t.title} ({t.covered_topics}/{t.total_topics})</option>
+            ))}
+          </select>
+          <input type="number" min={0} value={coveredTopics} onChange={(e) => setCoveredTopics(e.target.value)} placeholder="Covered topics" className="rounded border border-slate-300 px-2.5 py-1.5 text-xs" />
+          <button type="button" disabled={!syllabusId} onClick={() => syllabusMut.mutate()} className="rounded bg-emerald-700 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50">
+            Update Coverage
+          </button>
+        </div>
       </section>
     </main>
   );

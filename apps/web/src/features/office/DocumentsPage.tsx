@@ -9,6 +9,7 @@ import {
   listIssuedDocuments,
   listPrintTemplates,
   listStudents,
+  runBulkDocumentBatch,
 } from "./api";
 
 export function DocumentsPage() {
@@ -26,6 +27,19 @@ export function DocumentsPage() {
   const [studentId, setStudentId] = useState("");
   const [remarks, setRemarks] = useState("");
   const [banner, setBanner] = useState<string | null>(null);
+
+  const bulkBatchMut = useMutation({
+    mutationFn: (batchKey: string) =>
+      runBulkDocumentBatch(schoolId!, {
+        batch_key: batchKey,
+        doc_type: "id_card",
+      }),
+    onSuccess: () => {
+      setBanner("Bulk ID card batch generated.");
+      void queryClient.invalidateQueries({ queryKey: ["documents", "issued", schoolId] });
+    },
+    onError: (err) => setBanner(err instanceof Error ? err.message : "Bulk batch failed"),
+  });
 
   const templatesQuery = useQuery({
     queryKey: ["documents", "templates", schoolId],
@@ -237,7 +251,17 @@ export function DocumentsPage() {
       </div>
 
       <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-        <h2 className="text-base font-semibold text-slate-900">Issued Documents Archive</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-base font-semibold text-slate-900">Issued Documents Archive</h2>
+          <button
+            type="button"
+            disabled={(studentsQuery.data?.items ?? []).length === 0 || bulkBatchMut.isPending}
+            onClick={() => bulkBatchMut.mutate(`BULK-${new Date().toISOString().slice(0, 19)}`)}
+            className="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
+          >
+            Run Bulk ID Card Batch
+          </button>
+        </div>
         <div className="mt-3 space-y-2">
           {(issuedQuery.data ?? []).map((d) => (
             <div key={d.id} className="flex flex-wrap items-center justify-between gap-2 rounded bg-slate-50 px-3 py-2 text-xs">

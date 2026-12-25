@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { fetchMe } from "../auth/api";
-import { getAccountsQueue, getOwnerOverview, getReceptionQueue } from "./api";
+import { compareCampuses, getAccountsQueue, getOwnerOverview, getReceptionQueue } from "./api";
 
 function formatPkr(paisa: number): string {
   return `PKR ${(paisa / 100).toLocaleString("en-PK", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -27,6 +27,12 @@ export function DashboardsPage() {
   const accountsQuery = useQuery({
     queryKey: ["dashboards", "accounts", schoolId, periodKey],
     queryFn: () => getAccountsQueue(schoolId!, periodKey),
+    enabled: Boolean(schoolId),
+  });
+
+  const campusCompareQuery = useQuery({
+    queryKey: ["dashboards", "campus-compare", schoolId, periodKey],
+    queryFn: () => compareCampuses(schoolId!, periodKey),
     enabled: Boolean(schoolId),
   });
 
@@ -105,6 +111,18 @@ export function DashboardsPage() {
           </section>
         ) : null}
       </div>
+
+      {campusCompareQuery.data && campusCompareQuery.data.length > 0 ? (
+        <section className="space-y-2 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+          <h2 className="text-base font-semibold text-slate-900">Campus Comparison ({periodKey})</h2>
+          {campusCompareQuery.data.map((c) => (
+            <div key={c.campus_id} className="flex justify-between rounded bg-slate-50 px-3 py-2 text-xs">
+              <strong>{c.campus_name}</strong>
+              <span>Students: {c.student_count} • Collected: {formatPkr(c.collected_paisa)}</span>
+            </div>
+          ))}
+        </section>
+      ) : null}
     </main>
   );
 }

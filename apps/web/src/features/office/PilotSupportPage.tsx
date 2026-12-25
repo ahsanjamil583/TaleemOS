@@ -5,6 +5,7 @@ import {
   createServiceNotice,
   createSupportCase,
   getPilotScorecard,
+  listFeatureRequests,
   listServiceNotices,
   listSupportCases,
   resetRehearsalData,
@@ -15,6 +16,7 @@ import {
   runSchoolCoreGate,
   seedRehearsalData,
   updatePilotGate,
+  voteFeatureRequest,
 } from "./api";
 
 export function PilotSupportPage() {
@@ -45,6 +47,21 @@ export function PilotSupportPage() {
     queryKey: ["pilot", "notices", schoolId],
     queryFn: () => listServiceNotices(schoolId!),
     enabled: Boolean(schoolId),
+  });
+
+  const featureRequestsQuery = useQuery({
+    queryKey: ["pilot", "feature-requests", schoolId],
+    queryFn: () => listFeatureRequests(schoolId!),
+    enabled: Boolean(schoolId),
+  });
+
+  const voteFeatureMut = useMutation({
+    mutationFn: (requestId: string) => voteFeatureRequest(schoolId!, requestId),
+    onSuccess: () => {
+      setFeedback("Vote recorded.");
+      void queryClient.invalidateQueries({ queryKey: ["pilot", "feature-requests", schoolId] });
+    },
+    onError: (err) => setError(err instanceof Error ? err.message : "Vote failed"),
   });
 
   const seedMutation = useMutation({
@@ -453,6 +470,26 @@ export function PilotSupportPage() {
           </ul>
         </section>
       </div>
+
+      <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-3">
+        <h2 className="text-base font-semibold text-slate-900">Feature Requests &amp; Voting</h2>
+        <ul className="space-y-2 text-xs">
+          {(featureRequestsQuery.data ?? []).map((fr) => (
+            <li key={fr.id} className="flex items-center justify-between rounded border border-slate-200 px-3 py-2">
+              <div>
+                <strong>{fr.title}</strong> ({fr.status}) — {fr.vote_count} vote(s)
+              </div>
+              <button
+                type="button"
+                onClick={() => voteFeatureMut.mutate(fr.id)}
+                className="rounded border border-slate-300 px-2.5 py-1 font-medium"
+              >
+                Vote
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
     </main>
   );
 }

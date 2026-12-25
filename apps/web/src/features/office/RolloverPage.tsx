@@ -1,18 +1,41 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchMe } from "../auth/api";
-import { commitRolloverBatch, listRolloverBatches, reverseRolloverBatch } from "./api";
+import { commitRolloverBatch, listRolloverBatches, listSchoolYears, previewRolloverBatch, reverseRolloverBatch } from "./api";
 
 export function RolloverPage() {
   const queryClient = useQueryClient();
   const meQuery = useQuery({ queryKey: ["auth", "me"], queryFn: fetchMe });
   const schoolId = meQuery.data?.active_school_id ?? null;
   const [banner, setBanner] = useState<string | null>(null);
+  const [batchKey, setBatchKey] = useState(() => `PROMO-${new Date().getFullYear()}`);
+  const [sourceYearId, setSourceYearId] = useState("");
+  const [targetYearId, setTargetYearId] = useState("");
+
+  const yearsQuery = useQuery({
+    queryKey: ["school", schoolId, "years"],
+    queryFn: () => listSchoolYears(schoolId!),
+    enabled: Boolean(schoolId),
+  });
 
   const batchesQuery = useQuery({
     queryKey: ["rollover", "batches", schoolId],
     queryFn: () => listRolloverBatches(schoolId!),
     enabled: Boolean(schoolId),
+  });
+
+  const previewMut = useMutation({
+    mutationFn: () =>
+      previewRolloverBatch(schoolId!, {
+        batch_key: batchKey,
+        source_year_id: sourceYearId,
+        target_year_id: targetYearId,
+      }),
+    onSuccess: () => {
+      setBanner(`Rollover batch "${batchKey}" previewed.`);
+      void queryClient.invalidateQueries({ queryKey: ["rollover", "batches", schoolId] });
+    },
+    onError: (err) => setBanner(err instanceof Error ? err.message : "Preview failed"),
   });
 
   const commitMut = useMutation({
@@ -54,6 +77,46 @@ export function RolloverPage() {
           {banner}
         </div>
       ) : null}
+
+      <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <h2 className="text-base font-semibold text-slate-900">Preview Promotion Batch</h2>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
+          <input
+            value={batchKey}
+            onChange={(e) => setBatchKey(e.target.value)}
+            placeholder="Batch key"
+            className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs"
+          />
+          <select
+            value={sourceYearId}
+            onChange={(e) => setSourceYearId(e.target.value)}
+            className="rounded-lg border border-slate-300 px-2 py-1.5 text-xs"
+          >
+            <option value="">Source year...</option>
+            {(yearsQuery.data ?? []).map((y) => (
+              <option key={y.id} value={y.id}>{y.name}</option>
+            ))}
+          </select>
+          <select
+            value={targetYearId}
+            onChange={(e) => setTargetYearId(e.target.value)}
+            className="rounded-lg border border-slate-300 px-2 py-1.5 text-xs"
+          >
+            <option value="">Target year...</option>
+            {(yearsQuery.data ?? []).map((y) => (
+              <option key={y.id} value={y.id}>{y.name}</option>
+            ))}
+          </select>
+          <button
+            type="button"
+            disabled={!batchKey || !sourceYearId || !targetYearId || previewMut.isPending}
+            onClick={() => previewMut.mutate()}
+            className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
+          >
+            Preview Batch
+          </button>
+        </div>
+      </section>
 
       <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
         <h2 className="text-base font-semibold text-slate-900">Rollover Batches</h2>

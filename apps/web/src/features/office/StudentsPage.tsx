@@ -7,6 +7,7 @@ import { getSetupState } from "../setup/api";
 import {
   createEnrolment,
   createStudent,
+  getStudentAcademicHistory,
   getStudentDetail,
   listStudents,
 } from "./api";
@@ -42,6 +43,11 @@ export function StudentsPage() {
   const canManage = Boolean(contextQuery.data?.permissions.includes("students.manage"));
 
   const schoolManager = contextQuery.data?.school_permissions?.includes("students.manage");
+  const historyQuery = useQuery({
+    queryKey: ["office", "student-history", schoolId, selectedStudentId],
+    queryFn: () => getStudentAcademicHistory(schoolId!, selectedStudentId!),
+    enabled: Boolean(schoolId && selectedStudentId),
+  });
   const studentsQuery = useQuery({
     queryKey: ["school", schoolId, meQuery.data?.user_id, "students", searchText],
     queryFn: () => listStudents(schoolId!, searchText),
@@ -324,6 +330,15 @@ export function StudentsPage() {
               </button>
             </form>
           </div>
+        </section>
+      ) : null}
+
+      {selectedStudentId && historyQuery.data ? (
+        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm text-xs space-y-1">
+          <h2 className="text-sm font-semibold text-slate-900">Cumulative Academic History</h2>
+          <p className="text-slate-600">
+            Historic enrolment &amp; published result records: {historyQuery.data.length}
+          </p>
         </section>
       ) : null}
     </main>

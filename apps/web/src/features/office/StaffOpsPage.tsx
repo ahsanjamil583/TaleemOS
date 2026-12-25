@@ -7,7 +7,10 @@ import {
   listCoverAssignments,
   listStaffAttendance,
   listStaffLeaveRequests,
+  listStaffOptions,
   listTimetableSlots,
+  recordStaffAttendance,
+  submitStaffLeaveRequest,
 } from "./api";
 
 export function StaffOpsPage() {
@@ -15,6 +18,48 @@ export function StaffOpsPage() {
   const meQuery = useQuery({ queryKey: ["auth", "me"], queryFn: fetchMe });
   const schoolId = meQuery.data?.active_school_id ?? null;
   const [banner, setBanner] = useState<string | null>(null);
+  const [staffId, setStaffId] = useState("");
+  const [attStatus, setAttStatus] = useState<"present" | "absent" | "late" | "on_leave">("present");
+  const [leaveReason, setLeaveReason] = useState("");
+
+  const staffQuery = useQuery({
+    queryKey: ["staff", "options", schoolId],
+    queryFn: () => listStaffOptions(schoolId!),
+    enabled: Boolean(schoolId),
+  });
+
+  const attMut = useMutation({
+    mutationFn: () =>
+      recordStaffAttendance(schoolId!, {
+        staff_id: staffId,
+        attendance_date: new Date().toISOString().slice(0, 10),
+        status: attStatus,
+      }),
+    onSuccess: () => {
+      setBanner("Staff attendance recorded.");
+      void queryClient.invalidateQueries({ queryKey: ["staff-ops", "attendance", schoolId] });
+    },
+    onError: (err) => setBanner(err instanceof Error ? err.message : "Failed to record attendance"),
+  });
+
+  const leaveMut = useMutation({
+    mutationFn: () => {
+      const today = new Date().toISOString().slice(0, 10);
+      return submitStaffLeaveRequest(schoolId!, {
+        staff_id: staffId,
+        leave_type: "casual",
+        starts_on: today,
+        ends_on: today,
+        reason: leaveReason || "Staff leave request",
+      });
+    },
+    onSuccess: () => {
+      setLeaveReason("");
+      setBanner("Staff leave request submitted.");
+      void queryClient.invalidateQueries({ queryKey: ["staff-ops", "leave", schoolId] });
+    },
+    onError: (err) => setBanner(err instanceof Error ? err.message : "Leave request failed"),
+  });
 
   const attendanceQuery = useQuery({
     queryKey: ["staff-ops", "attendance", schoolId],
@@ -153,6 +198,33 @@ export function StaffOpsPage() {
           ) : null}
         </section>
       </div>
+
+      <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <h2 className="text-base font-semibold text-slate-900">Record Staff Attendance &amp; Leave Request</h2>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
+          <select value={staffId} onChange={(e) => setStaffId(e.target.value)} className="rounded border border-slate-300 px-2 py-1.5 text-xs">
+            <option value="">Select staff...</option>
+            {(staffQuery.data ?? []).map((st) => (
+              <option key={st.id} value={st.id}>{st.full_name}</option>
+            ))}
+          </select>
+          <select value={attStatus} onChange={(e) => setAttStatus(e.target.value as "present" | "absent" | "late" | "on_leave")} className="rounded border border-slate-300 px-2 py-1.5 text-xs">
+            <option value="present">Present</option>
+            <option value="absent">Absent</option>
+            <option value="late">Late</option>
+            <option value="on_leave">On Leave</option>
+          </select>
+          <button type="button" disabled={!staffId} onClick={() => attMut.mutate()} className="rounded bg-slate-900 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50">
+            Mark Attendance
+          </button>
+          <div className="flex gap-1.5">
+            <input value={leaveReason} onChange={(e) => setLeaveReason(e.target.value)} placeholder="Leave reason" className="w-full rounded border border-slate-300 px-2 py-1.5 text-xs" />
+            <button type="button" disabled={!staffId} onClick={() => leaveMut.mutate()} className="rounded bg-emerald-700 px-2.5 py-1.5 text-xs font-medium text-white disabled:opacity-50">
+              Request Leave
+            </button>
+          </div>
+        </div>
+      </section>
     </main>
   );
 }

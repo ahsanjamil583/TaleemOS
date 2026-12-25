@@ -122,6 +122,15 @@ def _build_menu_items(
         items.append(MenuItemSummary(key="rollover", label="Year-End Rollover", path="/office/rollover"))
     if "setup.manage" in permissions or "records.export" in permissions:
         items.append(MenuItemSummary(key="forms_reports", label="Forms & Reports", path="/office/forms-reports"))
+    if "audit.read" in permissions:
+        items.append(MenuItemSummary(key="audit", label="Audit History", path="/office/audit"))
+    if (
+        "files.read" in permissions
+        or "files.upload" in permissions
+        or "records.export" in permissions
+        or "setup.manage" in permissions
+    ):
+        items.append(MenuItemSummary(key="files", label="Files & Exports", path="/office/files"))
     if "attendance.correct" in permissions or "setup.manage" in permissions:
         items.append(MenuItemSummary(key="principal", label="Principal Overview", path="/principal"))
     if "setup.manage" in permissions:

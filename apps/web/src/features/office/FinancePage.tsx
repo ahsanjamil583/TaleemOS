@@ -8,6 +8,7 @@ import {
   createBankSettlement,
   createCashbookEntry,
   createFeeRule,
+  createOnlinePaymentIntent,
   downloadChallanPdf,
   downloadFinanceCsv,
   downloadReceiptPdf,
@@ -17,6 +18,7 @@ import {
   listFeePayments,
   listFeeReminders,
   listFeeRules,
+  listProviderBindings,
   listStudents,
   refundFeePayment,
   reopenFinancePeriod,
@@ -43,6 +45,25 @@ export function FinancePage() {
   const [payStudentId, setPayStudentId] = useState("");
   const [payReceiptNo, setPayReceiptNo] = useState("");
   const [payMethod, setPayMethod] = useState<"cash" | "bank_transfer" | "cheque" | "online">("cash");
+  const [onlineProvider, setOnlineProvider] = useState<"jazzcash" | "easypaisa" | "bank_sandbox">("jazzcash");
+  const [onlineAmountPkr, setOnlineAmountPkr] = useState("1000");
+
+  const providersQuery = useQuery({
+    queryKey: ["finance", "providers", schoolId],
+    queryFn: () => listProviderBindings(schoolId!),
+    enabled: Boolean(schoolId),
+  });
+
+  const onlineIntentMut = useMutation({
+    mutationFn: () =>
+      createOnlinePaymentIntent(schoolId!, {
+        student_id: payStudentId,
+        provider_code: onlineProvider,
+        amount_paisa: Math.round(Number(onlineAmountPkr) * 100),
+      }),
+    onSuccess: (res) => window.alert(`Online payment intent ${res.intent_ref} created (${res.status}).`),
+    onError: (err) => window.alert(err instanceof Error ? err.message : "Online intent failed"),
+  });
   const [payPkr, setPayPkr] = useState("4000");
 
   const [cbType, setCbType] = useState<"other_income" | "expense">("expense");
@@ -562,7 +583,7 @@ export function FinancePage() {
             </div>
 
             <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-              <h3 className="text-sm font-semibold text-slate-900">Reopen Closed Period</h3>
+              <h3 className="text-sm font-semibold text-slate-900">Reopen Closed Period &amp; Online Providers</h3>
               <div className="flex gap-2">
                 <input
                   value={reopenReason}
@@ -577,6 +598,22 @@ export function FinancePage() {
                 >
                   Reopen
                 </button>
+              </div>
+              <div className="border-t border-slate-100 pt-2 text-xs space-y-2">
+                <div className="font-semibold text-slate-700">
+                  Configured Providers: {(providersQuery.data ?? []).map((p) => `${p.provider_code} (${p.account_ref})`).join(", ") || "None"}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <select value={onlineProvider} onChange={(e) => setOnlineProvider(e.target.value as "jazzcash" | "easypaisa" | "bank_sandbox")} className="rounded border border-slate-300 px-2 py-1">
+                    <option value="jazzcash">JazzCash</option>
+                    <option value="easypaisa">Easypaisa</option>
+                    <option value="bank_sandbox">Bank Sandbox</option>
+                  </select>
+                  <input type="number" min={1} value={onlineAmountPkr} onChange={(e) => setOnlineAmountPkr(e.target.value)} className="w-24 rounded border border-slate-300 px-2 py-1" />
+                  <button type="button" disabled={!payStudentId} onClick={() => onlineIntentMut.mutate()} className="rounded bg-emerald-700 px-2.5 py-1 text-white disabled:opacity-50">
+                    Create Online Intent
+                  </button>
+                </div>
               </div>
             </div>
           </section>

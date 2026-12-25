@@ -5,6 +5,7 @@ import {
   createCustomFormVersion,
   listCustomForms,
   runSafeCustomReport,
+  submitCustomForm,
   type SafeReportOutSummary,
 } from "./api";
 
@@ -16,8 +17,19 @@ export function FormsReportsPage() {
   const [formKey, setFormKey] = useState("transport_survey");
   const [formTitle, setFormTitle] = useState("");
   const [dataset, setDataset] = useState<"students" | "fee_invoices" | "exam_results">("students");
+  const [submitFormId, setSubmitFormId] = useState("");
+  const [submitNotes, setSubmitNotes] = useState("");
   const [reportResult, setReportResult] = useState<SafeReportOutSummary | null>(null);
   const [banner, setBanner] = useState<string | null>(null);
+
+  const submitFormMut = useMutation({
+    mutationFn: () => submitCustomForm(schoolId!, submitFormId, { notes: submitNotes }),
+    onSuccess: () => {
+      setSubmitNotes("");
+      setBanner("Form submission recorded.");
+    },
+    onError: (err) => setBanner(err instanceof Error ? err.message : "Form submission failed"),
+  });
 
   const formsQuery = useQuery({
     queryKey: ["forms", "definitions", schoolId],
@@ -79,6 +91,32 @@ export function FormsReportsPage() {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
           <h2 className="text-base font-semibold text-slate-900">Versioned Form Definitions</h2>
+          <div className="flex flex-wrap gap-2 border-b border-slate-100 pb-3">
+            <select
+              value={submitFormId}
+              onChange={(e) => setSubmitFormId(e.target.value)}
+              className="rounded-lg border border-slate-300 px-2 py-1.5 text-xs"
+            >
+              <option value="">Select form to submit...</option>
+              {(formsQuery.data ?? []).map((f) => (
+                <option key={f.id} value={f.id}>{f.title} (v{f.version})</option>
+              ))}
+            </select>
+            <input
+              value={submitNotes}
+              onChange={(e) => setSubmitNotes(e.target.value)}
+              placeholder="Response notes"
+              className="flex-1 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
+            />
+            <button
+              type="button"
+              disabled={!submitFormId || !submitNotes.trim()}
+              onClick={() => submitFormMut.mutate()}
+              className="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
+            >
+              Submit Response
+            </button>
+          </div>
           <div className="flex flex-wrap gap-2">
             <input
               value={formKey}

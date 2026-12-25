@@ -2,11 +2,14 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchMe } from "../auth/api";
 import {
+  bookMeetingSlot,
   createCalendarEvent,
   createCircular,
   createTripConsentForm,
   listCalendarEvents,
   listCirculars,
+  listMeetingSlots,
+  listStudents,
   listTripConsentForms,
   updateCircular,
 } from "./api";
@@ -22,8 +25,28 @@ export function CommunicationsPage() {
   const [circBody, setCircBody] = useState("");
   const [tripTitle, setTripTitle] = useState("");
   const [tripDetails, setTripDetails] = useState("");
+  const [slotStudentId, setSlotStudentId] = useState("");
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const slotsQuery = useQuery({
+    queryKey: ["comm", "meeting-slots", schoolId],
+    queryFn: () => listMeetingSlots(schoolId!),
+    enabled: Boolean(schoolId),
+  });
+  const studentsQuery = useQuery({
+    queryKey: ["office", "students", schoolId],
+    queryFn: () => listStudents(schoolId!),
+    enabled: Boolean(schoolId),
+  });
+  const bookSlotMut = useMutation({
+    mutationFn: (slotId: string) => bookMeetingSlot(schoolId!, slotId, slotStudentId),
+    onSuccess: () => {
+      setFeedback("PTM slot booked.");
+      void queryClient.invalidateQueries({ queryKey: ["comm", "meeting-slots", schoolId] });
+    },
+    onError: (err) => setError(err instanceof Error ? err.message : "Slot booking failed"),
+  });
 
   const eventsQuery = useQuery({
     queryKey: ["comm", "events", schoolId],
@@ -257,6 +280,28 @@ export function CommunicationsPage() {
           </ul>
         </section>
       </div>
+
+      <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <h2 className="text-base font-semibold text-slate-900">Parent-Teacher Meeting (PTM) Slots</h2>
+        <select value={slotStudentId} onChange={(e) => setSlotStudentId(e.target.value)} className="rounded border border-slate-300 px-2.5 py-1.5 text-xs">
+          <option value="">Select student to book slot...</option>
+          {(studentsQuery.data?.items ?? []).map((st) => (
+            <option key={st.id} value={st.id}>{st.full_name}</option>
+          ))}
+        </select>
+        <ul className="space-y-1.5 text-xs">
+          {(slotsQuery.data ?? []).map((slot) => (
+            <li key={slot.id} className="flex items-center justify-between rounded bg-slate-50 px-3 py-2">
+              <span>{slot.slot_date} {slot.starts_at}–{slot.ends_at} • {slot.status}</span>
+              {slot.status === "available" ? (
+                <button type="button" disabled={!slotStudentId} onClick={() => bookSlotMut.mutate(slot.id)} className="rounded bg-slate-900 px-2.5 py-1 text-white disabled:opacity-50">
+                  Book Slot
+                </button>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      </section>
     </main>
   );
 }
