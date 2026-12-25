@@ -9,9 +9,23 @@ jobs:
   api:
     name: Backend Checks
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: taleemos_ci
+          POSTGRES_USER: taleemos
+          POSTGRES_PASSWORD: taleemos_ci_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U taleemos -d taleemos_ci"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=5
     env:
       APP_ENV: test
-      DATABASE_URL: postgresql+psycopg://localhost/taleemos_ci
+      DATABASE_URL: postgresql+psycopg://taleemos:taleemos_ci_password@localhost:5432/taleemos_ci
     defaults:
       run:
         working-directory: apps/api
@@ -21,11 +35,17 @@ jobs:
         with:
           python-version: "3.14"
       - name: Install dependencies
-        run: pip install -r requirements.lock
+        run: |
+          pip install -r requirements.lock
+          pip install ruff
       - name: Check Python syntax and imports
         run: python -m compileall app
+      - name: Lint backend
+        run: ruff check app
       - name: Generate temporary application key
         run: python -c "import secrets; print('APP_SECRET_KEY=' + secrets.token_hex(32))" >> "$GITHUB_ENV"
+      - name: Apply Alembic migrations
+        run: alembic upgrade head
       - name: Check OpenAPI snapshot drift
         run: python scripts/export_openapi.py --check
       - name: Run existing backend tests
@@ -48,6 +68,8 @@ jobs:
         run: npm ci
       - name: Check generated TypeScript client drift
         run: npm run client:check
+      - name: Lint frontend
+        run: npm run lint
       - name: Run existing frontend tests
         run: npm test
       - name: Typecheck and build production bundle

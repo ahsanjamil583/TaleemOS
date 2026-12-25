@@ -23,7 +23,7 @@ docker-compose.yml      Local PostgreSQL service
 
 ## Prerequisites
 
-- Python 3.11+
+- Python 3.12+
 - Node.js 20+ and npm
 - Docker Desktop / Docker Compose
 
@@ -54,7 +54,8 @@ docker-compose.yml      Local PostgreSQL service
    # Windows PowerShell: .venv\Scripts\Activate.ps1
    # Linux/macOS: source .venv/bin/activate
    pip install -r requirements.lock
-   uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+   python run.py
+   # Or with auto-reload: uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
    ```
 
 5. **Outbox Worker (`apps/api`, background process):**

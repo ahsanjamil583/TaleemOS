@@ -29,7 +29,10 @@ async def liveness(request: Request) -> LivenessResponse:
 async def readiness(request: Request) -> JSONResponse:
     settings = request.app.state.settings
     engine = request.app.state.db_engine
-    db_ok, detail = await check_database_health(engine)
+    db_ok, detail = await check_database_health(
+        engine,
+        include_error_type=settings.app_env.strip().lower() != "production",
+    )
     now = datetime.now(timezone.utc)
 
     if db_ok:

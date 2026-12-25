@@ -1,4 +1,6 @@
+import asyncio
 from contextlib import asynccontextmanager
+import sys
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -46,6 +48,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        if sys.platform == "win32" and resolved_settings.app_env != "test":
+            loop = asyncio.get_running_loop()
+            if type(loop).__name__ == "ProactorEventLoop":
+                raise RuntimeError(
+                    "psycopg async cannot run on Windows ProactorEventLoop; "
+                    "start the API with `python run.py` or `uvicorn ... --reload`."
+                )
         yield
         await app.state.db_engine.dispose()
 

@@ -2,7 +2,7 @@
 name = "taleemos-api"
 version = "0.1.0"
 description = "TaleemOS FastAPI backend (T01 foundation)"
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.115.0,<1.0.0",
     "uvicorn[standard]>=0.32.0,<1.0.0",
@@ -17,8 +17,17 @@ dependencies = [
 dev = [
     "pytest>=8.3.0,<9.0.0",
     "httpx>=0.27.0,<1.0.0",
+    "ruff>=0.9.0,<1.0.0",
 ]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F"]
+ignore = ["F401"]

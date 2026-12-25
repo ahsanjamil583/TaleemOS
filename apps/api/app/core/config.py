@@ -19,6 +19,8 @@ class Settings(BaseSettings):
 
     app_name: str = "TaleemOS"
     app_env: str = "development"
+    api_host: str = "127.0.0.1"
+    api_port: int = 8000
     app_secret_key: Annotated[str, Field(min_length=16)]
     database_url: Annotated[str, Field(min_length=1)]
     runtime_database_url: str | None = None

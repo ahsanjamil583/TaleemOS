@@ -1,4 +1,5 @@
 from collections.abc import AsyncIterator
+import logging
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import (
@@ -35,7 +36,14 @@ def create_session_factory(engine: AsyncEngine) -> async_sessionmaker[AsyncSessi
     return async_sessionmaker(engine, expire_on_commit=False)
 
 
-async def check_database_health(engine: AsyncEngine) -> tuple[bool, str | None]:
+logger = logging.getLogger(__name__)
+
+
+async def check_database_health(
+    engine: AsyncEngine,
+    *,
+    include_error_type: bool = False,
+) -> tuple[bool, str | None]:
     """Run a lightweight SELECT 1 probe against PostgreSQL.
 
     Returns (True, None) when reachable, or (False, safe_message) without exposing DSNs.
@@ -44,7 +52,10 @@ async def check_database_health(engine: AsyncEngine) -> tuple[bool, str | None]:
         async with engine.connect() as conn:
             await conn.execute(text("SELECT 1"))
         return True, None
-    except Exception:
+    except Exception as exc:
+        logger.exception("Database health check failed (%s)", type(exc).__name__)
+        if include_error_type:
+            return False, f"Database connection unavailable ({type(exc).__name__})"
         return False, "Database connection unavailable"
 
 
