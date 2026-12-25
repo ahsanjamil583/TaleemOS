@@ -41,19 +41,58 @@ def _pdf_escape(text: str) -> str:
 
 
 def _build_simple_pdf(title: str, lines: list[str]) -> bytes:
-    """Render a minimal single-page PDF 1.4 document with zero external dependencies."""
-    ops = ["BT", "/F1 14 Tf", "40 780 Td", f"({_pdf_escape(title)}) Tj", "/F1 10 Tf", "0 -24 Td"]
-    for line in lines[:40]:
-        ops.append(f"({_pdf_escape(line)}) Tj")
-        ops.append("0 -16 Td")
-    ops.append("ET")
-    stream = "\n".join(ops).encode("latin-1", errors="replace")
+    """Render a multi-page PDF 1.4 document with zero external dependencies (BUG-06)."""
+    lines_per_page = 42
+    chunks = [lines[i : i + lines_per_page] for i in range(0, len(lines), lines_per_page)] or [[]]
+
+    # Object numbering:
+    # 1: Catalog, 2: Pages, 3: Font (/Helvetica)
+    # Per page p (0-indexed): page_obj_id = 4 + p * 2, content_obj_id = 5 + p * 2
+    font_obj_id = 3
+    page_ids: list[int] = []
+    page_objs: list[bytes] = []
+
+    for page_idx, chunk in enumerate(chunks):
+        page_obj_id = 4 + page_idx * 2
+        content_obj_id = 5 + page_idx * 2
+        page_ids.append(page_obj_id)
+
+        ops = ["BT"]
+        if page_idx == 0:
+            ops.extend(["/F1 14 Tf", "40 780 Td", f"({_pdf_escape(title)}) Tj", "/F1 10 Tf", "0 -24 Td"])
+        else:
+            ops.extend(
+                [
+                    "/F1 10 Tf",
+                    "40 780 Td",
+                    f"({_pdf_escape(f'{title} (Page {page_idx + 1})')}) Tj",
+                    "0 -20 Td",
+                ]
+            )
+        for line in chunk:
+            ops.append(f"({_pdf_escape(line)}) Tj")
+            ops.append("0 -16 Td")
+        ops.append("ET")
+        stream = "\n".join(ops).encode("latin-1", errors="replace")
+
+        page_objs.append(
+            f"{page_obj_id} 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] "
+            f"/Contents {content_obj_id} 0 R /Resources << /Font << /F1 {font_obj_id} 0 R >> >> >> endobj".encode(
+                "ascii"
+            )
+        )
+        page_objs.append(
+            f"{content_obj_id} 0 obj << /Length {len(stream)} >> stream\n".encode("ascii")
+            + stream
+            + b"\nendstream endobj"
+        )
+
+    kids_str = " ".join(f"{pid} 0 R" for pid in page_ids)
     objs = [
         b"1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj",
-        b"2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj",
-        b"3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >> endobj",
-        f"4 0 obj << /Length {len(stream)} >> stream\n".encode("ascii") + stream + b"\nendstream endobj",
-        b"5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj",
+        f"2 0 obj << /Type /Pages /Kids [{kids_str}] /Count {len(page_ids)} >> endobj".encode("ascii"),
+        b"3 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj",
+        *page_objs,
     ]
     out = bytearray(b"%PDF-1.4\n")
     offsets = []
@@ -64,7 +103,11 @@ def _build_simple_pdf(title: str, lines: list[str]) -> bytes:
     out.extend(f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n".encode("ascii"))
     for off in offsets:
         out.extend(f"{off:010d} 00000 n \n".encode("ascii"))
-    out.extend(f"trailer << /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{xref_pos}\n%%EOF\n".encode("ascii"))
+    out.extend(
+        f"trailer << /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{xref_pos}\n%%EOF\n".encode(
+            "ascii"
+        )
+    )
     return bytes(out)
 
 

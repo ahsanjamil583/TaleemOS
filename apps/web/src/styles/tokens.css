@@ -70,9 +70,9 @@
   --shadow-md: 0 5px 20px rgba(41, 68, 56, 0.06);
   --shadow-lg: 0 10px 30px rgba(41, 68, 56, 0.08);
 
-  /* Typography */
-  --font-sans: "Inter", "Public Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-secondary: "Public Sans", "Inter", system-ui, sans-serif;
+  /* Typography (local/system stack with Urdu coverage, zero external CDN dependency) */
+  --font-sans: "Inter", "Public Sans", "Noto Nastaliq Urdu", "Segoe UI", Tahoma, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-secondary: "Public Sans", "Inter", "Noto Nastaliq Urdu", system-ui, sans-serif;
 
   /* 4px Spacing Scale */
   --space-1: 4px;

@@ -30,6 +30,10 @@ class Settings(BaseSettings):
     local_storage_root: str = "./storage"
     max_upload_bytes: int = 5_242_880
     external_delivery_enabled: bool = False
+    sms_webhook_url: str | None = None
+    whatsapp_webhook_url: str | None = None
+    delivery_provider_token: str | None = None
+    delivery_timeout_seconds: float = 10.0
     allow_test_mfa_fallback: bool = False
     allow_dev_verification_codes: bool = False
     worker_stale_claim_seconds: int = 300

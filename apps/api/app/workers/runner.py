@@ -15,7 +15,7 @@ from app.core.config import Settings, get_settings
 from app.core.db import create_db_engine, create_session_factory
 from app.core.outbox import claim_due_outbox_events
 from app.core.tenancy import set_transaction_school_context
-from app.workers.delivery import DeliveryAdapter, FakeDeliveryAdapter
+from app.workers.delivery import DeliveryAdapter, FakeDeliveryAdapter, build_delivery_adapter
 from app.workers.models import OutboxEvent
 
 logger = logging.getLogger("taleemos.worker")
@@ -119,9 +119,7 @@ async def run_worker_once(
     batch_size: int = 10,
 ) -> dict[str, int]:
     resolved_worker_id = worker_id or f"{socket.gethostname()}-{uuid.uuid4().hex[:8]}"
-    resolved_adapter = adapter or FakeDeliveryAdapter(
-        external_delivery_enabled=settings.external_delivery_enabled
-    )
+    resolved_adapter = adapter or build_delivery_adapter(settings)
     engine = create_db_engine(settings)
     session_factory = create_session_factory(engine)
     stats = {"reclaimed": 0, "claimed": 0, "delivered": 0, "retried": 0, "dead_letter": 0}
@@ -156,7 +154,7 @@ async def run_worker_once(
 
 async def run_worker_loop(settings: Settings, *, poll_interval_seconds: float = 5.0) -> None:
     worker_id = f"{socket.gethostname()}-{uuid.uuid4().hex[:8]}"
-    adapter = FakeDeliveryAdapter(external_delivery_enabled=settings.external_delivery_enabled)
+    adapter = build_delivery_adapter(settings)
     logger.info("Starting TaleemOS worker %s (external_delivery=%s)", worker_id, settings.external_delivery_enabled)
     while True:
         stats = await run_worker_once(settings, worker_id=worker_id, adapter=adapter)
