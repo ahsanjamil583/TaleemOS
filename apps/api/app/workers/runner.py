@@ -4,6 +4,7 @@ import argparse
 import asyncio
 import logging
 import socket
+import sys
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -172,13 +173,17 @@ def main() -> int:
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     settings = get_settings()
+    loop_factory = asyncio.SelectorEventLoop if sys.platform == "win32" else None
     if args.once:
-        stats = asyncio.run(run_worker_once(settings))
+        stats = asyncio.run(run_worker_once(settings), loop_factory=loop_factory)
         print(stats)
         return 0
 
     try:
-        asyncio.run(run_worker_loop(settings, poll_interval_seconds=args.interval))
+        asyncio.run(
+            run_worker_loop(settings, poll_interval_seconds=args.interval),
+            loop_factory=loop_factory,
+        )
     except KeyboardInterrupt:
         return 0
     return 0

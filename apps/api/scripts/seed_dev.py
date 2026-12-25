@@ -390,4 +390,7 @@ async def seed() -> None:
 
 
 if __name__ == "__main__":
-    asyncio.run(seed())
+    if sys.platform == "win32":
+        asyncio.run(seed(), loop_factory=asyncio.SelectorEventLoop)
+    else:
+        asyncio.run(seed())
