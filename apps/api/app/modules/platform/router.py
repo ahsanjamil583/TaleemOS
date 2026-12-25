@@ -185,6 +185,11 @@ async def create_platform_school(
 
             owner_email = body.owner_email.strip().lower()
             owner_user = await db.scalar(select(User).where(User.email == owner_email))
+            if owner_user is not None and not body.reuse_existing_user:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="Owner email already exists; set reuse_existing_user=true to attach existing account",
+                )
             if owner_user is None:
                 owner_user = User(
                     email=owner_email,

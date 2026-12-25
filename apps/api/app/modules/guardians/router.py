@@ -126,7 +126,61 @@ async def list_guardians(
             .order_by(Guardian.full_name.asc())
         )
     ).all()
-    return [await _build_guardian_summary(session, g) for g in guardians]
+    if not guardians:
+        return []
+    guardian_ids = [g.id for g in guardians]
+    link_rows = (
+        await session.execute(
+            select(StudentGuardianLink, Student)
+            .join(Student, Student.id == StudentGuardianLink.student_id)
+            .where(
+                StudentGuardianLink.school_id == tenant.school_id,
+                StudentGuardianLink.guardian_id.in_(guardian_ids),
+                Student.school_id == tenant.school_id,
+            )
+            .order_by(Student.full_name.asc())
+        )
+    ).all()
+    links_by_guardian: dict[uuid.UUID, list[StudentGuardianLinkSummary]] = {gid: [] for gid in guardian_ids}
+    for link, student in link_rows:
+        links_by_guardian[link.guardian_id].append(
+            StudentGuardianLinkSummary(
+                id=link.id,
+                school_id=link.school_id,
+                student_id=link.student_id,
+                student_name=student.full_name,
+                admission_no=student.admission_no,
+                guardian_id=link.guardian_id,
+                relationship_type=link.relationship_type,
+                can_view_attendance=link.can_view_attendance,
+                can_view_academics=link.can_view_academics,
+                can_view_fees=link.can_view_fees,
+                can_receive_alerts=link.can_receive_alerts,
+                pickup_authorized=link.pickup_authorized,
+                is_billing_contact=link.is_billing_contact,
+                custody_notes=link.custody_notes,
+                verification_status=link.verification_status,
+                verified_at=link.verified_at,
+                expires_at=link.expires_at,
+                revoked_at=link.revoked_at,
+                revocation_reason=link.revocation_reason,
+            )
+        )
+    return [
+        GuardianSummary(
+            id=g.id,
+            school_id=g.school_id,
+            user_id=g.user_id,
+            full_name=g.full_name,
+            masked_phone=mask_phone(g.phone),
+            email=g.email,
+            contact_verified_at=g.contact_verified_at,
+            preferred_language=g.preferred_language,
+            status=g.status,
+            links=links_by_guardian.get(g.id, []),
+        )
+        for g in guardians
+    ]
 
 
 @router.post(

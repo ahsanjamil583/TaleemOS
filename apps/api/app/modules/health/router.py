@@ -1,7 +1,9 @@
 from datetime import datetime, timezone
+from pathlib import Path
 
 from fastapi import APIRouter, Request, status
 from fastapi.responses import JSONResponse
+from sqlalchemy import text
 
 from app.core.db import check_database_health
 from app.modules.health.schemas import LivenessResponse, ReadinessResponse
@@ -36,11 +38,27 @@ async def readiness(request: Request) -> JSONResponse:
     now = datetime.now(timezone.utc)
 
     if db_ok:
+        storage_root = Path(settings.local_storage_root)
+        storage_writable = False
+        try:
+            storage_root.mkdir(parents=True, exist_ok=True)
+            storage_writable = storage_root.is_dir()
+        except OSError:
+            storage_writable = False
+        migration_head: str | None = None
+        try:
+            async with engine.connect() as conn:
+                migration_head = await conn.scalar(text("SELECT version_num FROM alembic_version LIMIT 1"))
+        except Exception:
+            migration_head = None
+
         payload = ReadinessResponse(
             status="ready",
             service="taleemos-api",
             environment=settings.app_env,
             database="connected",
+            storage_writable=storage_writable,
+            migration_head=migration_head,
             detail=None,
             timestamp=now,
         )

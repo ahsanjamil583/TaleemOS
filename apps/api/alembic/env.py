@@ -46,6 +46,18 @@ def get_url() -> str:
     return get_settings().database_url
 
 
+IGNORED_PARTIAL_INDEXES = {
+    "uq_enrolments_active_primary",
+    "uq_school_calendars_year_campus",
+}
+
+
+def include_object(obj, name, type_, reflected, compare_to):
+    if type_ == "index" and name in IGNORED_PARTIAL_INDEXES:
+        return False
+    return True
+
+
 def run_migrations_offline() -> None:
     url = get_url()
     context.configure(
@@ -53,6 +65,7 @@ def run_migrations_offline() -> None:
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
+        include_object=include_object,
     )
     with context.begin_transaction():
         context.run_migrations()
@@ -67,7 +80,11 @@ def run_migrations_online() -> None:
         poolclass=pool.NullPool,
     )
     with connectable.connect() as connection:
-        context.configure(connection=connection, target_metadata=target_metadata)
+        context.configure(
+            connection=connection,
+            target_metadata=target_metadata,
+            include_object=include_object,
+        )
         with context.begin_transaction():
             context.run_migrations()
 

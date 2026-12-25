@@ -130,7 +130,7 @@ class FeatureRequestVote(Base):
         UUID(as_uuid=True), ForeignKey("feature_requests.id", ondelete="CASCADE"), nullable=False
     )
     school_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("schools.id", ondelete="CASCADE"), nullable=False
+        UUID(as_uuid=True), ForeignKey("schools.id", ondelete="CASCADE"), nullable=False, index=True
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()

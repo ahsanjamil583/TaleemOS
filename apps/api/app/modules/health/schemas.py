@@ -16,5 +16,7 @@ class ReadinessResponse(BaseModel):
     service: str
     environment: str
     database: Literal["connected", "unavailable"]
+    storage_writable: bool | None = None
+    migration_head: str | None = None
     detail: str | None = None
     timestamp: datetime

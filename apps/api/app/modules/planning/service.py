@@ -8,9 +8,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.audit import record_audit_event
 from app.core.tenancy import TenantContext
 from app.modules.attendance.models import AttendanceMark, AttendanceRegister
-from app.modules.exams.models import ScoreEntry
+from app.modules.exams.models import ExamAssessment, ScoreEntry
 from app.modules.guardians.models import Guardian, StudentGuardianLink
-from app.modules.homework.models import HomeworkCompletion
+from app.modules.homework.models import HomeworkCompletion, HomeworkTask
 from app.modules.planning import schemas as s
 from app.modules.planning.models import (
     EarlySupportFlag,
@@ -191,22 +191,44 @@ async def draft_weekly_summary(
     )
     hw_rows = list(
         await db.scalars(
-            select(HomeworkCompletion).where(
-                HomeworkCompletion.school_id == sid, HomeworkCompletion.student_id == body.student_id
+            select(HomeworkCompletion)
+            .join(
+                HomeworkTask,
+                and_(
+                    HomeworkTask.school_id == HomeworkCompletion.school_id,
+                    HomeworkTask.id == HomeworkCompletion.homework_id,
+                ),
+            )
+            .where(
+                HomeworkCompletion.school_id == sid,
+                HomeworkCompletion.student_id == body.student_id,
+                HomeworkTask.due_date >= body.week_start,
+                HomeworkTask.due_date <= week_end,
             )
         )
     )
     score_rows = list(
         await db.scalars(
-            select(ScoreEntry).where(
-                ScoreEntry.school_id == sid, ScoreEntry.student_id == body.student_id
+            select(ScoreEntry)
+            .join(
+                ExamAssessment,
+                and_(
+                    ExamAssessment.school_id == ScoreEntry.school_id,
+                    ExamAssessment.id == ScoreEntry.assessment_id,
+                ),
+            )
+            .where(
+                ScoreEntry.school_id == sid,
+                ScoreEntry.student_id == body.student_id,
+                ExamAssessment.exam_date >= body.week_start,
+                ExamAssessment.exam_date <= week_end,
             )
         )
     )
 
     present_count = sum(1 for a in att_rows if a.status in ("present", "late"))
     absent_count = sum(1 for a in att_rows if a.status == "absent")
-    hw_completed = sum(1 for h in hw_rows if h.status == "completed")
+    hw_completed = sum(1 for h in hw_rows if h.completion_status == "completed")
     scored_count = sum(1 for sc in score_rows if sc.status == "scored")
 
     metrics = {
@@ -226,7 +248,7 @@ async def draft_weekly_summary(
         f"Scored assessments {scored_count}."
     )
     if body.use_ai_assist:
-        base_draft = f"[AI-Assisted Draft — Requires Teacher Review] {base_draft}"
+        base_draft = f"[Template-Assisted Draft — Requires Teacher Review] {base_draft}"
 
     existing = await db.scalar(
         select(WeeklyStudentSummary).where(

@@ -10096,6 +10096,11 @@
             "title": "Plan Code",
             "type": "string"
           },
+          "reuse_existing_user": {
+            "default": false,
+            "title": "Reuse Existing User",
+            "type": "boolean"
+          },
           "slug": {
             "maxLength": 100,
             "minLength": 2,
@@ -10838,6 +10843,17 @@
             "title": "Environment",
             "type": "string"
           },
+          "migration_head": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Migration Head"
+          },
           "service": {
             "title": "Service",
             "type": "string"
@@ -10849,6 +10865,17 @@
             ],
             "title": "Status",
             "type": "string"
+          },
+          "storage_writable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Storage Writable"
           },
           "timestamp": {
             "format": "date-time",

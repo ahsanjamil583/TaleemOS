@@ -1858,6 +1858,7 @@ export interface PlatformSchoolCreateRequest {
   owner_name: string;
   owner_password: string;
   plan_code: string;
+  reuse_existing_user?: boolean;
   slug: string;
   subscription_status?: "trial" | "active";
 }
@@ -1981,8 +1982,10 @@ export interface ReadinessResponse {
   database: "connected" | "unavailable";
   detail?: string | null;
   environment: string;
+  migration_head?: string | null;
   service: string;
   status: "ready" | "unavailable";
+  storage_writable?: boolean | null;
   timestamp: string;
 }
 
