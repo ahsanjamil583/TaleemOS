@@ -166,12 +166,34 @@ async def run_worker_loop(settings: Settings, *, poll_interval_seconds: float = 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run TaleemOS outbox worker.")
     parser.add_argument("--once", action="store_true", help="Process one batch and exit.")
+    parser.add_argument(
+        "--enforce-retention",
+        action="store_true",
+        help="Run retention policy enforcement once and exit.",
+    )
     parser.add_argument("--interval", type=float, default=5.0, help="Poll interval in seconds.")
     args = parser.parse_args()
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     settings = get_settings()
     loop_factory = asyncio.SelectorEventLoop if sys.platform == "win32" else None
+    if args.enforce_retention:
+        from pathlib import Path
+        from app.modules.files.retention import enforce_retention_policies
+
+        async def _run_retention() -> dict[str, int]:
+            engine = create_db_engine(settings)
+            try:
+                return await enforce_retention_policies(
+                    create_session_factory(engine),
+                    storage_root=Path(settings.local_storage_root),
+                    enforce_runtime_role=settings.enforce_runtime_role,
+                )
+            finally:
+                await engine.dispose()
+
+        print(asyncio.run(_run_retention(), loop_factory=loop_factory))
+        return 0
     if args.once:
         stats = asyncio.run(run_worker_once(settings), loop_factory=loop_factory)
         print(stats)

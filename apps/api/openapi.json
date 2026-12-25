@@ -17360,6 +17360,18 @@
         "title": "YearSummary",
         "type": "object"
       }
+    },
+    "securitySchemes": {
+      "cookieAuth": {
+        "in": "cookie",
+        "name": "taleemos_session",
+        "type": "apiKey"
+      },
+      "csrfToken": {
+        "in": "header",
+        "name": "X-CSRF-Token",
+        "type": "apiKey"
+      }
     }
   },
   "info": {
@@ -35289,5 +35301,10 @@
         ]
       }
     }
-  }
+  },
+  "security": [
+    {
+      "cookieAuth": []
+    }
+  ]
 }

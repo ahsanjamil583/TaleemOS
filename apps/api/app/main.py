@@ -5,6 +5,7 @@ import sys
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.openapi.utils import get_openapi
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.core.config import Settings, get_settings
@@ -55,7 +56,7 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
         response = await call_next(request)
         response.headers.setdefault(
-            "Strict-Transport-Security", "max-age=31536000; includeSubDomains"
+            "Strict-Transport-Security", "max-age=31536000; includeSubDomains; preload"
         )
         response.headers.setdefault("Content-Security-Policy", "default-src 'self'")
         response.headers.setdefault("X-Frame-Options", "DENY")
@@ -86,6 +87,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             logger.warning(
                 "ALLOW_TEST_MFA_FALLBACK is enabled — test MFA fallback code is active! Disable in production."
             )
+        if resolved_settings.app_env == "production":
+            if not resolved_settings.cookie_secure:
+                logger.warning("COOKIE_SECURE is False in production — set COOKIE_SECURE=true.")
+            if resolved_settings.allow_dev_verification_codes:
+                logger.warning(
+                    "ALLOW_DEV_VERIFICATION_CODES is True in production — disable immediately."
+                )
         yield
         await app.state.db_engine.dispose()
 
@@ -157,6 +165,33 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(staff_ops_router, prefix="/api/v1")
     app.include_router(timetable_router, prefix="/api/v1")
     app.include_router(tenancy_router, prefix="/api/v1")
+
+    def custom_openapi():
+        if app.openapi_schema:
+            return app.openapi_schema
+        schema = get_openapi(
+            title=app.title,
+            version=app.version,
+            description=app.description,
+            routes=app.routes,
+        )
+        components = schema.setdefault("components", {})
+        security_schemes = components.setdefault("securitySchemes", {})
+        security_schemes["cookieAuth"] = {
+            "type": "apiKey",
+            "in": "cookie",
+            "name": "taleemos_session",
+        }
+        security_schemes["csrfToken"] = {
+            "type": "apiKey",
+            "in": "header",
+            "name": "X-CSRF-Token",
+        }
+        schema["security"] = [{"cookieAuth": []}]
+        app.openapi_schema = schema
+        return app.openapi_schema
+
+    app.openapi = custom_openapi  # type: ignore[method-assign]
     return app
 
 
