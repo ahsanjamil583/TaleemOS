@@ -354,6 +354,12 @@ export function App() {
           // Marketing page: full-bleed, deliberately outside AppLayout so it
           // renders without the application sidebar or a session lookup.
           <LandingPage onNavigate={navigateTop} />
+        ) : pathname === "/login" ? (
+          // Split-screen Forest Green auth layout: outside AppLayout (no sidebar/topbar).
+          <LoginPage
+            onSuccess={() => navigateTop("/choose-school")}
+            onBackHome={() => navigateTop("/")}
+          />
         ) : (
           <AppShell />
         )}

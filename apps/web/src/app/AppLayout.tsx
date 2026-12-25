@@ -53,9 +53,11 @@ export function AppLayout({
   // entries below are session-level routes that are not school-scoped.
   const navItems: NavItem[] = [
     ...(!isSignedIn ? [{ key: "login", label: "Sign In", path: "/login" }] : []),
-    ...(!isGuardian ? [{ key: "platform", label: "Platform", path: "/platform" }] : []),
-    ...menuItems,
-    ...(isSignedIn || menuItems.length === 0
+    ...(isSignedIn && !isGuardian
+      ? [{ key: "platform", label: "Platform", path: "/platform" }]
+      : []),
+    ...(isSignedIn ? menuItems : []),
+    ...(isSignedIn
       ? [{ key: "context", label: "School Context", path: "/choose-school" }]
       : []),
   ];

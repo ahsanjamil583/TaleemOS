@@ -10,9 +10,10 @@ import {
 
 interface LoginPageProps {
   onSuccess: () => void;
+  onBackHome?: () => void;
 }
 
-export function LoginPage({ onSuccess }: LoginPageProps) {
+export function LoginPage({ onSuccess, onBackHome }: LoginPageProps) {
   const queryClient = useQueryClient();
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
@@ -119,24 +120,85 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
   }
 
   return (
-    <main className="px-4 py-10">
-      <div className="mx-auto max-w-md rounded-[var(--radius-card)] border border-edge bg-white p-8 shadow-sm">
-        <p className="text-xs font-semibold uppercase tracking-wider text-sage">
-          TaleemOS Access
+    <main className="min-h-screen bg-canvas lg:grid lg:grid-cols-12">
+      <section
+        className="relative flex flex-col justify-between bg-sidebar px-6 py-10 text-sidebar-text md:px-12 lg:col-span-5 lg:py-14"
+        style={{ background: "var(--featured-gradient)" }}
+      >
+        <div className="space-y-8">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 items-center justify-center rounded-[12px] bg-white/15 text-base font-bold text-white ring-1 ring-white/25">
+                T
+              </div>
+              <div>
+                <p className="text-base font-semibold tracking-tight text-white">TaleemOS</p>
+                <p className="text-xs text-white/75">School Management SaaS</p>
+              </div>
+            </div>
+            {onBackHome ? (
+              <button
+                type="button"
+                onClick={onBackHome}
+                className="rounded-[var(--radius-button)] border border-white/25 bg-white/10 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-white/20"
+              >
+                ← Back Home
+              </button>
+            ) : null}
+          </div>
+
+          <div className="space-y-3 pt-2 lg:pt-8">
+            <p className="text-xs font-semibold uppercase tracking-widest text-light-sage">
+              Enterprise School Workspace
+            </p>
+            <h1 className="text-2xl font-bold leading-tight text-white md:text-3xl">
+              School operations built for clarity and trust.
+            </h1>
+            <p className="max-w-md text-sm leading-relaxed text-white/80">
+              Sign in with your school email or phone number to access attendance registers,
+              student records, fee ledgers, and family portals.
+            </p>
+          </div>
+
+          <ul className="hidden space-y-3 border-t border-white/15 pt-6 text-xs text-white/85 lg:block">
+            <li className="flex items-center gap-2.5">
+              <span className="h-1.5 w-1.5 rounded-full bg-light-sage" />
+              Strict multi-tenant school isolation &amp; role-based access
+            </li>
+            <li className="flex items-center gap-2.5">
+              <span className="h-1.5 w-1.5 rounded-full bg-light-sage" />
+              Offline-ready classroom attendance with conflict resolution
+            </li>
+            <li className="flex items-center gap-2.5">
+              <span className="h-1.5 w-1.5 rounded-full bg-light-sage" />
+              Two-factor verification for privileged school &amp; platform roles
+            </li>
+          </ul>
+        </div>
+
+        <p className="mt-8 hidden text-[11px] text-white/65 lg:block">
+          TaleemOS • Secure Multi-Tenant School Platform
         </p>
-        <h1 className="mt-1 text-2xl font-bold text-ink">
-          {needsMfa ? "Two-Factor Verification" : "Sign In"}
-        </h1>
-        <p className="mt-1 text-sm text-ink-secondary">
-          {needsMfa
-            ? "Privileged roles require a second factor before accessing school records."
-            : "Sign in with your school email or phone number."}
-        </p>
+      </section>
+
+      <section className="flex items-center justify-center px-4 py-10 md:px-10 lg:col-span-7 lg:py-14">
+        <div className="w-full max-w-md rounded-[var(--radius-modal)] border border-edge bg-surface p-7 shadow-card-lg md:p-8">
+          <p className="text-xs font-semibold uppercase tracking-wider text-sage">
+            TaleemOS Access
+          </p>
+          <h2 className="mt-1 text-2xl font-bold text-ink">
+            {needsMfa ? "Two-Factor Verification" : "Sign In"}
+          </h2>
+          <p className="mt-1 text-sm text-ink-secondary">
+            {needsMfa
+              ? "Privileged roles require a second factor before accessing school records."
+              : "Enter your credentials to continue to your school workspace."}
+          </p>
 
         {error ? (
           <div
             role="alert"
-            className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-900"
+            className="mt-4 rounded-[var(--radius-button)] border border-status-error bg-status-error-bg p-3 text-sm text-status-error-text"
           >
             {error}
           </div>
@@ -144,7 +206,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
         {info ? (
           <div
             role="status"
-            className="mt-4 rounded-lg border border-emerald-200 bg-[var(--success-bg)] p-3 text-sm text-[var(--success-text)]"
+            className="mt-4 rounded-[var(--radius-button)] border border-light-sage bg-[var(--success-bg)] p-3 text-sm text-[var(--success-text)]"
           >
             {info}
           </div>
@@ -155,21 +217,21 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
             <button
               type="button"
               onClick={() => setMode("signin")}
-              className={`rounded-md px-2.5 py-1 font-medium ${mode === "signin" ? "bg-primary text-white" : "bg-surface-hover text-ink-secondary"}`}
+              className={`rounded-[var(--radius-button)] px-2.5 py-1 font-medium ${mode === "signin" ? "bg-primary text-white" : "bg-surface-hover text-ink-secondary"}`}
             >
               Sign In
             </button>
             <button
               type="button"
               onClick={() => setMode("invite")}
-              className={`rounded-md px-2.5 py-1 font-medium ${mode === "invite" ? "bg-primary text-white" : "bg-surface-hover text-ink-secondary"}`}
+              className={`rounded-[var(--radius-button)] px-2.5 py-1 font-medium ${mode === "invite" ? "bg-primary text-white" : "bg-surface-hover text-ink-secondary"}`}
             >
               Accept Staff Invite
             </button>
             <button
               type="button"
               onClick={() => setMode("reset")}
-              className={`rounded-md px-2.5 py-1 font-medium ${mode === "reset" ? "bg-primary text-white" : "bg-surface-hover text-ink-secondary"}`}
+              className={`rounded-[var(--radius-button)] px-2.5 py-1 font-medium ${mode === "reset" ? "bg-primary text-white" : "bg-surface-hover text-ink-secondary"}`}
             >
               Reset Password
             </button>
@@ -188,7 +250,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                 required
                 value={inviteToken}
                 onChange={(e) => setInviteToken(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-edge px-3 py-2 text-sm"
+                className="mt-1 w-full rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm"
               />
             </div>
             <div>
@@ -202,13 +264,13 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                 required
                 value={invitePassword}
                 onChange={(e) => setInvitePassword(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-edge px-3 py-2 text-sm"
+                className="mt-1 w-full rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm"
               />
             </div>
             <button
               type="submit"
               disabled={submitting}
-              className="w-full rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-white"
+              className="w-full rounded-[var(--radius-button)] bg-primary px-4 py-2.5 text-sm font-semibold text-white"
             >
               {submitting ? "Activating..." : "Activate Staff Account"}
             </button>
@@ -222,12 +284,12 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                 placeholder="Email or phone"
                 value={resetIdentifier}
                 onChange={(e) => setResetIdentifier(e.target.value)}
-                className="w-full rounded-lg border border-edge px-3 py-2 text-sm"
+                className="w-full rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm"
               />
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full rounded-lg border border-edge px-4 py-2 text-sm font-semibold text-ink"
+                className="w-full rounded-[var(--radius-input)] border border-edge px-4 py-2 text-sm font-semibold text-ink"
               >
                 Request Reset Token
               </button>
@@ -239,7 +301,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                 placeholder="Reset token"
                 value={resetToken}
                 onChange={(e) => setResetToken(e.target.value)}
-                className="w-full rounded-lg border border-edge px-3 py-2 text-sm"
+                className="w-full rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm"
               />
               <input
                 type="password"
@@ -248,12 +310,12 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                 placeholder="New password (min 8 chars)"
                 value={resetNewPassword}
                 onChange={(e) => setResetNewPassword(e.target.value)}
-                className="w-full rounded-lg border border-edge px-3 py-2 text-sm"
+                className="w-full rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm"
               />
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-white"
+                className="w-full rounded-[var(--radius-button)] bg-primary px-4 py-2.5 text-sm font-semibold text-white"
               >
                 Confirm New Password
               </button>
@@ -273,7 +335,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                 value={identifier}
                 onChange={(e) => setIdentifier(e.target.value)}
                 placeholder="multi.staff@example.test"
-                className="mt-1 w-full rounded-lg border border-edge px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
+                className="mt-1 w-full rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm focus:border-sage focus:outline-none focus:ring-2 focus:ring-sage/20"
               />
             </div>
             <div>
@@ -287,13 +349,13 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                 autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-edge px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
+                className="mt-1 w-full rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm focus:border-sage focus:outline-none focus:ring-2 focus:ring-sage/20"
               />
             </div>
             <button
               type="submit"
               disabled={submitting}
-              className="w-full rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-primary-hover focus:outline-none focus:ring-2 focus:ring-emerald-600 disabled:opacity-50"
+              className="w-full rounded-[var(--radius-button)] bg-primary px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-primary-hover focus:outline-none focus:ring-2 focus:ring-sage disabled:opacity-50"
             >
               {submitting ? "Signing in..." : "Sign In"}
             </button>
@@ -312,26 +374,27 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                 value={mfaCode}
                 onChange={(e) => setMfaCode(e.target.value)}
                 placeholder="123456"
-                className="mt-1 w-full rounded-lg border border-edge px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
+                className="mt-1 w-full rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm focus:border-sage focus:outline-none focus:ring-2 focus:ring-sage/20"
               />
             </div>
             <button
               type="submit"
               disabled={submitting}
-              className="w-full rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-primary-hover focus:outline-none focus:ring-2 focus:ring-emerald-600 disabled:opacity-50"
+              className="w-full rounded-[var(--radius-button)] bg-primary px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-primary-hover focus:outline-none focus:ring-2 focus:ring-sage disabled:opacity-50"
             >
               {submitting ? "Verifying..." : "Verify & Continue"}
             </button>
           </form>
         )}
 
-        <aside className="mt-6 rounded-lg border border-edge bg-surface-secondary p-3 text-xs text-ink-secondary">
+        <aside className="mt-6 rounded-[var(--radius-button)] border border-edge bg-surface-secondary p-3 text-xs text-ink-secondary">
           <p className="font-semibold text-ink-secondary">Local Dev Fixtures (Seeded):</p>
           <p className="mt-1">Multi-school teacher: <code>multi.staff@example.test</code></p>
           <p>Privileged owner (MFA): <code>owner.a@example.test</code> (code: <code>123456</code>)</p>
           <p>Password: <code>TaleemOS!Dev123</code></p>
         </aside>
-      </div>
+        </div>
+      </section>
     </main>
   );
 }
