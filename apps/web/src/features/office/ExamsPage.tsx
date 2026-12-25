@@ -181,16 +181,16 @@ export function ExamsPage() {
   if (!schoolId) {
     return (
       <main className="mx-auto max-w-6xl px-4 py-8">
-        <p className="text-sm text-slate-600">Select an active school context to manage Exams &amp; Results.</p>
+        <p className="text-sm text-ink-secondary">Select an active school context to manage Exams &amp; Results.</p>
       </main>
     );
   }
 
   return (
     <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:py-8">
-      <header className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-        <h1 className="text-xl font-semibold text-slate-900">Exams, Marks &amp; Report Cards</h1>
-        <p className="text-sm text-slate-600">
+      <header className="rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm">
+        <h1 className="text-xl font-semibold text-ink">Exams, Marks &amp; Report Cards</h1>
+        <p className="text-sm text-ink-secondary">
           Schedule assessments, record marks (keeping scored 0, absent, missing, and exempt distinct), and publish approved snapshots.
         </p>
       </header>
@@ -202,18 +202,18 @@ export function ExamsPage() {
       ) : null}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-          <h2 className="text-base font-semibold text-slate-900">Grading Scales &amp; Exam Sessions</h2>
+        <section className="space-y-3 rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm">
+          <h2 className="text-base font-semibold text-ink">Grading Scales &amp; Exam Sessions</h2>
           <div className="flex gap-2">
             <input
               value={scaleName}
               onChange={(e) => setScaleName(e.target.value)}
-              className="flex-1 rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+              className="flex-1 rounded-lg border border-edge px-3 py-1.5 text-sm"
             />
             <button
               type="button"
               onClick={() => createDefaultScaleMut.mutate()}
-              className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium"
+              className="rounded-lg border border-edge px-3 py-1.5 text-xs font-medium"
             >
               Create 0-100 Scale
             </button>
@@ -223,18 +223,18 @@ export function ExamsPage() {
               value={sessionName}
               onChange={(e) => setSessionName(e.target.value)}
               placeholder="Exam session name"
-              className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+              className="rounded-lg border border-edge px-3 py-1.5 text-sm"
             />
             <input
               value={sessionTerm}
               onChange={(e) => setSessionTerm(e.target.value)}
               placeholder="Term"
-              className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+              className="rounded-lg border border-edge px-3 py-1.5 text-sm"
             />
             <select
               value={selectedScaleId}
               onChange={(e) => setSelectedScaleId(e.target.value)}
-              className="rounded-lg border border-slate-300 px-2 py-1.5 text-sm"
+              className="rounded-lg border border-edge px-2 py-1.5 text-sm"
             >
               <option value="">Select scale...</option>
               {(scalesQuery.data ?? []).map((sc) => (
@@ -253,38 +253,38 @@ export function ExamsPage() {
             Create Exam Session
           </button>
           <div className="grid grid-cols-1 gap-2 border-t border-slate-100 pt-3 sm:grid-cols-2">
-            <select value={assessSessionId} onChange={(e) => setAssessSessionId(e.target.value)} className="rounded border border-slate-300 px-2 py-1.5 text-xs">
+            <select value={assessSessionId} onChange={(e) => setAssessSessionId(e.target.value)} className="rounded border border-edge px-2 py-1.5 text-xs">
               <option value="">Session for assessment...</option>
               {(sessionsQuery.data ?? []).map((s) => (
                 <option key={s.id} value={s.id}>{s.name}</option>
               ))}
             </select>
-            <input value={assessTitle} onChange={(e) => setAssessTitle(e.target.value)} placeholder="Assessment title (e.g. Math Midterm)" className="rounded border border-slate-300 px-2.5 py-1.5 text-xs" />
-            <select value={assessSectionId} onChange={(e) => setAssessSectionId(e.target.value)} className="rounded border border-slate-300 px-2 py-1.5 text-xs">
+            <input value={assessTitle} onChange={(e) => setAssessTitle(e.target.value)} placeholder="Assessment title (e.g. Math Midterm)" className="rounded border border-edge px-2.5 py-1.5 text-xs" />
+            <select value={assessSectionId} onChange={(e) => setAssessSectionId(e.target.value)} className="rounded border border-edge px-2 py-1.5 text-xs">
               <option value="">Section...</option>
               {(setupQuery.data?.sections ?? []).map((s) => (
                 <option key={s.id} value={s.id}>{s.name}</option>
               ))}
             </select>
-            <select value={assessSubjectId} onChange={(e) => setAssessSubjectId(e.target.value)} className="rounded border border-slate-300 px-2 py-1.5 text-xs">
+            <select value={assessSubjectId} onChange={(e) => setAssessSubjectId(e.target.value)} className="rounded border border-edge px-2 py-1.5 text-xs">
               <option value="">Subject...</option>
               {(setupQuery.data?.subjects ?? []).map((s) => (
                 <option key={s.id} value={s.id}>{s.name}</option>
               ))}
             </select>
-            <button type="button" disabled={!assessSessionId || !assessSectionId || !assessSubjectId || !assessTitle} onClick={() => createAssessmentMut.mutate()} className="sm:col-span-2 rounded bg-emerald-700 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50">
+            <button type="button" disabled={!assessSessionId || !assessSectionId || !assessSubjectId || !assessTitle} onClick={() => createAssessmentMut.mutate()} className="sm:col-span-2 rounded bg-primary px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50">
               Create Assessment
             </button>
           </div>
         </section>
 
-        <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-          <h2 className="text-base font-semibold text-slate-900">Marks Entry &amp; Register Export</h2>
+        <section className="space-y-3 rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm">
+          <h2 className="text-base font-semibold text-ink">Marks Entry &amp; Register Export</h2>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <select
               value={selectedAssessmentId}
               onChange={(e) => setSelectedAssessmentId(e.target.value)}
-              className="rounded-lg border border-slate-300 px-2 py-1.5 text-sm sm:col-span-2"
+              className="rounded-lg border border-edge px-2 py-1.5 text-sm sm:col-span-2"
             >
               <option value="">Select assessment...</option>
               {(assessmentsQuery.data ?? []).map((a) => (
@@ -296,7 +296,7 @@ export function ExamsPage() {
             <select
               value={scoreStudentId}
               onChange={(e) => setScoreStudentId(e.target.value)}
-              className="rounded-lg border border-slate-300 px-2 py-1.5 text-sm"
+              className="rounded-lg border border-edge px-2 py-1.5 text-sm"
             >
               <option value="">Select student...</option>
               {(studentsQuery.data?.items ?? []).map((st) => (
@@ -308,7 +308,7 @@ export function ExamsPage() {
             <select
               value={scoreStatus}
               onChange={(e) => setScoreStatus(e.target.value as typeof scoreStatus)}
-              className="rounded-lg border border-slate-300 px-2 py-1.5 text-sm"
+              className="rounded-lg border border-edge px-2 py-1.5 text-sm"
             >
               <option value="scored">Scored</option>
               <option value="absent">Absent</option>
@@ -321,7 +321,7 @@ export function ExamsPage() {
                 onChange={(e) => setTheoryMarks(e.target.value)}
                 type="number"
                 placeholder="Theory marks"
-                className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+                className="rounded-lg border border-edge px-3 py-1.5 text-sm"
               />
             ) : null}
             <div className="flex gap-2">
@@ -337,7 +337,7 @@ export function ExamsPage() {
                 <button
                   type="button"
                   onClick={() => void downloadMarkRegisterCsv(schoolId, selectedAssessmentId)}
-                  className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium"
+                  className="rounded-lg border border-edge px-3 py-1.5 text-xs font-medium"
                 >
                   Export Register CSV
                 </button>
@@ -347,13 +347,13 @@ export function ExamsPage() {
         </section>
       </div>
 
-      <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-        <h2 className="text-base font-semibold text-slate-900">Result Snapshots &amp; Publication</h2>
+      <section className="space-y-4 rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm">
+        <h2 className="text-base font-semibold text-ink">Result Snapshots &amp; Publication</h2>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
           <select
             value={submitSessionId}
             onChange={(e) => setSubmitSessionId(e.target.value)}
-            className="rounded-lg border border-slate-300 px-2 py-1.5 text-sm"
+            className="rounded-lg border border-edge px-2 py-1.5 text-sm"
           >
             <option value="">Exam session...</option>
             {(sessionsQuery.data ?? []).map((es) => (
@@ -365,7 +365,7 @@ export function ExamsPage() {
           <select
             value={submitStudentId}
             onChange={(e) => setSubmitStudentId(e.target.value)}
-            className="rounded-lg border border-slate-300 px-2 py-1.5 text-sm"
+            className="rounded-lg border border-edge px-2 py-1.5 text-sm"
           >
             <option value="">Select student...</option>
             {(studentsQuery.data?.items ?? []).map((st) => (
@@ -378,7 +378,7 @@ export function ExamsPage() {
             value={teacherComment}
             onChange={(e) => setTeacherComment(e.target.value)}
             placeholder="Teacher comment"
-            className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+            className="rounded-lg border border-edge px-3 py-1.5 text-sm"
           />
           <button
             type="button"
@@ -392,7 +392,7 @@ export function ExamsPage() {
 
         <div className="space-y-2">
           {(snapshotsQuery.data ?? []).map((snap) => (
-            <div key={snap.id} className="flex flex-wrap items-center justify-between gap-2 rounded bg-slate-50 px-3 py-2 text-xs">
+            <div key={snap.id} className="flex flex-wrap items-center justify-between gap-2 rounded bg-surface-secondary px-3 py-2 text-xs">
               <div>
                 <strong>v{snap.snapshot_version}</strong> • {snap.percentage_text}% ({snap.grade_label}) •{" "}
                 <span className="uppercase font-semibold">{snap.status}</span>
@@ -402,7 +402,7 @@ export function ExamsPage() {
                   <button
                     type="button"
                     onClick={() => approveMut.mutate(snap.id)}
-                    className="rounded bg-emerald-700 px-2.5 py-1 text-white"
+                    className="rounded bg-primary px-2.5 py-1 text-white"
                   >
                     Approve
                   </button>
@@ -420,7 +420,7 @@ export function ExamsPage() {
                   <button
                     type="button"
                     onClick={() => void downloadReportCardPdf(schoolId, snap.id)}
-                    className="rounded border border-slate-300 bg-white px-2.5 py-1 font-medium"
+                    className="rounded border border-edge bg-white px-2.5 py-1 font-medium"
                   >
                     Report Card PDF
                   </button>

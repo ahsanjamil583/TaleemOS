@@ -126,7 +126,7 @@ export function ChooseSchoolPage({ onSignedOut }: ChooseSchoolPageProps) {
   if (meQuery.isLoading) {
     return (
       <main className="mx-auto max-w-4xl px-4 py-10">
-        <div role="status" className="rounded-lg border border-slate-200 bg-white p-6 text-sm text-slate-600">
+        <div role="status" className="rounded-lg border border-edge bg-white p-6 text-sm text-ink-secondary">
           Loading account and school memberships...
         </div>
       </main>
@@ -136,7 +136,7 @@ export function ChooseSchoolPage({ onSignedOut }: ChooseSchoolPageProps) {
   if (meQuery.error || !meQuery.data) {
     return (
       <main className="mx-auto max-w-4xl px-4 py-10">
-        <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-6 text-sm text-amber-950">
+        <div role="alert" className="rounded-[var(--radius-card)] border border-amber-200 bg-[var(--warning-bg)] p-6 text-sm text-[var(--warning-text)]">
           <p className="font-semibold">Not Signed In</p>
           <p className="mt-1">
             {meQuery.error instanceof Error ? meQuery.error.message : "Sign in to select a school."}
@@ -144,7 +144,7 @@ export function ChooseSchoolPage({ onSignedOut }: ChooseSchoolPageProps) {
           <button
             type="button"
             onClick={onSignedOut}
-            className="mt-4 rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+            className="mt-4 rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-primary-hover"
           >
             Go to Sign In
           </button>
@@ -163,14 +163,14 @@ export function ChooseSchoolPage({ onSignedOut }: ChooseSchoolPageProps) {
         </div>
       ) : null}
 
-      <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+      <section className="rounded-[var(--radius-card)] border border-edge bg-white p-6 shadow-sm">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-emerald-700">
+            <p className="text-xs font-semibold uppercase tracking-wider text-sage">
               Active Account
             </p>
-            <h1 className="mt-1 text-xl font-bold text-slate-900">{me.full_name}</h1>
-            <p className="text-sm text-slate-600">
+            <h1 className="mt-1 text-xl font-bold text-ink">{me.full_name}</h1>
+            <p className="text-sm text-ink-secondary">
               {me.email ?? me.phone ?? "No contact"} • Email{" "}
               {me.email_verified ? "Verified" : "Unverified"} • MFA{" "}
               {me.mfa_verified ? "Verified" : me.mfa_required ? "Required" : "Not Required"}
@@ -181,7 +181,7 @@ export function ChooseSchoolPage({ onSignedOut }: ChooseSchoolPageProps) {
               <button
                 type="button"
                 onClick={() => void handleRequestEmailVerification()}
-                className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                className="rounded-lg border border-edge px-3 py-2 text-xs font-medium text-ink-secondary hover:bg-surface-hover"
               >
                 Verify Email
               </button>
@@ -189,7 +189,7 @@ export function ChooseSchoolPage({ onSignedOut }: ChooseSchoolPageProps) {
             <button
               type="button"
               onClick={() => void handleLogout()}
-              className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100"
+              className="rounded-lg border border-edge px-3 py-2 text-xs font-medium text-ink-secondary hover:bg-surface-hover"
             >
               Sign Out
             </button>
@@ -197,7 +197,7 @@ export function ChooseSchoolPage({ onSignedOut }: ChooseSchoolPageProps) {
         </div>
 
         {devCode ? (
-          <div className="mt-4 flex flex-wrap items-center gap-3 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-950">
+          <div className="mt-4 flex flex-wrap items-center gap-3 rounded-lg border border-emerald-200 bg-[var(--success-bg)] p-3 text-xs text-[var(--success-text)]">
             <span>
               Local verification code: <strong>{devCode}</strong>
             </span>
@@ -211,7 +211,7 @@ export function ChooseSchoolPage({ onSignedOut }: ChooseSchoolPageProps) {
             <button
               type="button"
               onClick={() => void handleConfirmEmailVerification()}
-              className="rounded bg-emerald-700 px-3 py-1 font-semibold text-white hover:bg-emerald-800"
+              className="rounded bg-primary px-3 py-1 font-semibold text-white hover:bg-primary-hover"
             >
               Confirm
             </button>
@@ -219,14 +219,14 @@ export function ChooseSchoolPage({ onSignedOut }: ChooseSchoolPageProps) {
         ) : null}
       </section>
 
-      <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-        <h2 className="text-lg font-semibold text-slate-900">School & Context Selector</h2>
-        <p className="mt-1 text-sm text-slate-600">
+      <section className="rounded-[var(--radius-card)] border border-edge bg-white p-6 shadow-sm">
+        <h2 className="text-lg font-semibold text-ink">School & Context Selector</h2>
+        <p className="mt-1 text-sm text-ink-secondary">
           Switching schools cancels in-flight queries and clears cached tenant data.
         </p>
 
         {me.memberships.length === 0 ? (
-          <p className="mt-4 text-sm text-slate-500">No active school memberships found.</p>
+          <p className="mt-4 text-sm text-ink-muted">No active school memberships found.</p>
         ) : (
           <div className="mt-4 grid gap-3 sm:grid-cols-2">
             {me.memberships.map((m) => {
@@ -240,17 +240,17 @@ export function ChooseSchoolPage({ onSignedOut }: ChooseSchoolPageProps) {
                   onClick={() => void handleSwitchSchool(m.school_id, m.context_type)}
                   className={`rounded-lg border p-4 text-left transition ${
                     isSelected
-                      ? "border-emerald-600 bg-emerald-50 ring-1 ring-emerald-600"
-                      : "border-slate-200 bg-white hover:bg-slate-50"
+                      ? "border-emerald-600 bg-[var(--success-bg)] ring-1 ring-emerald-600"
+                      : "border-edge bg-white hover:bg-surface-secondary"
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-slate-900">{m.school_name}</span>
-                    <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-xs text-slate-700">
+                    <span className="font-semibold text-ink">{m.school_name}</span>
+                    <span className="rounded bg-surface-hover px-2 py-0.5 font-mono text-xs text-ink-secondary">
                       {m.context_type}
                     </span>
                   </div>
-                  <p className="mt-1 text-xs text-slate-600">
+                  <p className="mt-1 text-xs text-ink-secondary">
                     Roles: {m.roles.length > 0 ? m.roles.join(", ") : "none"} • Locale: {m.locale}
                   </p>
                 </button>
@@ -261,10 +261,10 @@ export function ChooseSchoolPage({ onSignedOut }: ChooseSchoolPageProps) {
       </section>
 
       {activeSchoolId ? (
-        <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-          <h2 className="text-lg font-semibold text-slate-900">Active School Campuses (RLS-Scoped)</h2>
+        <section className="rounded-[var(--radius-card)] border border-edge bg-white p-6 shadow-sm">
+          <h2 className="text-lg font-semibold text-ink">Active School Campuses (RLS-Scoped)</h2>
           {campusesQuery.isLoading ? (
-            <p className="mt-2 text-sm text-slate-500">Loading campuses...</p>
+            <p className="mt-2 text-sm text-ink-muted">Loading campuses...</p>
           ) : campusesQuery.error ? (
             <p className="mt-2 text-sm text-red-700">
               {campusesQuery.error instanceof Error ? campusesQuery.error.message : "Failed to load"}
@@ -274,10 +274,10 @@ export function ChooseSchoolPage({ onSignedOut }: ChooseSchoolPageProps) {
               {(campusesQuery.data ?? []).map((campus) => (
                 <li
                   key={campus.id}
-                  className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-2"
+                  className="flex items-center justify-between rounded-lg border border-edge bg-surface-secondary px-3 py-2"
                 >
-                  <span className="font-medium text-slate-900">{campus.name}</span>
-                  <span className="font-mono text-xs text-slate-600">{campus.code}</span>
+                  <span className="font-medium text-ink">{campus.name}</span>
+                  <span className="font-mono text-xs text-ink-secondary">{campus.code}</span>
                 </li>
               ))}
             </ul>
@@ -286,13 +286,13 @@ export function ChooseSchoolPage({ onSignedOut }: ChooseSchoolPageProps) {
       ) : null}
 
       {activeSchoolId && subscriptionQuery.data ? (
-        <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+        <section className="rounded-[var(--radius-card)] border border-edge bg-white p-6 shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="text-lg font-semibold text-slate-900">
+              <h2 className="text-lg font-semibold text-ink">
                 School Subscription & Modules
               </h2>
-              <p className="text-xs text-slate-600">
+              <p className="text-xs text-ink-secondary">
                 Plan: <strong>{subscriptionQuery.data.plan_name}</strong> • Status:{" "}
                 <strong>{subscriptionQuery.data.subscription_status}</strong> • SaaS Invoices:{" "}
                 {subscriptionQuery.data.invoices.length}
@@ -310,8 +310,8 @@ export function ChooseSchoolPage({ onSignedOut }: ChooseSchoolPageProps) {
                   onClick={() => void handleToggleModule(modKey, !enabled)}
                   className={`rounded-md border px-3 py-1.5 font-mono text-xs transition ${
                     enabled
-                      ? "border-emerald-600 bg-emerald-50 text-emerald-900"
-                      : "border-slate-300 bg-white text-slate-500 hover:bg-slate-50"
+                      ? "border-emerald-600 bg-[var(--success-bg)] text-[var(--success-text)]"
+                      : "border-edge bg-white text-ink-muted hover:bg-surface-secondary"
                   } disabled:opacity-60`}
                 >
                   {modKey}: {enabled ? "on" : "off"}
@@ -322,9 +322,9 @@ export function ChooseSchoolPage({ onSignedOut }: ChooseSchoolPageProps) {
         </section>
       ) : null}
 
-      <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+      <section className="rounded-[var(--radius-card)] border border-edge bg-white p-6 shadow-sm">
         <div className="flex items-center justify-between gap-4">
-          <h2 className="text-lg font-semibold text-slate-900">Active & Recent Sessions</h2>
+          <h2 className="text-lg font-semibold text-ink">Active & Recent Sessions</h2>
           <button
             type="button"
             onClick={() => void handleRevokeAll()}
@@ -337,17 +337,17 @@ export function ChooseSchoolPage({ onSignedOut }: ChooseSchoolPageProps) {
           {(sessionsQuery.data ?? []).map((sess) => (
             <div
               key={sess.id}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 px-3 py-2"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-edge px-3 py-2"
             >
               <div>
-                <span className="font-mono text-slate-800">{sess.id}</span>
+                <span className="font-mono text-ink">{sess.id}</span>
                 {sess.is_current ? (
-                  <span className="ml-2 rounded bg-emerald-100 px-1.5 py-0.5 font-semibold text-emerald-800">
+                  <span className="ml-2 rounded bg-emerald-100 px-1.5 py-0.5 font-semibold text-primary">
                     current
                   </span>
                 ) : null}
                 {sess.revoked_at ? (
-                  <span className="ml-2 rounded bg-slate-200 px-1.5 py-0.5 text-slate-700">
+                  <span className="ml-2 rounded bg-slate-200 px-1.5 py-0.5 text-ink-secondary">
                     revoked
                   </span>
                 ) : null}
@@ -356,7 +356,7 @@ export function ChooseSchoolPage({ onSignedOut }: ChooseSchoolPageProps) {
                 <button
                   type="button"
                   onClick={() => void handleRevokeOne(sess.id, sess.is_current)}
-                  className="rounded border border-slate-300 px-2 py-1 text-slate-700 hover:bg-slate-100"
+                  className="rounded border border-edge px-2 py-1 text-ink-secondary hover:bg-surface-hover"
                 >
                   Revoke
                 </button>

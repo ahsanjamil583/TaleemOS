@@ -120,7 +120,7 @@ export function GuardiansPage() {
   if (!schoolId) {
     return (
       <main className="mx-auto max-w-5xl px-4 py-8">
-        <p className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+        <p className="rounded-lg border border-amber-200 bg-[var(--warning-bg)] p-4 text-sm text-[var(--warning-text)]">
           Select an active school first to manage guardian links.
         </p>
       </main>
@@ -130,19 +130,19 @@ export function GuardiansPage() {
   return (
     <main className="mx-auto max-w-6xl space-y-6 px-4 py-8">
       <header className="space-y-1">
-        <h1 className="text-2xl font-semibold text-slate-900">Guardians &amp; Verification</h1>
-        <p className="text-sm text-slate-600">
+        <h1 className="text-2xl font-semibold text-ink">Guardians &amp; Verification</h1>
+        <p className="text-sm text-ink-secondary">
           Verify each child relationship independently, configure per-category portal rights separately from pickup authority, and issue single-use invitations.
         </p>
       </header>
 
       {error ? (
-        <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
+        <div className="rounded-lg border border-rose-200 bg-[var(--error-bg)] px-4 py-3 text-sm text-rose-800">
           {error}
         </div>
       ) : null}
       {feedback ? (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+        <div className="rounded-lg border border-emerald-200 bg-[var(--success-bg)] px-4 py-3 text-sm text-primary">
           {feedback}
         </div>
       ) : null}
@@ -154,48 +154,48 @@ export function GuardiansPage() {
       ) : null}
 
       <div className="grid gap-6 md:grid-cols-2">
-        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-          <h2 className="text-base font-semibold text-slate-900">Create Guardian Profile</h2>
+        <section className="rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm">
+          <h2 className="text-base font-semibold text-ink">Create Guardian Profile</h2>
           <div className="mt-3 space-y-3">
             <input
               type="text"
               placeholder="Full name"
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
-              className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+              className="w-full rounded-md border border-edge px-3 py-2 text-sm"
             />
             <input
               type="text"
               placeholder="Phone (e.g. 03001234567)"
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
-              className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+              className="w-full rounded-md border border-edge px-3 py-2 text-sm"
             />
             <input
               type="email"
               placeholder="Email (optional)"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+              className="w-full rounded-md border border-edge px-3 py-2 text-sm"
             />
             <button
               type="button"
               disabled={!fullName.trim() || createGuardianMutation.isPending}
               onClick={() => createGuardianMutation.mutate()}
-              className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+              className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-primary-hover disabled:opacity-50"
             >
               Create Guardian
             </button>
           </div>
         </section>
 
-        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-          <h2 className="text-base font-semibold text-slate-900">Link Child &amp; Rights</h2>
+        <section className="rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm">
+          <h2 className="text-base font-semibold text-ink">Link Child &amp; Rights</h2>
           <div className="mt-3 space-y-3">
             <select
               value={selectedGuardianId}
               onChange={(e) => setSelectedGuardianId(e.target.value)}
-              className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+              className="w-full rounded-md border border-edge px-3 py-2 text-sm"
             >
               <option value="">Select guardian...</option>
               {(guardiansQuery.data ?? []).map((g) => (
@@ -207,7 +207,7 @@ export function GuardiansPage() {
             <select
               value={selectedStudentId}
               onChange={(e) => setSelectedStudentId(e.target.value)}
-              className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+              className="w-full rounded-md border border-edge px-3 py-2 text-sm"
             >
               <option value="">Select student...</option>
               {(studentsQuery.data?.items ?? []).map((s) => (
@@ -221,9 +221,9 @@ export function GuardiansPage() {
               placeholder="Relationship (e.g. mother, father, uncle)"
               value={relationshipType}
               onChange={(e) => setRelationshipType(e.target.value)}
-              className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+              className="w-full rounded-md border border-edge px-3 py-2 text-sm"
             />
-            <div className="flex flex-wrap gap-4 text-xs text-slate-700">
+            <div className="flex flex-wrap gap-4 text-xs text-ink-secondary">
               <label className="flex items-center gap-1.5">
                 <input
                   type="checkbox"
@@ -253,7 +253,7 @@ export function GuardiansPage() {
               type="button"
               disabled={!selectedGuardianId || !selectedStudentId || createLinkMutation.isPending}
               onClick={() => createLinkMutation.mutate()}
-              className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+              className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-primary-hover disabled:opacity-50"
             >
               Create Link
             </button>
@@ -261,18 +261,18 @@ export function GuardiansPage() {
         </section>
       </div>
 
-      <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-        <h2 className="text-base font-semibold text-slate-900">Guardian Directory &amp; Links</h2>
+      <section className="rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm">
+        <h2 className="text-base font-semibold text-ink">Guardian Directory &amp; Links</h2>
         {(guardiansQuery.data ?? []).length === 0 ? (
-          <p className="mt-3 text-sm text-slate-500">No guardians registered yet.</p>
+          <p className="mt-3 text-sm text-ink-muted">No guardians registered yet.</p>
         ) : (
           <div className="mt-4 space-y-4">
             {(guardiansQuery.data ?? []).map((g) => (
-              <div key={g.id} className="rounded-lg border border-slate-200 p-4">
+              <div key={g.id} className="rounded-lg border border-edge p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h3 className="text-sm font-semibold text-slate-900">{g.full_name}</h3>
-                    <p className="text-xs text-slate-600">
+                    <h3 className="text-sm font-semibold text-ink">{g.full_name}</h3>
+                    <p className="text-xs text-ink-secondary">
                       Phone: {g.masked_phone ?? "—"} • Email: {g.email ?? "—"} • Account:{" "}
                       {g.user_id ? "Linked" : "Not redeemed"}
                     </p>
@@ -287,7 +287,7 @@ export function GuardiansPage() {
                           target: g.email ?? g.masked_phone ?? "",
                         })
                       }
-                      className="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                      className="rounded-md border border-edge px-3 py-1.5 text-xs font-medium text-ink-secondary hover:bg-surface-secondary"
                     >
                       Issue Single-Use Invite
                     </button>
@@ -298,10 +298,10 @@ export function GuardiansPage() {
                     {(g.links ?? []).map((link) => (
                       <li
                         key={link.id}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded bg-slate-50 px-3 py-2 text-xs"
+                        className="flex flex-wrap items-center justify-between gap-2 rounded bg-surface-secondary px-3 py-2 text-xs"
                       >
                         <div>
-                          <span className="font-medium text-slate-900">
+                          <span className="font-medium text-ink">
                             {link.student_name} ({link.admission_no})
                           </span>{" "}
                           — {link.relationship_type} •{" "}
@@ -314,7 +314,7 @@ export function GuardiansPage() {
                             <button
                               type="button"
                               onClick={() => verifyLinkMutation.mutate(link.id)}
-                              className="rounded bg-emerald-700 px-2.5 py-1 text-white hover:bg-emerald-800"
+                              className="rounded bg-primary px-2.5 py-1 text-white hover:bg-primary-hover"
                             >
                               Verify Link
                             </button>
@@ -333,7 +333,7 @@ export function GuardiansPage() {
                     ))}
                   </ul>
                 ) : (
-                  <p className="mt-2 text-xs text-slate-500">No student links yet.</p>
+                  <p className="mt-2 text-xs text-ink-muted">No student links yet.</p>
                 )}
               </div>
             ))}

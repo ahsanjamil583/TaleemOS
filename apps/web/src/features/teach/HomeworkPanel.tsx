@@ -85,26 +85,26 @@ export function HomeworkPanel({
   });
 
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
+    <section className="rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm space-y-4">
       <div>
-        <h2 className="text-base font-semibold text-slate-900">Homework Diary &amp; Completion</h2>
-        <p className="text-xs text-slate-600">
+        <h2 className="text-base font-semibold text-ink">Homework Diary &amp; Completion</h2>
+        <p className="text-xs text-ink-secondary">
           Publish tasks to frozen class rosters (including absent pupils) and track physical notebook outcomes.
         </p>
       </div>
 
       {error ? (
-        <p className="rounded bg-rose-50 px-3 py-2 text-xs text-rose-800">{error}</p>
+        <p className="rounded bg-[var(--error-bg)] px-3 py-2 text-xs text-rose-800">{error}</p>
       ) : null}
       {feedback ? (
-        <p className="rounded bg-emerald-50 px-3 py-2 text-xs text-emerald-800">{feedback}</p>
+        <p className="rounded bg-[var(--success-bg)] px-3 py-2 text-xs text-primary">{feedback}</p>
       ) : null}
 
       <div className="grid gap-3 sm:grid-cols-3">
         <select
           value={sectionId}
           onChange={(e) => setSectionId(e.target.value)}
-          className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+          className="rounded-md border border-edge px-3 py-1.5 text-sm"
         >
           <option value="">Select class...</option>
           {classes.map((c) => (
@@ -118,13 +118,13 @@ export function HomeworkPanel({
           placeholder="Homework title"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+          className="rounded-md border border-edge px-3 py-1.5 text-sm"
         />
         <input
           type="date"
           value={dueDate}
           onChange={(e) => setDueDate(e.target.value)}
-          className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+          className="rounded-md border border-edge px-3 py-1.5 text-sm"
         />
       </div>
       <div className="flex flex-col gap-2 sm:flex-row">
@@ -133,7 +133,7 @@ export function HomeworkPanel({
           placeholder="Instructions..."
           value={instructions}
           onChange={(e) => setInstructions(e.target.value)}
-          className="flex-1 rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+          className="flex-1 rounded-md border border-edge px-3 py-1.5 text-sm"
         />
         <button
           type="button"
@@ -153,13 +153,13 @@ export function HomeworkPanel({
                 type="button"
                 onClick={() => setSelectedHwId(hw.id)}
                 className={`w-full rounded-lg border px-3 py-2 text-left ${
-                  selectedHwId === hw.id ? "border-slate-900 bg-slate-50" : "border-slate-200"
+                  selectedHwId === hw.id ? "border-slate-900 bg-surface-secondary" : "border-edge"
                 }`}
               >
-                <div className="font-semibold text-slate-900">
+                <div className="font-semibold text-ink">
                   {hw.title} (Due {hw.due_date})
                 </div>
-                <div className="text-slate-600">
+                <div className="text-ink-secondary">
                   {hw.status} • v{hw.version} • {hw.frozen_recipient_count} pupils
                 </div>
               </button>
@@ -169,14 +169,14 @@ export function HomeworkPanel({
 
         <div className="space-y-2 text-xs">
           {!selectedHwId ? (
-            <p className="text-slate-500">Select a homework task to review notebook completion.</p>
+            <p className="text-ink-muted">Select a homework task to review notebook completion.</p>
           ) : (completionsQuery.data ?? []).length === 0 ? (
-            <p className="text-slate-500">No frozen recipients.</p>
+            <p className="text-ink-muted">No frozen recipients.</p>
           ) : (
             (completionsQuery.data ?? []).map((row) => (
               <div
                 key={row.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-200 px-3 py-2"
+                className="flex flex-wrap items-center justify-between gap-2 rounded border border-edge px-3 py-2"
               >
                 <span>
                   #{row.roll_no} <strong>{row.student_name}</strong> ({row.completion_status})
@@ -189,8 +189,8 @@ export function HomeworkPanel({
                       onClick={() => markMutation.mutate({ enrolmentId: row.enrolment_id, status: st })}
                       className={`rounded px-2 py-0.5 capitalize ${
                         row.completion_status === st
-                          ? "bg-slate-900 text-white"
-                          : "border border-slate-300 text-slate-700"
+                          ? "bg-primary text-white"
+                          : "border border-edge text-ink-secondary"
                       }`}
                     >
                       {st}

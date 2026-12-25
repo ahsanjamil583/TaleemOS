@@ -61,17 +61,17 @@ export function PayrollPage() {
   if (!schoolId) {
     return (
       <main className="mx-auto max-w-6xl px-4 py-8">
-        <p className="text-sm text-slate-600">Select an active school context to manage Payroll.</p>
+        <p className="text-sm text-ink-secondary">Select an active school context to manage Payroll.</p>
       </main>
     );
   }
 
   return (
     <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:py-8">
-      <header className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+      <header className="flex flex-wrap items-center justify-between gap-4 rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm">
         <div>
-          <h1 className="text-xl font-semibold text-slate-900">Payroll Processing</h1>
-          <p className="text-sm text-slate-600">
+          <h1 className="text-xl font-semibold text-ink">Payroll Processing</h1>
+          <p className="text-sm text-ink-secondary">
             Idempotent monthly payroll preparation, unpaid leave deductions, and private payslips.
           </p>
         </div>
@@ -80,7 +80,7 @@ export function PayrollPage() {
             value={periodKey}
             onChange={(e) => setPeriodKey(e.target.value)}
             placeholder="YYYY-MM"
-            className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+            className="rounded-lg border border-edge px-3 py-1.5 text-sm"
           />
           <button
             type="button"
@@ -98,37 +98,37 @@ export function PayrollPage() {
         </div>
       ) : null}
 
-      <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-        <h2 className="text-base font-semibold text-slate-900">Configure Staff Salary Structure (PKR)</h2>
+      <section className="space-y-3 rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm">
+        <h2 className="text-base font-semibold text-ink">Configure Staff Salary Structure (PKR)</h2>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-5">
           <select
             value={staffId}
             onChange={(e) => setStaffId(e.target.value)}
-            className="rounded-lg border border-slate-300 px-2 py-1.5 text-xs"
+            className="rounded-lg border border-edge px-2 py-1.5 text-xs"
           >
             <option value="">Select staff...</option>
             {(staffQuery.data ?? []).map((st) => (
               <option key={st.id} value={st.id}>{st.full_name}</option>
             ))}
           </select>
-          <input type="number" min={0} value={baseSalaryPkr} onChange={(e) => setBaseSalaryPkr(e.target.value)} placeholder="Base PKR" className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs" />
-          <input type="number" min={0} value={allowancePkr} onChange={(e) => setAllowancePkr(e.target.value)} placeholder="Allowance PKR" className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs" />
-          <input type="number" min={0} value={deductionPkr} onChange={(e) => setDeductionPkr(e.target.value)} placeholder="Deduction PKR" className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs" />
+          <input type="number" min={0} value={baseSalaryPkr} onChange={(e) => setBaseSalaryPkr(e.target.value)} placeholder="Base PKR" className="rounded-lg border border-edge px-2.5 py-1.5 text-xs" />
+          <input type="number" min={0} value={allowancePkr} onChange={(e) => setAllowancePkr(e.target.value)} placeholder="Allowance PKR" className="rounded-lg border border-edge px-2.5 py-1.5 text-xs" />
+          <input type="number" min={0} value={deductionPkr} onChange={(e) => setDeductionPkr(e.target.value)} placeholder="Deduction PKR" className="rounded-lg border border-edge px-2.5 py-1.5 text-xs" />
           <button
             type="button"
             disabled={!staffId || structureMut.isPending}
             onClick={() => structureMut.mutate()}
-            className="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
+            className="rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
           >
             Save Structure
           </button>
         </div>
       </section>
 
-      <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-        <h2 className="text-base font-semibold text-slate-900">Payroll Runs</h2>
+      <section className="space-y-3 rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm">
+        <h2 className="text-base font-semibold text-ink">Payroll Runs</h2>
         {(runsQuery.data ?? []).map((run) => (
-          <div key={run.id} className="space-y-2 rounded-lg border border-slate-200 p-4 text-xs">
+          <div key={run.id} className="space-y-2 rounded-lg border border-edge p-4 text-xs">
             <div className="flex items-center justify-between">
               <div>
                 <strong>{run.period_key}</strong> • {run.status.toUpperCase()} • Total Net:{" "}
@@ -138,7 +138,7 @@ export function PayrollPage() {
                 <button
                   type="button"
                   onClick={() => postMut.mutate(run.id)}
-                  className="rounded bg-emerald-700 px-3 py-1 text-white"
+                  className="rounded bg-primary px-3 py-1 text-white"
                 >
                   Post Payroll
                 </button>
@@ -146,7 +146,7 @@ export function PayrollPage() {
             </div>
             <div className="space-y-1">
               {run.payslips.map((ps) => (
-                <div key={ps.id} className="flex justify-between rounded bg-slate-50 px-2.5 py-1">
+                <div key={ps.id} className="flex justify-between rounded bg-surface-secondary px-2.5 py-1">
                   <span>Staff {ps.staff_id.slice(0, 8)} • Unpaid leave: {ps.unpaid_leave_days}d</span>
                   <span className="font-semibold">{formatPkr(ps.net_pay_paisa)}</span>
                 </div>
@@ -155,7 +155,7 @@ export function PayrollPage() {
           </div>
         ))}
         {(runsQuery.data ?? []).length === 0 ? (
-          <p className="text-xs text-slate-500">No payroll runs prepared yet.</p>
+          <p className="text-xs text-ink-muted">No payroll runs prepared yet.</p>
         ) : null}
       </section>
     </main>

@@ -295,7 +295,7 @@ export function OperationsPage() {
   if (!schoolId) {
     return (
       <main className="mx-auto max-w-6xl px-4 py-8">
-        <p className="text-sm text-slate-600">Select an active school context to view School Operations.</p>
+        <p className="text-sm text-ink-secondary">Select an active school context to view School Operations.</p>
       </main>
     );
   }
@@ -305,63 +305,63 @@ export function OperationsPage() {
 
   return (
     <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:py-8">
-      <header className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-        <h1 className="text-xl font-semibold text-slate-900">
+      <header className="rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm">
+        <h1 className="text-xl font-semibold text-ink">
           Library, Stock, Assets, Transport, Pickup &amp; Visitors
         </h1>
-        <p className="text-sm text-slate-600">
+        <p className="text-sm text-ink-secondary">
           Full school operations across library loans, room stock transfers, asset repairs, transport routes, pickup grants, and visitor desk.
         </p>
       </header>
 
       {error ? (
-        <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm text-rose-900">
+        <div role="alert" className="rounded-lg border border-rose-200 bg-[var(--error-bg)] px-4 py-2.5 text-sm text-[var(--error-text)]">
           {error}
         </div>
       ) : null}
       {banner ? (
-        <div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-900">
+        <div role="status" className="rounded-lg border border-emerald-200 bg-[var(--success-bg)] px-4 py-2.5 text-sm text-[var(--success-text)]">
           {banner}
         </div>
       ) : null}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         {/* 1. Library */}
-        <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-          <h2 className="text-base font-semibold text-slate-900">Library Catalogue &amp; Loans</h2>
+        <section className="space-y-3 rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm">
+          <h2 className="text-base font-semibold text-ink">Library Catalogue &amp; Loans</h2>
           <div className="grid grid-cols-2 gap-2">
-            <input placeholder="Book title" value={bookTitle} onChange={(e) => setBookTitle(e.target.value)} className="rounded border border-slate-300 px-2.5 py-1.5 text-xs" />
-            <input placeholder="Author" value={bookAuthor} onChange={(e) => setBookAuthor(e.target.value)} className="rounded border border-slate-300 px-2.5 py-1.5 text-xs" />
+            <input placeholder="Book title" value={bookTitle} onChange={(e) => setBookTitle(e.target.value)} className="rounded border border-edge px-2.5 py-1.5 text-xs" />
+            <input placeholder="Author" value={bookAuthor} onChange={(e) => setBookAuthor(e.target.value)} className="rounded border border-edge px-2.5 py-1.5 text-xs" />
             <button type="button" onClick={() => titleMut.mutate()} disabled={!bookTitle || !bookAuthor} className="col-span-2 rounded bg-slate-900 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50">
               Add Book Title
             </button>
           </div>
           <div className="grid grid-cols-2 gap-2 border-t border-slate-100 pt-2">
-            <input placeholder="Title ID" value={lastTitleId} onChange={(e) => setLastTitleId(e.target.value)} className="rounded border border-slate-300 px-2.5 py-1.5 text-xs" />
-            <input placeholder="Copy Barcode" value={barcode} onChange={(e) => setBarcode(e.target.value)} className="rounded border border-slate-300 px-2.5 py-1.5 text-xs" />
-            <button type="button" onClick={() => copyMut.mutate()} disabled={!lastTitleId || !barcode} className="col-span-2 rounded border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-800 disabled:opacity-50">
+            <input placeholder="Title ID" value={lastTitleId} onChange={(e) => setLastTitleId(e.target.value)} className="rounded border border-edge px-2.5 py-1.5 text-xs" />
+            <input placeholder="Copy Barcode" value={barcode} onChange={(e) => setBarcode(e.target.value)} className="rounded border border-edge px-2.5 py-1.5 text-xs" />
+            <button type="button" onClick={() => copyMut.mutate()} disabled={!lastTitleId || !barcode} className="col-span-2 rounded border border-edge px-3 py-1.5 text-xs font-medium text-ink disabled:opacity-50">
               Add Copy
             </button>
           </div>
           <div className="grid grid-cols-2 gap-2 border-t border-slate-100 pt-2">
-            <select value={loanCopyId} onChange={(e) => setLoanCopyId(e.target.value)} className="rounded border border-slate-300 px-2 py-1.5 text-xs">
+            <select value={loanCopyId} onChange={(e) => setLoanCopyId(e.target.value)} className="rounded border border-edge px-2 py-1.5 text-xs">
               <option value="">Select copy...</option>
               {(copiesQuery.data ?? []).map((c) => (
                 <option key={c.id} value={c.id}>{c.barcode} ({c.status})</option>
               ))}
             </select>
-            <select value={loanStudentId} onChange={(e) => setLoanStudentId(e.target.value)} className="rounded border border-slate-300 px-2 py-1.5 text-xs">
+            <select value={loanStudentId} onChange={(e) => setLoanStudentId(e.target.value)} className="rounded border border-edge px-2 py-1.5 text-xs">
               <option value="">Select student...</option>
               {students.map((st) => (
                 <option key={st.id} value={st.id}>{st.full_name}</option>
               ))}
             </select>
-            <button type="button" onClick={() => loanMut.mutate()} disabled={!loanCopyId || !loanStudentId} className="rounded bg-emerald-700 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50">
+            <button type="button" onClick={() => loanMut.mutate()} disabled={!loanCopyId || !loanStudentId} className="rounded bg-primary px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50">
               Issue Loan
             </button>
             <div className="flex gap-1">
-              <input placeholder="Loan ID to return" value={returnLoanId} onChange={(e) => setReturnLoanId(e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-xs" />
-              <button type="button" onClick={() => returnMut.mutate()} disabled={!returnLoanId} className="rounded border border-slate-300 px-2.5 py-1.5 text-xs font-medium">
+              <input placeholder="Loan ID to return" value={returnLoanId} onChange={(e) => setReturnLoanId(e.target.value)} className="w-full rounded border border-edge px-2 py-1.5 text-xs" />
+              <button type="button" onClick={() => returnMut.mutate()} disabled={!returnLoanId} className="rounded border border-edge px-2.5 py-1.5 text-xs font-medium">
                 Return
               </button>
             </div>
@@ -369,125 +369,125 @@ export function OperationsPage() {
         </section>
 
         {/* 2. Stock & Assets */}
-        <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-          <h2 className="text-base font-semibold text-slate-900">Stock &amp; Asset Maintenance</h2>
+        <section className="space-y-3 rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm">
+          <h2 className="text-base font-semibold text-ink">Stock &amp; Asset Maintenance</h2>
           <div className="grid grid-cols-2 gap-2">
-            <input placeholder="Stock name" value={stockName} onChange={(e) => setStockName(e.target.value)} className="rounded border border-slate-300 px-2.5 py-1.5 text-xs" />
-            <input placeholder="Category" value={stockCategory} onChange={(e) => setStockCategory(e.target.value)} className="rounded border border-slate-300 px-2.5 py-1.5 text-xs" />
-            <select value={stockRoomId} onChange={(e) => setStockRoomId(e.target.value)} className="rounded border border-slate-300 px-2 py-1.5 text-xs">
+            <input placeholder="Stock name" value={stockName} onChange={(e) => setStockName(e.target.value)} className="rounded border border-edge px-2.5 py-1.5 text-xs" />
+            <input placeholder="Category" value={stockCategory} onChange={(e) => setStockCategory(e.target.value)} className="rounded border border-edge px-2.5 py-1.5 text-xs" />
+            <select value={stockRoomId} onChange={(e) => setStockRoomId(e.target.value)} className="rounded border border-edge px-2 py-1.5 text-xs">
               <option value="">Select room...</option>
               {rooms.map((r) => (
                 <option key={r.id} value={r.id}>{r.name}</option>
               ))}
             </select>
-            <input type="number" min={0} placeholder="Qty" value={stockQty} onChange={(e) => setStockQty(e.target.value)} className="rounded border border-slate-300 px-2.5 py-1.5 text-xs" />
+            <input type="number" min={0} placeholder="Qty" value={stockQty} onChange={(e) => setStockQty(e.target.value)} className="rounded border border-edge px-2.5 py-1.5 text-xs" />
             <button type="button" onClick={() => stockMut.mutate()} disabled={!stockName || !stockRoomId} className="col-span-2 rounded bg-slate-900 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50">
               Register Stock Item
             </button>
           </div>
           <div className="grid grid-cols-2 gap-2 border-t border-slate-100 pt-2">
-            <select value={transferItemId} onChange={(e) => setTransferItemId(e.target.value)} className="rounded border border-slate-300 px-2 py-1.5 text-xs">
+            <select value={transferItemId} onChange={(e) => setTransferItemId(e.target.value)} className="rounded border border-edge px-2 py-1.5 text-xs">
               <option value="">Item to transfer...</option>
               {(stockQuery.data ?? []).map((s) => (
                 <option key={s.id} value={s.id}>{s.name} ({s.total_quantity})</option>
               ))}
             </select>
-            <select value={transferToRoomId} onChange={(e) => setTransferToRoomId(e.target.value)} className="rounded border border-slate-300 px-2 py-1.5 text-xs">
+            <select value={transferToRoomId} onChange={(e) => setTransferToRoomId(e.target.value)} className="rounded border border-edge px-2 py-1.5 text-xs">
               <option value="">Destination room...</option>
               {rooms.map((r) => (
                 <option key={r.id} value={r.id}>{r.name}</option>
               ))}
             </select>
-            <button type="button" onClick={() => transferMut.mutate()} disabled={!transferItemId || !stockRoomId || !transferToRoomId} className="col-span-2 rounded border border-slate-300 px-3 py-1.5 text-xs font-medium">
+            <button type="button" onClick={() => transferMut.mutate()} disabled={!transferItemId || !stockRoomId || !transferToRoomId} className="col-span-2 rounded border border-edge px-3 py-1.5 text-xs font-medium">
               Transfer 1 Unit
             </button>
           </div>
           <div className="grid grid-cols-2 gap-2 border-t border-slate-100 pt-2">
-            <input placeholder="Asset tag" value={assetTag} onChange={(e) => setAssetTag(e.target.value)} className="rounded border border-slate-300 px-2.5 py-1.5 text-xs" />
-            <input placeholder="Asset name" value={assetName} onChange={(e) => setAssetName(e.target.value)} className="rounded border border-slate-300 px-2.5 py-1.5 text-xs" />
-            <button type="button" onClick={() => assetMut.mutate()} disabled={!assetTag || !assetName} className="col-span-2 rounded bg-emerald-700 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50">
+            <input placeholder="Asset tag" value={assetTag} onChange={(e) => setAssetTag(e.target.value)} className="rounded border border-edge px-2.5 py-1.5 text-xs" />
+            <input placeholder="Asset name" value={assetName} onChange={(e) => setAssetName(e.target.value)} className="rounded border border-edge px-2.5 py-1.5 text-xs" />
+            <button type="button" onClick={() => assetMut.mutate()} disabled={!assetTag || !assetName} className="col-span-2 rounded bg-primary px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50">
               Register Asset
             </button>
-            <select value={maintAssetId} onChange={(e) => setMaintAssetId(e.target.value)} className="rounded border border-slate-300 px-2 py-1.5 text-xs">
+            <select value={maintAssetId} onChange={(e) => setMaintAssetId(e.target.value)} className="rounded border border-edge px-2 py-1.5 text-xs">
               <option value="">Asset for repair...</option>
               {(assetsQuery.data ?? []).map((a) => (
                 <option key={a.id} value={a.id}>{a.asset_tag} • {a.name}</option>
               ))}
             </select>
-            <input placeholder="Maintenance issue" value={maintIssue} onChange={(e) => setMaintIssue(e.target.value)} className="rounded border border-slate-300 px-2.5 py-1.5 text-xs" />
-            <button type="button" onClick={() => maintMut.mutate()} disabled={!maintAssetId || !maintIssue} className="col-span-2 rounded border border-slate-300 px-3 py-1.5 text-xs font-medium">
+            <input placeholder="Maintenance issue" value={maintIssue} onChange={(e) => setMaintIssue(e.target.value)} className="rounded border border-edge px-2.5 py-1.5 text-xs" />
+            <button type="button" onClick={() => maintMut.mutate()} disabled={!maintAssetId || !maintIssue} className="col-span-2 rounded border border-edge px-3 py-1.5 text-xs font-medium">
               Log Asset Maintenance
             </button>
           </div>
         </section>
 
         {/* 3. Transport & Pickup */}
-        <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-          <h2 className="text-base font-semibold text-slate-900">Transport &amp; Authorised Pickup</h2>
+        <section className="space-y-3 rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm">
+          <h2 className="text-base font-semibold text-ink">Transport &amp; Authorised Pickup</h2>
           <div className="grid grid-cols-3 gap-2">
-            <input placeholder="Route name" value={routeName} onChange={(e) => setRouteName(e.target.value)} className="rounded border border-slate-300 px-2 py-1.5 text-xs" />
-            <input placeholder="Vehicle #" value={vehicleNo} onChange={(e) => setVehicleNo(e.target.value)} className="rounded border border-slate-300 px-2 py-1.5 text-xs" />
-            <input placeholder="Driver name" value={driverName} onChange={(e) => setDriverName(e.target.value)} className="rounded border border-slate-300 px-2 py-1.5 text-xs" />
+            <input placeholder="Route name" value={routeName} onChange={(e) => setRouteName(e.target.value)} className="rounded border border-edge px-2 py-1.5 text-xs" />
+            <input placeholder="Vehicle #" value={vehicleNo} onChange={(e) => setVehicleNo(e.target.value)} className="rounded border border-edge px-2 py-1.5 text-xs" />
+            <input placeholder="Driver name" value={driverName} onChange={(e) => setDriverName(e.target.value)} className="rounded border border-edge px-2 py-1.5 text-xs" />
             <button type="button" onClick={() => routeMut.mutate()} disabled={!routeName || !vehicleNo || !driverName} className="col-span-3 rounded bg-slate-900 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50">
               Create Transport Route
             </button>
           </div>
           <div className="grid grid-cols-3 gap-2 border-t border-slate-100 pt-2">
-            <select value={riderRouteId} onChange={(e) => setRiderRouteId(e.target.value)} className="rounded border border-slate-300 px-2 py-1.5 text-xs">
+            <select value={riderRouteId} onChange={(e) => setRiderRouteId(e.target.value)} className="rounded border border-edge px-2 py-1.5 text-xs">
               <option value="">Route...</option>
               {(routesQuery.data ?? []).map((r) => (
                 <option key={r.id} value={r.id}>{r.route_name}</option>
               ))}
             </select>
-            <select value={riderStudentId} onChange={(e) => setRiderStudentId(e.target.value)} className="rounded border border-slate-300 px-2 py-1.5 text-xs">
+            <select value={riderStudentId} onChange={(e) => setRiderStudentId(e.target.value)} className="rounded border border-edge px-2 py-1.5 text-xs">
               <option value="">Student...</option>
               {students.map((st) => (
                 <option key={st.id} value={st.id}>{st.full_name}</option>
               ))}
             </select>
-            <input placeholder="Stop name" value={riderStop} onChange={(e) => setRiderStop(e.target.value)} className="rounded border border-slate-300 px-2 py-1.5 text-xs" />
-            <button type="button" onClick={() => riderMut.mutate()} disabled={!riderRouteId || !riderStudentId || !riderStop} className="col-span-3 rounded border border-slate-300 px-3 py-1.5 text-xs font-medium">
+            <input placeholder="Stop name" value={riderStop} onChange={(e) => setRiderStop(e.target.value)} className="rounded border border-edge px-2 py-1.5 text-xs" />
+            <button type="button" onClick={() => riderMut.mutate()} disabled={!riderRouteId || !riderStudentId || !riderStop} className="col-span-3 rounded border border-edge px-3 py-1.5 text-xs font-medium">
               Assign Student Rider
             </button>
           </div>
           <div className="grid grid-cols-3 gap-2 border-t border-slate-100 pt-2">
-            <select value={pickupStudentId} onChange={(e) => setPickupStudentId(e.target.value)} className="rounded border border-slate-300 px-2 py-1.5 text-xs">
+            <select value={pickupStudentId} onChange={(e) => setPickupStudentId(e.target.value)} className="rounded border border-edge px-2 py-1.5 text-xs">
               <option value="">Student...</option>
               {students.map((st) => (
                 <option key={st.id} value={st.id}>{st.full_name}</option>
               ))}
             </select>
-            <input placeholder="Pickup person" value={pickupPerson} onChange={(e) => setPickupPerson(e.target.value)} className="rounded border border-slate-300 px-2 py-1.5 text-xs" />
-            <input placeholder="Relation" value={pickupRel} onChange={(e) => setPickupRel(e.target.value)} className="rounded border border-slate-300 px-2 py-1.5 text-xs" />
-            <button type="button" onClick={() => pickupMut.mutate()} disabled={!pickupStudentId || !pickupPerson} className="col-span-2 rounded bg-emerald-700 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50">
+            <input placeholder="Pickup person" value={pickupPerson} onChange={(e) => setPickupPerson(e.target.value)} className="rounded border border-edge px-2 py-1.5 text-xs" />
+            <input placeholder="Relation" value={pickupRel} onChange={(e) => setPickupRel(e.target.value)} className="rounded border border-edge px-2 py-1.5 text-xs" />
+            <button type="button" onClick={() => pickupMut.mutate()} disabled={!pickupStudentId || !pickupPerson} className="col-span-2 rounded bg-primary px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50">
               Grant Pickup
             </button>
-            <button type="button" onClick={() => handoverMut.mutate()} disabled={!handoverGrantId} className="rounded border border-slate-300 px-2 py-1.5 text-xs font-medium disabled:opacity-50">
+            <button type="button" onClick={() => handoverMut.mutate()} disabled={!handoverGrantId} className="rounded border border-edge px-2 py-1.5 text-xs font-medium disabled:opacity-50">
               Handover
             </button>
           </div>
         </section>
 
         {/* 4. Visitors */}
-        <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-          <h2 className="text-base font-semibold text-slate-900">Visitor Register</h2>
+        <section className="space-y-3 rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm">
+          <h2 className="text-base font-semibold text-ink">Visitor Register</h2>
           <div className="grid grid-cols-2 gap-2">
-            <input placeholder="Visitor name" value={visitorName} onChange={(e) => setVisitorName(e.target.value)} className="rounded border border-slate-300 px-2.5 py-1.5 text-xs" />
-            <input placeholder="Purpose of visit" value={visitorPurpose} onChange={(e) => setVisitorPurpose(e.target.value)} className="rounded border border-slate-300 px-2.5 py-1.5 text-xs" />
+            <input placeholder="Visitor name" value={visitorName} onChange={(e) => setVisitorName(e.target.value)} className="rounded border border-edge px-2.5 py-1.5 text-xs" />
+            <input placeholder="Purpose of visit" value={visitorPurpose} onChange={(e) => setVisitorPurpose(e.target.value)} className="rounded border border-edge px-2.5 py-1.5 text-xs" />
             <button type="button" onClick={() => checkInMut.mutate()} disabled={!visitorName || !visitorPurpose} className="col-span-2 rounded bg-slate-900 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50">
               Check In Visitor
             </button>
           </div>
           <ul className="space-y-1.5 text-xs">
             {(visitorsQuery.data ?? []).map((v) => (
-              <li key={v.id} className="flex items-center justify-between rounded bg-slate-50 px-3 py-1.5">
+              <li key={v.id} className="flex items-center justify-between rounded bg-surface-secondary px-3 py-1.5">
                 <span><strong>{v.visitor_name}</strong> — {v.purpose}</span>
                 {!v.checked_out_at ? (
-                  <button type="button" onClick={() => checkOutMut.mutate(v.id)} className="rounded border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-medium">
+                  <button type="button" onClick={() => checkOutMut.mutate(v.id)} className="rounded border border-edge bg-white px-2 py-0.5 text-[11px] font-medium">
                     Check Out
                   </button>
                 ) : (
-                  <span className="text-slate-500">Checked out</span>
+                  <span className="text-ink-muted">Checked out</span>
                 )}
               </li>
             ))}

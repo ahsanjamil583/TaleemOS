@@ -114,7 +114,7 @@ export function StudentsPage() {
   if (!schoolId) {
     return (
       <main className="mx-auto max-w-4xl px-4 py-8">
-        <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-600">
+        <div className="rounded-[var(--radius-card)] border border-edge bg-white p-6 text-sm text-ink-secondary">
           Select an active school first.
         </div>
       </main>
@@ -124,11 +124,11 @@ export function StudentsPage() {
   return (
     <main className="mx-auto max-w-4xl space-y-6 px-4 py-8">
       <header>
-        <p className="text-xs font-semibold uppercase tracking-wider text-emerald-700">
+        <p className="text-xs font-semibold uppercase tracking-wider text-sage">
           Student Records
         </p>
-        <h1 className="mt-1 text-2xl font-bold text-slate-900">Students & Enrolments</h1>
-        <p className="mt-1 text-sm text-slate-600">
+        <h1 className="mt-1 text-2xl font-bold text-ink">Students & Enrolments</h1>
+        <p className="mt-1 text-sm text-ink-secondary">
           School-scoped student search. Emergency and medical notes are restricted by role.
         </p>
       </header>
@@ -141,31 +141,31 @@ export function StudentsPage() {
         </div>
       ) : null}
       {feedback ? (
-        <div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">
+        <div role="status" className="rounded-lg border border-emerald-200 bg-[var(--success-bg)] p-3 text-sm text-[var(--success-text)]">
           {feedback}
         </div>
       ) : null}
 
-      <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+      <section className="rounded-[var(--radius-card)] border border-edge bg-white p-6 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-lg font-semibold text-slate-900">Directory Search</h2>
+          <h2 className="text-lg font-semibold text-ink">Directory Search</h2>
           <input
             type="search"
             value={searchText}
             onChange={(e) => setSearchText(e.target.value)}
             placeholder="Search by name or admission no..."
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm sm:w-72"
+            className="w-full rounded-lg border border-edge px-3 py-2 text-sm sm:w-72"
           />
         </div>
 
         {studentsQuery.isLoading ? (
-          <p className="mt-4 text-sm text-slate-500">Searching students...</p>
+          <p className="mt-4 text-sm text-ink-muted">Searching students...</p>
         ) : studentsQuery.error ? (
           <p className="mt-4 text-sm text-red-700">
             {studentsQuery.error instanceof Error ? studentsQuery.error.message : "Search failed"}
           </p>
         ) : (studentsQuery.data?.items.length ?? 0) === 0 ? (
-          <p className="mt-4 text-sm text-slate-500">No students found in this school.</p>
+          <p className="mt-4 text-sm text-ink-muted">No students found in this school.</p>
         ) : (
           <div className="mt-4 space-y-2">
             {studentsQuery.data!.items.map((st) => (
@@ -175,12 +175,12 @@ export function StudentsPage() {
                 onClick={() => setSelectedStudentId(st.id)}
                 className={`flex w-full items-center justify-between rounded-lg border px-4 py-2.5 text-left text-sm transition ${
                   selectedStudentId === st.id
-                    ? "border-emerald-600 bg-emerald-50"
-                    : "border-slate-200 bg-white hover:bg-slate-50"
+                    ? "border-emerald-600 bg-[var(--success-bg)]"
+                    : "border-edge bg-white hover:bg-surface-secondary"
                 }`}
               >
-                <span className="font-medium text-slate-900">{st.full_name}</span>
-                <span className="font-mono text-xs text-slate-600">{st.admission_no}</span>
+                <span className="font-medium text-ink">{st.full_name}</span>
+                <span className="font-mono text-xs text-ink-secondary">{st.admission_no}</span>
               </button>
             ))}
           </div>
@@ -188,14 +188,14 @@ export function StudentsPage() {
       </section>
 
       {detailQuery.data ? (
-        <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-          <h2 className="text-lg font-semibold text-slate-900">{detailQuery.data.full_name}</h2>
-          <p className="text-xs text-slate-600">
+        <section className="rounded-[var(--radius-card)] border border-edge bg-white p-6 shadow-sm">
+          <h2 className="text-lg font-semibold text-ink">{detailQuery.data.full_name}</h2>
+          <p className="text-xs text-ink-secondary">
             Admission No: <strong>{detailQuery.data.admission_no}</strong> • Status:{" "}
             {detailQuery.data.status}
           </p>
           {detailQuery.data.restricted_fields_visible ? (
-            <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700">
+            <div className="mt-3 rounded-lg border border-edge bg-surface-secondary p-3 text-xs text-ink-secondary">
               <p>
                 Emergency Contact: {detailQuery.data.emergency_contact_name ?? "-"}{" "}
                 ({detailQuery.data.emergency_contact_phone ?? "-"})
@@ -211,13 +211,13 @@ export function StudentsPage() {
             <History actor={meQuery.data.user_id} school={schoolId} student={detailQuery.data.id}
               key={schoolId+meQuery.data.user_id+detailQuery.data.id}/>}
           <div className="mt-4">
-            <h3 className="text-sm font-semibold text-slate-800">Enrolments</h3>
+            <h3 className="text-sm font-semibold text-ink">Enrolments</h3>
             {detailQuery.data.enrolments.length === 0 ? (
-              <p className="mt-1 text-xs text-slate-500">Not placed in a section yet.</p>
+              <p className="mt-1 text-xs text-ink-muted">Not placed in a section yet.</p>
             ) : (
               <ul className="mt-2 space-y-1 text-xs">
                 {detailQuery.data.enrolments.map((enr) => (
-                  <li key={enr.id} className="font-mono text-slate-700">
+                  <li key={enr.id} className="font-mono text-ink-secondary">
                     Roll #{enr.roll_no} • Section {enr.section_id} • {enr.starts_on} – {enr.ends_on ?? "open"}
                   </li>
                 ))}
@@ -228,9 +228,9 @@ export function StudentsPage() {
       ) : null}
 
       {canManage ? (
-        <section className="space-y-6 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+        <section className="space-y-6 rounded-[var(--radius-card)] border border-edge bg-white p-6 shadow-sm">
           <div>
-            <h2 className="text-lg font-semibold text-slate-900">Create Student</h2>
+            <h2 className="text-lg font-semibold text-ink">Create Student</h2>
             <form onSubmit={(e) => void handleCreateStudent(e)} className="mt-3 grid gap-3 sm:grid-cols-2">
               <input
                 type="text"
@@ -238,7 +238,7 @@ export function StudentsPage() {
                 value={admNo}
                 onChange={(e) => setAdmNo(e.target.value)}
                 placeholder="Admission No (e.g. A001)"
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="rounded-lg border border-edge px-3 py-2 text-sm"
               />
               <input
                 type="text"
@@ -246,32 +246,32 @@ export function StudentsPage() {
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
                 placeholder="Student Full Name"
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="rounded-lg border border-edge px-3 py-2 text-sm"
               />
               <input
                 type="text"
                 value={emgName}
                 onChange={(e) => setEmgName(e.target.value)}
                 placeholder="Emergency Contact Name (restricted)"
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="rounded-lg border border-edge px-3 py-2 text-sm"
               />
               <input
                 type="text"
                 value={emgPhone}
                 onChange={(e) => setEmgPhone(e.target.value)}
                 placeholder="Emergency Contact Phone (restricted)"
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="rounded-lg border border-edge px-3 py-2 text-sm"
               />
               <input
                 type="text"
                 value={medNotes}
                 onChange={(e) => setMedNotes(e.target.value)}
                 placeholder="Medical Notes (restricted)"
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm sm:col-span-2"
+                className="rounded-lg border border-edge px-3 py-2 text-sm sm:col-span-2"
               />
               <button
                 type="submit"
-                className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 sm:col-span-2"
+                className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover sm:col-span-2"
               >
                 Create Student
               </button>
@@ -279,13 +279,13 @@ export function StudentsPage() {
           </div>
 
           <div>
-            <h2 className="text-lg font-semibold text-slate-900">Place Student in Section</h2>
+            <h2 className="text-lg font-semibold text-ink">Place Student in Section</h2>
             <form onSubmit={(e) => void handleCreateEnrolment(e)} className="mt-3 grid gap-3 sm:grid-cols-2">
               <select
                 required
                 value={enrolStudentId}
                 onChange={(e) => setEnrolStudentId(e.target.value)}
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="rounded-lg border border-edge px-3 py-2 text-sm"
               >
                 <option value="">Select student...</option>
                 {(studentsQuery.data?.items ?? []).map((st) => (
@@ -298,7 +298,7 @@ export function StudentsPage() {
                 required
                 value={enrolSectionId}
                 onChange={(e) => setEnrolSectionId(e.target.value)}
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="rounded-lg border border-edge px-3 py-2 text-sm"
               >
                 <option value="">Select section...</option>
                 {(setupQuery.data?.sections ?? []).map((sec) => (
@@ -313,18 +313,18 @@ export function StudentsPage() {
                 value={enrolRollNo}
                 onChange={(e) => setEnrolRollNo(e.target.value)}
                 placeholder="Roll No (e.g. 17)"
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="rounded-lg border border-edge px-3 py-2 text-sm"
               />
               <input
                 type="date"
                 required
                 value={enrolStart}
                 onChange={(e) => setEnrolStart(e.target.value)}
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="rounded-lg border border-edge px-3 py-2 text-sm"
               />
               <button
                 type="submit"
-                className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 sm:col-span-2"
+                className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover sm:col-span-2"
               >
                 Enrol Student
               </button>
@@ -334,9 +334,9 @@ export function StudentsPage() {
       ) : null}
 
       {selectedStudentId && historyQuery.data ? (
-        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm text-xs space-y-1">
-          <h2 className="text-sm font-semibold text-slate-900">Cumulative Academic History</h2>
-          <p className="text-slate-600">
+        <section className="rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm text-xs space-y-1">
+          <h2 className="text-sm font-semibold text-ink">Cumulative Academic History</h2>
+          <p className="text-ink-secondary">
             Historic enrolment &amp; published result records: {historyQuery.data.length}
           </p>
         </section>

@@ -105,7 +105,7 @@ export function ApprovalsPage() {
   if (!schoolId) {
     return (
       <main className="mx-auto max-w-5xl px-4 py-8">
-        <p className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+        <p className="rounded-lg border border-amber-200 bg-[var(--warning-bg)] p-4 text-sm text-[var(--warning-text)]">
           Select an active school first to manage approval policies.
         </p>
       </main>
@@ -115,31 +115,31 @@ export function ApprovalsPage() {
   return (
     <main className="mx-auto max-w-6xl space-y-6 px-4 py-8">
       <header className="space-y-1">
-        <h1 className="text-2xl font-semibold text-slate-900">Configurable Approvals</h1>
-        <p className="text-sm text-slate-600">
+        <h1 className="text-2xl font-semibold text-ink">Configurable Approvals</h1>
+        <p className="text-sm text-ink-secondary">
           Configure direct or multi-stage ordered approval policies with self-approval restrictions, expiry, and stale-edit protection.
         </p>
       </header>
 
       {error ? (
-        <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
+        <div className="rounded-lg border border-rose-200 bg-[var(--error-bg)] px-4 py-3 text-sm text-rose-800">
           {error}
         </div>
       ) : null}
       {feedback ? (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+        <div className="rounded-lg border border-emerald-200 bg-[var(--success-bg)] px-4 py-3 text-sm text-primary">
           {feedback}
         </div>
       ) : null}
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-3">
-          <h2 className="text-base font-semibold text-slate-900">Create Policy Version</h2>
+        <section className="rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm space-y-3">
+          <h2 className="text-base font-semibold text-ink">Create Policy Version</h2>
           <div className="grid gap-2 sm:grid-cols-2">
             <select
               value={domain}
               onChange={(e) => setDomain(e.target.value as typeof domain)}
-              className="rounded-md border border-slate-300 px-3 py-2 text-sm"
+              className="rounded-md border border-edge px-3 py-2 text-sm"
             >
               <option value="discount">discount</option>
               <option value="attendance_change">attendance_change</option>
@@ -152,7 +152,7 @@ export function ApprovalsPage() {
             <select
               value={mode}
               onChange={(e) => setMode(e.target.value as "direct" | "multi_stage")}
-              className="rounded-md border border-slate-300 px-3 py-2 text-sm"
+              className="rounded-md border border-edge px-3 py-2 text-sm"
             >
               <option value="direct">direct (1 step)</option>
               <option value="multi_stage">multi_stage (2 steps)</option>
@@ -162,9 +162,9 @@ export function ApprovalsPage() {
             type="text"
             value={policyName}
             onChange={(e) => setPolicyName(e.target.value)}
-            className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+            className="w-full rounded-md border border-edge px-3 py-2 text-sm"
           />
-          <label className="flex items-center gap-2 text-xs text-slate-700">
+          <label className="flex items-center gap-2 text-xs text-ink-secondary">
             <input
               type="checkbox"
               checked={allowSelf}
@@ -175,14 +175,14 @@ export function ApprovalsPage() {
           <button
             type="button"
             onClick={() => policyMutation.mutate()}
-            className="rounded-md bg-slate-900 px-4 py-2 text-xs font-medium text-white hover:bg-slate-800"
+            className="rounded-md bg-slate-900 px-4 py-2 text-xs font-medium text-white hover:bg-primary-hover"
           >
             Save New Policy Version
           </button>
 
-          <ul className="space-y-1 pt-2 text-xs text-slate-700">
+          <ul className="space-y-1 pt-2 text-xs text-ink-secondary">
             {(policiesQuery.data ?? []).map((p) => (
-              <li key={p.id} className="rounded border border-slate-200 px-2.5 py-1.5">
+              <li key={p.id} className="rounded border border-edge px-2.5 py-1.5">
                 <strong>{p.domain}</strong> v{p.version} ({p.mode}) • Self-approval:{" "}
                 {p.allow_self_approval ? "Yes" : "No"} • {p.is_active ? "ACTIVE" : "inactive"}
               </li>
@@ -190,15 +190,15 @@ export function ApprovalsPage() {
           </ul>
         </section>
 
-        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-3">
-          <h2 className="text-base font-semibold text-slate-900">Approval Requests</h2>
+        <section className="rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm space-y-3">
+          <h2 className="text-base font-semibold text-ink">Approval Requests</h2>
           <div className="flex gap-2">
             <input
               type="text"
               value={targetId}
               onChange={(e) => setTargetId(e.target.value)}
               placeholder="Target ID"
-              className="flex-1 rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+              className="flex-1 rounded-md border border-edge px-3 py-1.5 text-sm"
             />
             <button
               type="button"
@@ -212,7 +212,7 @@ export function ApprovalsPage() {
             {(requestsQuery.data ?? []).map((r) => (
               <li
                 key={r.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-200 px-3 py-2"
+                className="flex flex-wrap items-center justify-between gap-2 rounded border border-edge px-3 py-2"
               >
                 <div>
                   <strong>{r.domain}</strong> #{r.target_id} (v{r.target_version}) •{" "}
@@ -230,7 +230,7 @@ export function ApprovalsPage() {
                           targetVersion: r.target_version, step: r.current_step,
                         })
                       }
-                      className="rounded bg-emerald-700 px-2 py-1 text-white"
+                      className="rounded bg-primary px-2 py-1 text-white"
                     >
                       Approve
                     </button>

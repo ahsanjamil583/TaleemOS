@@ -138,7 +138,7 @@ export function NotificationsConfigPage() {
   if (!schoolId) {
     return (
       <main className="mx-auto max-w-5xl px-4 py-8">
-        <p className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+        <p className="rounded-lg border border-amber-200 bg-[var(--warning-bg)] p-4 text-sm text-[var(--warning-text)]">
           Select an active school first to manage notification templates.
         </p>
       </main>
@@ -148,39 +148,39 @@ export function NotificationsConfigPage() {
   return (
     <main className="mx-auto max-w-6xl space-y-6 px-4 py-8">
       <header className="space-y-1">
-        <h1 className="text-2xl font-semibold text-slate-900">
+        <h1 className="text-2xl font-semibold text-ink">
           Notifications, Consent &amp; Bilingual Templates
         </h1>
-        <p className="text-sm text-slate-600">
+        <p className="text-sm text-ink-secondary">
           Author English and Urdu message templates, validate placeholders before publishing, and preview with simulated recipients and quiet-hours checks.
         </p>
       </header>
 
       {error ? (
-        <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
+        <div className="rounded-lg border border-rose-200 bg-[var(--error-bg)] px-4 py-3 text-sm text-rose-800">
           {error}
         </div>
       ) : null}
       {feedback ? (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+        <div className="rounded-lg border border-emerald-200 bg-[var(--success-bg)] px-4 py-3 text-sm text-primary">
           {feedback}
         </div>
       ) : null}
 
-      <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
-        <h2 className="text-base font-semibold text-slate-900">Author Template Draft</h2>
+      <section className="rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm space-y-4">
+        <h2 className="text-base font-semibold text-ink">Author Template Draft</h2>
         <div className="grid gap-3 sm:grid-cols-3">
           <input
             type="text"
             value={templateKey}
             onChange={(e) => setTemplateKey(e.target.value)}
             placeholder="Template key"
-            className="rounded-md border border-slate-300 px-3 py-2 text-sm"
+            className="rounded-md border border-edge px-3 py-2 text-sm"
           />
           <select
             value={locale}
             onChange={(e) => setLocale(e.target.value as "en" | "ur")}
-            className="rounded-md border border-slate-300 px-3 py-2 text-sm"
+            className="rounded-md border border-edge px-3 py-2 text-sm"
           >
             <option value="en">English (en)</option>
             <option value="ur">Urdu (ur)</option>
@@ -190,7 +190,7 @@ export function NotificationsConfigPage() {
             onChange={(e) =>
               setChannel(e.target.value as "portal" | "email" | "whatsapp" | "sms")
             }
-            className="rounded-md border border-slate-300 px-3 py-2 text-sm"
+            className="rounded-md border border-edge px-3 py-2 text-sm"
           >
             <option value="portal">Web Portal</option>
             <option value="sms">SMS</option>
@@ -203,17 +203,17 @@ export function NotificationsConfigPage() {
           value={subject}
           onChange={(e) => setSubject(e.target.value)}
           placeholder="Subject"
-          className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+          className="w-full rounded-md border border-edge px-3 py-2 text-sm"
         />
         <textarea
           rows={3}
           dir={locale === "ur" ? "rtl" : "ltr"}
           value={body}
           onChange={(e) => setBody(e.target.value)}
-          className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+          className="w-full rounded-md border border-edge px-3 py-2 text-sm"
         />
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <label className="flex items-center gap-2 text-xs text-slate-700">
+          <label className="flex items-center gap-2 text-xs text-ink-secondary">
             <input
               type="checkbox"
               checked={concealSensitive}
@@ -225,7 +225,7 @@ export function NotificationsConfigPage() {
             type="button"
             disabled={saveMutation.isPending}
             onClick={() => saveMutation.mutate()}
-            className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+            className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-primary-hover disabled:opacity-50"
           >
             Save Draft
           </button>
@@ -233,19 +233,19 @@ export function NotificationsConfigPage() {
       </section>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-          <h2 className="text-base font-semibold text-slate-900">Templates</h2>
+        <section className="rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm">
+          <h2 className="text-base font-semibold text-ink">Templates</h2>
           {(templatesQuery.data ?? []).length === 0 ? (
-            <p className="mt-3 text-sm text-slate-500">No templates saved yet.</p>
+            <p className="mt-3 text-sm text-ink-muted">No templates saved yet.</p>
           ) : (
             <ul className="mt-3 space-y-2">
               {(templatesQuery.data ?? []).map((tpl) => (
                 <li
                   key={tpl.id}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-edge px-3 py-2 text-xs"
                 >
                   <div>
-                    <span className="font-semibold text-slate-900">{tpl.template_key}</span> (
+                    <span className="font-semibold text-ink">{tpl.template_key}</span> (
                     {tpl.locale}/{tpl.channel}) •{" "}
                     <span className="uppercase font-semibold">{tpl.status}</span> v{tpl.version}
                   </div>
@@ -253,7 +253,7 @@ export function NotificationsConfigPage() {
                     <button
                       type="button"
                       onClick={() => previewMutation.mutate(tpl.id)}
-                      className="rounded border border-slate-300 px-2.5 py-1 font-medium text-slate-700 hover:bg-slate-50"
+                      className="rounded border border-edge px-2.5 py-1 font-medium text-ink-secondary hover:bg-surface-secondary"
                     >
                       Preview
                     </button>
@@ -261,7 +261,7 @@ export function NotificationsConfigPage() {
                       <button
                         type="button"
                         onClick={() => publishMutation.mutate(tpl.id)}
-                        className="rounded bg-emerald-700 px-2.5 py-1 font-medium text-white hover:bg-emerald-800"
+                        className="rounded bg-primary px-2.5 py-1 font-medium text-white hover:bg-primary-hover"
                       >
                         Publish
                       </button>
@@ -273,16 +273,16 @@ export function NotificationsConfigPage() {
           )}
         </section>
 
-        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-          <h2 className="text-base font-semibold text-slate-900">Simulated Preview</h2>
+        <section className="rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm">
+          <h2 className="text-base font-semibold text-ink">Simulated Preview</h2>
           {!previewResult ? (
-            <p className="mt-3 text-sm text-slate-500">
+            <p className="mt-3 text-sm text-ink-muted">
               Click Preview on a template to inspect rendered text, quiet hours, and channel eligibility.
             </p>
           ) : (
             <div
               dir={previewResult.locale === "ur" ? "rtl" : "ltr"}
-              className="mt-3 space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-4 text-xs"
+              className="mt-3 space-y-2 rounded-lg border border-edge bg-surface-secondary p-4 text-xs"
             >
               <div>
                 Recipient: <strong>{previewResult.simulated_recipient}</strong> • Dispatch:{" "}
@@ -295,21 +295,21 @@ export function NotificationsConfigPage() {
                 <strong>{previewResult.concealed_sensitive_fields ? "Yes" : "No"}</strong>
               </div>
               {previewResult.rendered_subject ? (
-                <div className="font-semibold text-slate-900">{previewResult.rendered_subject}</div>
+                <div className="font-semibold text-ink">{previewResult.rendered_subject}</div>
               ) : null}
-              <p className="whitespace-pre-wrap text-slate-800">{previewResult.rendered_body}</p>
+              <p className="whitespace-pre-wrap text-ink">{previewResult.rendered_body}</p>
             </div>
           )}
         </section>
       </div>
 
-      <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-3">
+      <section className="rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-base font-semibold text-slate-900">
+            <h2 className="text-base font-semibold text-ink">
               Delivery Operator Queue (Sandbox)
             </h2>
-            <p className="text-xs text-slate-600">
+            <p className="text-xs text-ink-secondary">
               Dispatch confirmed attendance alerts, reconcile uncertain statuses, and retry failed deliveries.
             </p>
           </div>
@@ -317,23 +317,23 @@ export function NotificationsConfigPage() {
             type="button"
             disabled={dispatchMutation.isPending}
             onClick={() => dispatchMutation.mutate()}
-            className="rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+            className="rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-primary-hover disabled:opacity-50"
           >
             {dispatchMutation.isPending ? "Dispatching..." : "Dispatch Outbox"}
           </button>
         </div>
 
         {(deliveriesQuery.data ?? []).length === 0 ? (
-          <p className="text-sm text-slate-500">No deliveries queued yet.</p>
+          <p className="text-sm text-ink-muted">No deliveries queued yet.</p>
         ) : (
           <ul className="space-y-2 text-xs">
             {(deliveriesQuery.data ?? []).map((del) => (
               <li
                 key={del.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 px-3 py-2"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-edge px-3 py-2"
               >
                 <div>
-                  <span className="font-semibold text-slate-900">{del.purpose}</span> ({del.channel}/
+                  <span className="font-semibold text-ink">{del.purpose}</span> ({del.channel}/
                   {del.locale}) •{" "}
                   <span className="uppercase font-semibold">{del.status}</span> • Attempts:{" "}
                   {del.attempts}/{del.max_attempts}
@@ -347,7 +347,7 @@ export function NotificationsConfigPage() {
                         onClick={() =>
                           reconcileMutation.mutate({ id: del.id, status: "delivered" })
                         }
-                        className="rounded bg-emerald-700 px-2 py-1 text-white"
+                        className="rounded bg-primary px-2 py-1 text-white"
                       >
                         Mark Delivered
                       </button>
@@ -364,7 +364,7 @@ export function NotificationsConfigPage() {
                     <button
                       type="button"
                       onClick={() => retryMutation.mutate(del.id)}
-                      className="rounded border border-slate-300 px-2 py-1 text-slate-700"
+                      className="rounded border border-edge px-2 py-1 text-ink-secondary"
                     >
                       Retry
                     </button>

@@ -62,7 +62,7 @@ export function PrincipalOverviewPage() {
   if (!schoolId) {
     return (
       <main className="mx-auto max-w-5xl px-4 py-8">
-        <p className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+        <p className="rounded-lg border border-amber-200 bg-[var(--warning-bg)] p-4 text-sm text-[var(--warning-text)]">
           Select an active school first to view the principal overview.
         </p>
       </main>
@@ -75,8 +75,8 @@ export function PrincipalOverviewPage() {
     <main className="mx-auto max-w-6xl space-y-6 px-4 py-8">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold text-slate-900">Principal Overview</h1>
-          <p className="text-sm text-slate-600">
+          <h1 className="text-2xl font-semibold text-ink">Principal Overview</h1>
+          <p className="text-sm text-ink-secondary">
             Track unsubmitted registers separately, monitor submitted counts, and approve pending corrections.
           </p>
         </div>
@@ -84,54 +84,54 @@ export function PrincipalOverviewPage() {
           type="date"
           value={targetDate}
           onChange={(e) => setTargetDate(e.target.value)}
-          className="rounded-md border border-slate-300 px-3 py-2 text-sm"
+          className="rounded-md border border-edge px-3 py-2 text-sm"
         />
       </header>
 
       {error ? (
-        <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
+        <div className="rounded-lg border border-rose-200 bg-[var(--error-bg)] px-4 py-3 text-sm text-rose-800">
           {error}
         </div>
       ) : null}
       {feedback ? (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+        <div className="rounded-lg border border-emerald-200 bg-[var(--success-bg)] px-4 py-3 text-sm text-primary">
           {feedback}
         </div>
       ) : null}
 
       {overviewQuery.isLoading ? (
-        <p className="text-sm text-slate-500">Loading daily overview...</p>
+        <p className="text-sm text-ink-muted">Loading daily overview...</p>
       ) : data ? (
         <>
           <section className="grid gap-4 sm:grid-cols-3">
-            <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-              <div className="text-xs text-slate-500">Register Completion</div>
-              <div className="mt-1 text-2xl font-semibold text-slate-900">
+            <div className="rounded-[var(--radius-card)] border border-edge bg-white p-4 shadow-sm">
+              <div className="text-xs text-ink-muted">Register Completion</div>
+              <div className="mt-1 text-2xl font-semibold text-ink">
                 {data.completion_label}
               </div>
               {!data.is_school_day ? (
                 <div className="mt-1 text-xs text-amber-700">Non-school day / holiday</div>
               ) : null}
             </div>
-            <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 shadow-sm">
+            <div className="rounded-[var(--radius-card)] border border-rose-200 bg-[var(--error-bg)] p-4 shadow-sm">
               <div className="text-xs text-rose-700">Unsubmitted Classes</div>
-              <div className="mt-1 text-2xl font-semibold text-rose-900">
+              <div className="mt-1 text-2xl font-semibold text-[var(--error-text)]">
                 {data.unsubmitted_classes.length}
               </div>
             </div>
-            <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 shadow-sm">
+            <div className="rounded-[var(--radius-card)] border border-amber-200 bg-[var(--warning-bg)] p-4 shadow-sm">
               <div className="text-xs text-amber-800">Pending Corrections</div>
-              <div className="mt-1 text-2xl font-semibold text-amber-950">
+              <div className="mt-1 text-2xl font-semibold text-[var(--warning-text)]">
                 {data.pending_corrections.length}
               </div>
             </div>
           </section>
 
           <div className="grid gap-6 lg:grid-cols-2">
-            <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-              <h2 className="text-base font-semibold text-slate-900">Unsubmitted Classes</h2>
+            <section className="rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm">
+              <h2 className="text-base font-semibold text-ink">Unsubmitted Classes</h2>
               {data.unsubmitted_classes.length === 0 ? (
-                <p className="mt-3 text-sm text-slate-500">
+                <p className="mt-3 text-sm text-ink-muted">
                   No unsubmitted classes for {data.date}.
                 </p>
               ) : (
@@ -139,7 +139,7 @@ export function PrincipalOverviewPage() {
                   {data.unsubmitted_classes.map((cls) => (
                     <li
                       key={cls.section_id}
-                      className="flex items-center justify-between rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm"
+                      className="flex items-center justify-between rounded-lg border border-rose-200 bg-[var(--error-bg)] px-3 py-2 text-sm"
                     >
                       <span className="font-medium text-rose-950">{cls.section_name}</span>
                       <span className="text-xs text-rose-800">
@@ -151,10 +151,10 @@ export function PrincipalOverviewPage() {
               )}
             </section>
 
-            <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-              <h2 className="text-base font-semibold text-slate-900">Submitted Registers</h2>
+            <section className="rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm">
+              <h2 className="text-base font-semibold text-ink">Submitted Registers</h2>
               {data.submitted_registers.length === 0 ? (
-                <p className="mt-3 text-sm text-slate-500">
+                <p className="mt-3 text-sm text-ink-muted">
                   No registers submitted yet for {data.date}.
                 </p>
               ) : (
@@ -162,15 +162,15 @@ export function PrincipalOverviewPage() {
                   {data.submitted_registers.map((reg) => (
                     <li
                       key={reg.register_id}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm"
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-edge px-3 py-2 text-sm"
                     >
                       <div>
-                        <span className="font-medium text-slate-900">{reg.section_name}</span>
-                        <span className="ml-2 rounded bg-slate-100 px-1.5 py-0.5 text-xs uppercase">
+                        <span className="font-medium text-ink">{reg.section_name}</span>
+                        <span className="ml-2 rounded bg-surface-hover px-1.5 py-0.5 text-xs uppercase">
                           {reg.state} v{reg.version}
                         </span>
                       </div>
-                      <div className="flex gap-2 text-xs text-slate-600">
+                      <div className="flex gap-2 text-xs text-ink-secondary">
                         {Object.entries(reg.counts).map(([k, v]) => (
                           <span key={k}>
                             {k}:{String(v ?? 0)}
@@ -184,21 +184,21 @@ export function PrincipalOverviewPage() {
             </section>
           </div>
 
-          <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-            <h2 className="text-base font-semibold text-slate-900">
+          <section className="rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm">
+            <h2 className="text-base font-semibold text-ink">
               Decisions Awaiting Approval (Corrections)
             </h2>
             {data.pending_corrections.length === 0 ? (
-              <p className="mt-3 text-sm text-slate-500">No pending correction approvals.</p>
+              <p className="mt-3 text-sm text-ink-muted">No pending correction approvals.</p>
             ) : (
               <ul className="mt-3 space-y-2">
                 {data.pending_corrections.map((pc) => (
                   <li
                     key={pc.revision_id}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs"
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-[var(--warning-bg)] px-3 py-2 text-xs"
                   >
                     <div>
-                      <span className="font-semibold text-slate-900">{pc.section_name}</span> (
+                      <span className="font-semibold text-ink">{pc.section_name}</span> (
                       {pc.register_date}) — {pc.changes_count} change(s) • Reason:{" "}
                       {pc.reason ?? "—"}
                     </div>
@@ -211,7 +211,7 @@ export function PrincipalOverviewPage() {
                           revisionId: pc.revision_id,
                         })
                       }
-                      className="rounded bg-slate-900 px-3 py-1.5 font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+                      className="rounded bg-slate-900 px-3 py-1.5 font-medium text-white hover:bg-primary-hover disabled:opacity-50"
                     >
                       Approve Correction
                     </button>
@@ -223,13 +223,13 @@ export function PrincipalOverviewPage() {
         </>
       ) : null}
 
-      <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-        <div className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-4">
+      <section className="rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm">
+        <div className="flex flex-wrap items-end justify-between gap-4 border-b border-edge pb-4">
           <div>
-            <h2 className="text-base font-semibold text-slate-900">
+            <h2 className="text-base font-semibold text-ink">
               Monthly Register Report &amp; Exports
             </h2>
-            <p className="text-xs text-slate-600">
+            <p className="text-xs text-ink-secondary">
               Expected school days, confirmed sessions, repeated-absence flags, and printable PDF/CSV exports.
             </p>
           </div>
@@ -237,7 +237,7 @@ export function PrincipalOverviewPage() {
             <select
               value={reportSectionId}
               onChange={(e) => setReportSectionId(e.target.value)}
-              className="rounded-md border border-slate-300 px-2.5 py-1.5"
+              className="rounded-md border border-edge px-2.5 py-1.5"
             >
               <option value="">Select section...</option>
               {(setupQuery.data?.sections ?? []).map((sec) => (
@@ -250,7 +250,7 @@ export function PrincipalOverviewPage() {
               type="month"
               value={reportMonth}
               onChange={(e) => setReportMonth(e.target.value)}
-              className="rounded-md border border-slate-300 px-2.5 py-1.5"
+              className="rounded-md border border-edge px-2.5 py-1.5"
             />
             <input
               type="number"
@@ -259,7 +259,7 @@ export function PrincipalOverviewPage() {
               value={minAbsences}
               onChange={(e) => setMinAbsences(Math.max(1, Number(e.target.value) || 1))}
               aria-label="Min absences threshold"
-              className="w-16 rounded-md border border-slate-300 px-2 py-1.5"
+              className="w-16 rounded-md border border-edge px-2 py-1.5"
             />
             {reportSectionId ? (
               <>
@@ -274,7 +274,7 @@ export function PrincipalOverviewPage() {
                       minAbsences
                     )
                   }
-                  className="rounded-md border border-slate-300 px-3 py-1.5 font-medium text-slate-800 hover:bg-slate-50"
+                  className="rounded-md border border-edge px-3 py-1.5 font-medium text-ink hover:bg-surface-secondary"
                 >
                   Download CSV
                 </button>
@@ -289,7 +289,7 @@ export function PrincipalOverviewPage() {
                       minAbsences
                     )
                   }
-                  className="rounded-md bg-slate-900 px-3 py-1.5 font-medium text-white hover:bg-slate-800"
+                  className="rounded-md bg-slate-900 px-3 py-1.5 font-medium text-white hover:bg-primary-hover"
                 >
                   Download PDF
                 </button>
@@ -299,12 +299,12 @@ export function PrincipalOverviewPage() {
         </div>
 
         {!reportSectionId ? (
-          <p className="mt-4 text-sm text-slate-500">Select a section to generate a monthly register.</p>
+          <p className="mt-4 text-sm text-ink-muted">Select a section to generate a monthly register.</p>
         ) : monthlyQuery.isLoading ? (
-          <p className="mt-4 text-sm text-slate-500">Loading monthly report...</p>
+          <p className="mt-4 text-sm text-ink-muted">Loading monthly report...</p>
         ) : monthlyQuery.data ? (
           <div className="mt-4 space-y-3">
-            <div className="flex flex-wrap gap-4 text-xs text-slate-700">
+            <div className="flex flex-wrap gap-4 text-xs text-ink-secondary">
               <span>
                 Expected School Days: <strong>{monthlyQuery.data.expected_school_days}</strong>
               </span>
@@ -315,15 +315,15 @@ export function PrincipalOverviewPage() {
                 Missing Register Days: <strong>{monthlyQuery.data.missing_register_days}</strong>
               </span>
               {monthlyQuery.data.no_sessions ? (
-                <span className="rounded bg-amber-100 px-2 py-0.5 font-semibold text-amber-900">
+                <span className="rounded bg-amber-100 px-2 py-0.5 font-semibold text-[var(--warning-text)]">
                   No sessions
                 </span>
               ) : null}
             </div>
 
-            <div className="overflow-x-auto rounded-lg border border-slate-200">
-              <table className="min-w-full divide-y divide-slate-200 text-xs">
-                <thead className="bg-slate-50 text-left text-slate-700">
+            <div className="overflow-x-auto rounded-lg border border-edge">
+              <table className="min-w-full divide-y divide-edge text-xs">
+                <thead className="bg-surface-secondary text-left text-ink-secondary">
                   <tr>
                     <th className="px-3 py-2">Roll #</th>
                     <th className="px-3 py-2">Pupil</th>
@@ -335,12 +335,12 @@ export function PrincipalOverviewPage() {
                     <th className="px-3 py-2">Rate</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-200 bg-white">
+                <tbody className="divide-y divide-edge bg-white">
                   {monthlyQuery.data.pupils.map((p) => (
                     <tr key={p.enrolment_id}>
                       <td className="px-3 py-2 font-mono">{p.roll_no}</td>
                       <td className="px-3 py-2">
-                        <span className="font-medium text-slate-900">{p.full_name}</span>
+                        <span className="font-medium text-ink">{p.full_name}</span>
                         {p.repeated_absence ? (
                           <span className="ml-2 rounded bg-rose-100 px-1.5 py-0.5 text-[11px] font-medium text-rose-800">
                             Repeated Absence

@@ -58,16 +58,16 @@ export function RolloverPage() {
   if (!schoolId) {
     return (
       <main className="mx-auto max-w-6xl px-4 py-8">
-        <p className="text-sm text-slate-600">Select an active school context to manage Year-End Rollover.</p>
+        <p className="text-sm text-ink-secondary">Select an active school context to manage Year-End Rollover.</p>
       </main>
     );
   }
 
   return (
     <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:py-8">
-      <header className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-        <h1 className="text-xl font-semibold text-slate-900">Year-End Rollover &amp; Promotion</h1>
-        <p className="text-sm text-slate-600">
+      <header className="rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm">
+        <h1 className="text-xl font-semibold text-ink">Year-End Rollover &amp; Promotion</h1>
+        <p className="text-sm text-ink-secondary">
           Preview promotions, retentions, and graduations; commit idempotently while preserving prior years and fee debts.
         </p>
       </header>
@@ -78,19 +78,19 @@ export function RolloverPage() {
         </div>
       ) : null}
 
-      <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-        <h2 className="text-base font-semibold text-slate-900">Preview Promotion Batch</h2>
+      <section className="space-y-3 rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm">
+        <h2 className="text-base font-semibold text-ink">Preview Promotion Batch</h2>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
           <input
             value={batchKey}
             onChange={(e) => setBatchKey(e.target.value)}
             placeholder="Batch key"
-            className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs"
+            className="rounded-lg border border-edge px-3 py-1.5 text-xs"
           />
           <select
             value={sourceYearId}
             onChange={(e) => setSourceYearId(e.target.value)}
-            className="rounded-lg border border-slate-300 px-2 py-1.5 text-xs"
+            className="rounded-lg border border-edge px-2 py-1.5 text-xs"
           >
             <option value="">Source year...</option>
             {(yearsQuery.data ?? []).map((y) => (
@@ -100,7 +100,7 @@ export function RolloverPage() {
           <select
             value={targetYearId}
             onChange={(e) => setTargetYearId(e.target.value)}
-            className="rounded-lg border border-slate-300 px-2 py-1.5 text-xs"
+            className="rounded-lg border border-edge px-2 py-1.5 text-xs"
           >
             <option value="">Target year...</option>
             {(yearsQuery.data ?? []).map((y) => (
@@ -118,10 +118,10 @@ export function RolloverPage() {
         </div>
       </section>
 
-      <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-        <h2 className="text-base font-semibold text-slate-900">Rollover Batches</h2>
+      <section className="space-y-3 rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm">
+        <h2 className="text-base font-semibold text-ink">Rollover Batches</h2>
         {(batchesQuery.data ?? []).map((b) => (
-          <div key={b.id} className="flex flex-wrap items-center justify-between gap-2 rounded bg-slate-50 px-3 py-2 text-xs">
+          <div key={b.id} className="flex flex-wrap items-center justify-between gap-2 rounded bg-surface-secondary px-3 py-2 text-xs">
             <div>
               <strong>{b.batch_key}</strong> (v{b.version}) • {b.items.length} students •{" "}
               <span className="uppercase font-semibold">{b.status}</span> •{" "}
@@ -141,7 +141,7 @@ export function RolloverPage() {
                 <button
                   type="button"
                   onClick={() => reverseMut.mutate(b.id)}
-                  className="rounded border border-rose-300 bg-rose-50 px-2.5 py-1 text-rose-700"
+                  className="rounded border border-rose-300 bg-[var(--error-bg)] px-2.5 py-1 text-rose-700"
                 >
                   Reverse Rollover
                 </button>
@@ -150,7 +150,7 @@ export function RolloverPage() {
           </div>
         ))}
         {(batchesQuery.data ?? []).length === 0 ? (
-          <p className="text-xs text-slate-500">No rollover batches previewed yet.</p>
+          <p className="text-xs text-ink-muted">No rollover batches previewed yet.</p>
         ) : null}
       </section>
     </main>

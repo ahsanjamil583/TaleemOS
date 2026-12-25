@@ -32,7 +32,8 @@ import { fetchSchoolContext } from "../features/rbac/api";
 import { SetupWizardPage } from "../features/setup/SetupWizardPage";
 import { PrincipalOverviewPage } from "../features/teach/PrincipalOverviewPage";
 import { TeachTodayPage } from "../features/teach/TeachTodayPage";
-import { ErrorBoundary } from "../shared/ui/ErrorBoundary";
+import { Button, Card, ErrorBoundary } from "../shared/ui";
+import { AppLayout } from "./AppLayout";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -158,129 +159,45 @@ function AppShell() {
     !allowedSchoolPaths.has(route);
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
-      <nav
-        className="border-b border-slate-200 bg-white"
-        style={
-          contextQuery.data?.branding?.primary_color
-            ? {
-                borderBottomWidth: "3px",
-                borderBottomColor: contextQuery.data.branding.primary_color,
-              }
-            : undefined
-        }
-      >
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
-          <div className="flex items-center gap-2 font-bold text-emerald-800">
-            {contextQuery.data?.branding?.logo_url ? (
-              <img
-                src={contextQuery.data.branding.logo_url}
-                alt={contextQuery.data.school_name}
-                className="h-6 w-6 rounded object-cover"
-              />
-            ) : null}
-            <span>{contextQuery.data?.school_name ?? "TaleemOS"}</span>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {!isSignedIn ? (
-              <>
-                <button
-                  type="button"
-                  onClick={() => navigate("/")}
-                  className={`rounded-md px-3 py-1.5 font-medium ${
-                    route === "/" ? "bg-slate-900 text-white" : "text-slate-700 hover:bg-slate-100"
-                  }`}
-                >
-                  Health
-                </button>
-                <button
-                  type="button"
-                  onClick={() => navigate("/login")}
-                  className={`rounded-md px-3 py-1.5 font-medium ${
-                    route === "/login"
-                      ? "bg-slate-900 text-white"
-                      : "text-slate-700 hover:bg-slate-100"
-                  }`}
-                >
-                  Sign In
-                </button>
-              </>
-            ) : null}
-            {!isGuardian ? (
-              <button
-                type="button"
-                onClick={() => navigate("/platform")}
-                className={`rounded-md px-3 py-1.5 font-medium ${
-                  route === "/platform"
-                    ? "bg-slate-900 text-white"
-                    : "text-slate-700 hover:bg-slate-100"
-                }`}
-              >
-                Platform
-              </button>
-            ) : null}
-            {serverMenuItems.length > 0 ? (
-              serverMenuItems.map((item) => (
-                <button
-                  key={item.key}
-                  type="button"
-                  onClick={() => navigate(normalizeRoute(item.path))}
-                  className={`rounded-md px-3 py-1.5 font-medium ${
-                    route === item.path
-                      ? "bg-slate-900 text-white"
-                      : "text-slate-700 hover:bg-slate-100"
-                  }`}
-                >
-                  {item.label}
-                </button>
-              ))
-            ) : null}
-            {isSignedIn || serverMenuItems.length === 0 ? (
-              <button
-                type="button"
-                onClick={() => navigate("/choose-school")}
-                className={`rounded-md px-3 py-1.5 font-medium ${
-                  route === "/choose-school"
-                    ? "bg-slate-900 text-white"
-                    : "text-slate-700 hover:bg-slate-100"
-                }`}
-              >
-                School Context
-              </button>
-            ) : null}
-          </div>
-        </div>
-      </nav>
-
+    <AppLayout
+      schoolName={contextQuery.data?.school_name ?? "TaleemOS"}
+      logoUrl={contextQuery.data?.branding?.logo_url}
+      schoolAccent={contextQuery.data?.branding?.primary_color}
+      activePath={route}
+      menuItems={serverMenuItems}
+      isSignedIn={isSignedIn}
+      isGuardian={isGuardian}
+      userEmail={meQuery.data?.email ?? meQuery.data?.phone}
+      contextLabel={
+        meQuery.data?.active_context_type
+          ? `${meQuery.data.active_context_type} context`
+          : null
+      }
+      onNavigate={(path) => navigate(normalizeRoute(path))}
+    >
       <ErrorBoundary>
         {route === "/404" ? (
-          <main className="mx-auto max-w-xl px-4 py-16 text-center space-y-3">
-            <h1 className="text-2xl font-bold text-slate-900">404 — Page Not Found</h1>
-            <p className="text-sm text-slate-600">
+          <Card className="mx-auto max-w-xl text-center space-y-3">
+            <h2 className="text-2xl font-bold text-ink">404 — Page Not Found</h2>
+            <p className="text-sm text-ink-secondary">
               The requested URL does not match an available TaleemOS route.
             </p>
-            <button
-              type="button"
-              onClick={() => navigate(isSignedIn ? "/choose-school" : "/")}
-              className="rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white"
-            >
-              Return Home
-            </button>
-          </main>
+            <div>
+              <Button onClick={() => navigate(isSignedIn ? "/choose-school" : "/")}>
+                Return Home
+              </Button>
+            </div>
+          </Card>
         ) : isRouteDenied ? (
-          <main className="mx-auto max-w-xl px-4 py-16 text-center space-y-3">
-            <h1 className="text-xl font-bold text-rose-900">Access Denied (403)</h1>
-            <p className="text-sm text-slate-600">
+          <Card className="mx-auto max-w-xl text-center space-y-3">
+            <h2 className="text-xl font-bold text-[var(--error-text)]">Access Denied (403)</h2>
+            <p className="text-sm text-ink-secondary">
               Your current role does not have permission to access {route}.
             </p>
-            <button
-              type="button"
-              onClick={() => navigate("/choose-school")}
-              className="rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white"
-            >
-              Switch Context
-            </button>
-          </main>
+            <div>
+              <Button onClick={() => navigate("/choose-school")}>Switch Context</Button>
+            </div>
+          </Card>
         ) : (
           <>
             {route === "/" ? <HealthPage /> : null}
@@ -322,7 +239,7 @@ function AppShell() {
           </>
         )}
       </ErrorBoundary>
-    </div>
+    </AppLayout>
   );
 }
 

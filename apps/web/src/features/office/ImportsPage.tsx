@@ -176,7 +176,7 @@ export function ImportsPage() {
   if (!schoolId) {
     return (
       <main className="mx-auto max-w-5xl px-4 py-8">
-        <p className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+        <p className="rounded-lg border border-amber-200 bg-[var(--warning-bg)] p-4 text-sm text-[var(--warning-text)]">
           Select an active school first to stage roster imports.
         </p>
       </main>
@@ -192,51 +192,51 @@ export function ImportsPage() {
   return (
     <main className="mx-auto max-w-6xl space-y-6 px-4 py-8">
       <header className="space-y-1">
-        <h1 className="text-2xl font-semibold text-slate-900">Staged Roster Import</h1>
-        <p className="text-sm text-slate-600">
+        <h1 className="text-2xl font-semibold text-ink">Staged Roster Import</h1>
+        <p className="text-sm text-ink-secondary">
           Upload CSV or XLSX rosters, map columns, review masked phone numbers and row errors, approve an immutable batch, and commit idempotently.
         </p>
       </header>
 
       {errorMessage ? (
-        <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
+        <div className="rounded-lg border border-rose-200 bg-[var(--error-bg)] px-4 py-3 text-sm text-rose-800">
           {errorMessage}
         </div>
       ) : null}
       {statusMessage ? (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+        <div className="rounded-lg border border-emerald-200 bg-[var(--success-bg)] px-4 py-3 text-sm text-primary">
           {statusMessage}
         </div>
       ) : null}
 
-      <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-        <h2 className="text-base font-semibold text-slate-900">1. Stage CSV or XLSX File</h2>
+      <section className="rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm">
+        <h2 className="text-base font-semibold text-ink">1. Stage CSV or XLSX File</h2>
         <div className="mt-4 flex flex-wrap items-end gap-4">
           <div>
-            <label className="block text-xs font-medium text-slate-700">Roster Type</label>
+            <label className="block text-xs font-medium text-ink-secondary">Roster Type</label>
             <select
               value={importType}
               onChange={(e) => setImportType(e.target.value as "students" | "staff")}
-              className="mt-1 rounded-md border border-slate-300 px-3 py-2 text-sm"
+              className="mt-1 rounded-md border border-edge px-3 py-2 text-sm"
             >
               <option value="students">Students &amp; Enrolments</option>
               <option value="staff">Staff Directory</option>
             </select>
           </div>
           <div className="flex-1">
-            <label className="block text-xs font-medium text-slate-700">Spreadsheet (.csv / .xlsx)</label>
+            <label className="block text-xs font-medium text-ink-secondary">Spreadsheet (.csv / .xlsx)</label>
             <input
               type="file"
               accept=".csv,.xlsx"
               onChange={(e) => setSelectedFile(e.target.files?.[0] ?? null)}
-              className="mt-1 block w-full text-sm text-slate-700"
+              className="mt-1 block w-full text-sm text-ink-secondary"
             />
           </div>
           <button
             type="button"
             disabled={!selectedFile || uploadMutation.isPending}
             onClick={() => uploadMutation.mutate()}
-            className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+            className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-primary-hover disabled:opacity-50"
           >
             {uploadMutation.isPending ? "Staging..." : "Upload to Staging"}
           </button>
@@ -244,12 +244,12 @@ export function ImportsPage() {
       </section>
 
       <div className="grid gap-6 lg:grid-cols-3">
-        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-          <h2 className="text-base font-semibold text-slate-900">Staged Batches</h2>
+        <section className="rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm">
+          <h2 className="text-base font-semibold text-ink">Staged Batches</h2>
           {batchesQuery.isLoading ? (
-            <p className="mt-3 text-sm text-slate-500">Loading batches...</p>
+            <p className="mt-3 text-sm text-ink-muted">Loading batches...</p>
           ) : (batchesQuery.data ?? []).length === 0 ? (
-            <p className="mt-3 text-sm text-slate-500">No import batches yet.</p>
+            <p className="mt-3 text-sm text-ink-muted">No import batches yet.</p>
           ) : (
             <ul className="mt-3 space-y-2">
               {(batchesQuery.data ?? []).map((b) => (
@@ -259,17 +259,17 @@ export function ImportsPage() {
                     onClick={() => setSelectedBatchId(b.id)}
                     className={`w-full rounded-lg border px-3 py-2 text-left text-sm ${
                       selectedBatchId === b.id
-                        ? "border-slate-900 bg-slate-50"
-                        : "border-slate-200 hover:bg-slate-50"
+                        ? "border-slate-900 bg-surface-secondary"
+                        : "border-edge hover:bg-surface-secondary"
                     }`}
                   >
-                    <div className="flex items-center justify-between font-medium text-slate-900">
+                    <div className="flex items-center justify-between font-medium text-ink">
                       <span className="truncate">{b.source_filename}</span>
-                      <span className="rounded bg-slate-100 px-2 py-0.5 text-xs uppercase">
+                      <span className="rounded bg-surface-hover px-2 py-0.5 text-xs uppercase">
                         {b.status}
                       </span>
                     </div>
-                    <div className="mt-1 text-xs text-slate-600">
+                    <div className="mt-1 text-xs text-ink-secondary">
                       {b.import_type} • {b.valid_rows}/{b.total_rows} valid • {b.error_rows} errors
                     </div>
                   </button>
@@ -279,19 +279,19 @@ export function ImportsPage() {
           )}
         </section>
 
-        <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-2">
+        <section className="space-y-4 rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm lg:col-span-2">
           {!activeBatch ? (
-            <p className="text-sm text-slate-500">
+            <p className="text-sm text-ink-muted">
               Select a batch on the left or upload a spreadsheet to map columns and preview rows.
             </p>
           ) : (
             <>
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-edge pb-4">
                 <div>
-                  <h2 className="text-base font-semibold text-slate-900">
+                  <h2 className="text-base font-semibold text-ink">
                     {activeBatch.source_filename} ({activeBatch.file_format.toUpperCase()})
                   </h2>
-                  <p className="text-xs text-slate-600">
+                  <p className="text-xs text-ink-secondary">
                     Status: <span className="font-semibold uppercase">{activeBatch.status}</span> •{" "}
                     {activeBatch.valid_rows} valid • {activeBatch.error_rows} errors •{" "}
                     {activeBatch.committed_rows} committed
@@ -302,7 +302,7 @@ export function ImportsPage() {
                     <button
                       type="button"
                       onClick={() => void downloadImportErrorsCsv(schoolId, activeBatch.id)}
-                      className="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                      className="rounded-md border border-edge px-3 py-1.5 text-xs font-medium text-ink-secondary hover:bg-surface-secondary"
                     >
                       Download Errors CSV
                     </button>
@@ -322,7 +322,7 @@ export function ImportsPage() {
                       type="button"
                       disabled={commitMutation.isPending}
                       onClick={() => commitMutation.mutate()}
-                      className="rounded-md bg-emerald-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
+                      className="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-white hover:bg-primary-hover disabled:opacity-50"
                     >
                       {activeBatch.status === "committed"
                         ? "Re-run Idempotent Commit"
@@ -333,10 +333,10 @@ export function ImportsPage() {
               </div>
 
               <div>
-                <h3 className="text-sm font-semibold text-slate-900">2. Column Mapping</h3>
+                <h3 className="text-sm font-semibold text-ink">2. Column Mapping</h3>
                 <div className="mt-2 grid gap-3 sm:grid-cols-3">
                   {targetFields.map((field) => (
-                    <label key={field} className="block text-xs text-slate-700">
+                    <label key={field} className="block text-xs text-ink-secondary">
                       <span className="font-medium">{field}</span>
                       <select
                         disabled={isLocked}
@@ -344,7 +344,7 @@ export function ImportsPage() {
                         onChange={(e) =>
                           setMappingDraft((prev) => ({ ...prev, [field]: e.target.value }))
                         }
-                        className="mt-1 block w-full rounded-md border border-slate-300 px-2 py-1.5 text-xs disabled:bg-slate-100"
+                        className="mt-1 block w-full rounded-md border border-edge px-2 py-1.5 text-xs disabled:bg-surface-hover"
                       >
                         <option value="">— Unmapped —</option>
                         {activeBatch.headers.map((header) => (
@@ -361,7 +361,7 @@ export function ImportsPage() {
                     type="button"
                     disabled={mapMutation.isPending}
                     onClick={() => mapMutation.mutate()}
-                    className="mt-3 rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+                    className="mt-3 rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-primary-hover disabled:opacity-50"
                   >
                     {mapMutation.isPending ? "Validating..." : "Apply Mapping & Validate"}
                   </button>
@@ -369,10 +369,10 @@ export function ImportsPage() {
               </div>
 
               <div>
-                <h3 className="text-sm font-semibold text-slate-900">3. Validation Preview</h3>
-                <div className="mt-2 overflow-x-auto rounded-lg border border-slate-200">
-                  <table className="min-w-full divide-y divide-slate-200 text-xs">
-                    <thead className="bg-slate-50 text-left text-slate-700">
+                <h3 className="text-sm font-semibold text-ink">3. Validation Preview</h3>
+                <div className="mt-2 overflow-x-auto rounded-lg border border-edge">
+                  <table className="min-w-full divide-y divide-edge text-xs">
+                    <thead className="bg-surface-secondary text-left text-ink-secondary">
                       <tr>
                         <th className="px-3 py-2">#</th>
                         <th className="px-3 py-2">Status</th>
@@ -382,36 +382,36 @@ export function ImportsPage() {
                         <th className="px-3 py-2">Errors</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-200 bg-white">
+                    <tbody className="divide-y divide-edge bg-white">
                       {activeRows.map((row) => (
                         <tr key={row.id}>
-                          <td className="px-3 py-2 text-slate-500">{row.row_number}</td>
+                          <td className="px-3 py-2 text-ink-muted">{row.row_number}</td>
                           <td className="px-3 py-2">
                             <span
                               className={`rounded px-2 py-0.5 font-medium ${
                                 row.is_valid
-                                  ? "bg-emerald-100 text-emerald-800"
+                                  ? "bg-emerald-100 text-primary"
                                   : "bg-rose-100 text-rose-800"
                               }`}
                             >
                               {row.row_status}
                             </span>
                           </td>
-                          <td className="px-3 py-2 font-mono text-slate-800">
+                          <td className="px-3 py-2 font-mono text-ink">
                             {typeof row.normalized_data.admission_no === "string"
                               ? row.normalized_data.admission_no
                               : typeof row.normalized_data.employee_code === "string"
                                 ? row.normalized_data.employee_code
                                 : "—"}
                           </td>
-                          <td className="px-3 py-2 text-slate-800">
+                          <td className="px-3 py-2 text-ink">
                             {typeof row.normalized_data.student_name === "string"
                               ? row.normalized_data.student_name
                               : typeof row.normalized_data.full_name === "string"
                                 ? row.normalized_data.full_name
                                 : "—"}
                           </td>
-                          <td className="px-3 py-2 font-mono text-slate-600">
+                          <td className="px-3 py-2 font-mono text-ink-secondary">
                             {row.masked_phone ?? "—"}
                           </td>
                           <td className="px-3 py-2 text-rose-700">
@@ -428,11 +428,11 @@ export function ImportsPage() {
         </section>
       </div>
 
-      <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+      <section className="space-y-3 rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-base font-semibold text-slate-900">Scanned Paper Register OCR Intake</h2>
-            <p className="text-xs text-slate-600">
+            <h2 className="text-base font-semibold text-ink">Scanned Paper Register OCR Intake</h2>
+            <p className="text-xs text-ink-secondary">
               Review low-confidence digits and Urdu/English names before committing. Unverified rows cannot enter student or fee tables.
             </p>
           </div>
@@ -459,7 +459,7 @@ export function ImportsPage() {
         {ocrBatch ? (
           <div className="space-y-2">
             {ocrBatch.rows.map((r) => (
-              <div key={r.id} className="flex flex-wrap items-center justify-between gap-2 rounded bg-slate-50 px-3 py-2 text-xs">
+              <div key={r.id} className="flex flex-wrap items-center justify-between gap-2 rounded bg-surface-secondary px-3 py-2 text-xs">
                 <span>
                   Row {r.row_number}: {r.raw_text} (conf {(r.confidence_score * 100).toFixed(0)}%)
                   {r.needs_review ? " • NEEDS REVIEW" : " • VERIFIED"}
@@ -476,7 +476,7 @@ export function ImportsPage() {
                         );
                       });
                     }}
-                    className="rounded bg-emerald-700 px-2.5 py-1 text-white"
+                    className="rounded bg-primary px-2.5 py-1 text-white"
                   >
                     Mark Verified
                   </button>
@@ -493,7 +493,7 @@ export function ImportsPage() {
                   })
                   .catch((err) => setOcrMsg(err instanceof Error ? err.message : "Commit blocked"));
               }}
-              className="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium"
+              className="rounded-md border border-edge px-3 py-1.5 text-xs font-medium"
             >
               Commit Verified OCR Batch
             </button>

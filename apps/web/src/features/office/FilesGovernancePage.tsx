@@ -129,22 +129,22 @@ export function FilesGovernancePage() {
   if (!schoolId) {
     return (
       <main className="mx-auto max-w-6xl px-4 py-8">
-        <p className="text-sm text-slate-600">Select an active school context to manage Files &amp; Exports.</p>
+        <p className="text-sm text-ink-secondary">Select an active school context to manage Files &amp; Exports.</p>
       </main>
     );
   }
 
   return (
     <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:py-8">
-      <header className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+      <header className="flex flex-wrap items-center justify-between gap-4 rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm">
         <div>
-          <h1 className="text-xl font-semibold text-slate-900">Files, Exports &amp; Retention</h1>
-          <p className="text-sm text-slate-600">
+          <h1 className="text-xl font-semibold text-ink">Files, Exports &amp; Retention</h1>
+          <p className="text-sm text-ink-secondary">
             Quarantine-scanned file uploads, school portability ZIP exports, and retention policies.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <label className="cursor-pointer rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50">
+          <label className="cursor-pointer rounded-lg border border-edge bg-white px-3 py-2 text-xs font-semibold text-ink hover:bg-surface-secondary">
             Upload File
             <input type="file" onChange={handleFilePick} className="hidden" />
           </label>
@@ -160,22 +160,22 @@ export function FilesGovernancePage() {
       </header>
 
       {error ? (
-        <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm text-rose-900">
+        <div role="alert" className="rounded-lg border border-rose-200 bg-[var(--error-bg)] px-4 py-2.5 text-sm text-[var(--error-text)]">
           {error}
         </div>
       ) : null}
       {banner ? (
-        <div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-900">
+        <div role="status" className="rounded-lg border border-emerald-200 bg-[var(--success-bg)] px-4 py-2.5 text-sm text-[var(--success-text)]">
           {banner}
         </div>
       ) : null}
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-          <h2 className="text-base font-semibold text-slate-900">Stored Files</h2>
+        <section className="space-y-3 rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm">
+          <h2 className="text-base font-semibold text-ink">Stored Files</h2>
           <ul className="space-y-2 text-xs">
             {(filesQuery.data ?? []).map((f) => (
-              <li key={f.id} className="flex flex-wrap items-center justify-between gap-2 rounded bg-slate-50 px-3 py-2">
+              <li key={f.id} className="flex flex-wrap items-center justify-between gap-2 rounded bg-surface-secondary px-3 py-2">
                 <div>
                   <strong>{f.original_filename}</strong> ({f.detected_content_type}, {f.size_bytes} B) •{" "}
                   <span className="uppercase font-semibold">{f.scan_status}</span>
@@ -184,7 +184,7 @@ export function FilesGovernancePage() {
                   <button
                     type="button"
                     onClick={() => void handleDownloadFile(f.id, f.original_filename)}
-                    className="rounded border border-slate-300 bg-white px-2.5 py-1 font-medium text-slate-800"
+                    className="rounded border border-edge bg-white px-2.5 py-1 font-medium text-ink"
                   >
                     Download
                   </button>
@@ -192,16 +192,16 @@ export function FilesGovernancePage() {
               </li>
             ))}
             {(filesQuery.data ?? []).length === 0 ? (
-              <li className="text-slate-500">No files uploaded yet.</li>
+              <li className="text-ink-muted">No files uploaded yet.</li>
             ) : null}
           </ul>
         </section>
 
-        <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-          <h2 className="text-base font-semibold text-slate-900">Export Jobs</h2>
+        <section className="space-y-3 rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm">
+          <h2 className="text-base font-semibold text-ink">Export Jobs</h2>
           <ul className="space-y-2 text-xs">
             {(exportsQuery.data ?? []).map((job) => (
-              <li key={job.id} className="flex flex-wrap items-center justify-between gap-2 rounded bg-slate-50 px-3 py-2">
+              <li key={job.id} className="flex flex-wrap items-center justify-between gap-2 rounded bg-surface-secondary px-3 py-2">
                 <div>
                   <strong>{job.export_type}</strong> •{" "}
                   <span className="uppercase font-semibold">{job.revoked_at ? "REVOKED" : job.status}</span>
@@ -229,17 +229,17 @@ export function FilesGovernancePage() {
               </li>
             ))}
             {(exportsQuery.data ?? []).length === 0 ? (
-              <li className="text-slate-500">No export jobs yet.</li>
+              <li className="text-ink-muted">No export jobs yet.</li>
             ) : null}
           </ul>
         </section>
       </div>
 
-      <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-        <h2 className="text-base font-semibold text-slate-900">Retention Policies</h2>
+      <section className="space-y-3 rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm">
+        <h2 className="text-base font-semibold text-ink">Retention Policies</h2>
         <div className="grid gap-3 sm:grid-cols-3">
           {(retentionQuery.data ?? []).map((pol) => (
-            <div key={pol.id} className="flex items-center justify-between gap-2 rounded border border-slate-200 px-3 py-2 text-xs">
+            <div key={pol.id} className="flex items-center justify-between gap-2 rounded border border-edge px-3 py-2 text-xs">
               <span className="font-semibold">{pol.category}</span>
               <div className="flex items-center gap-1.5">
                 <input
@@ -250,7 +250,7 @@ export function FilesGovernancePage() {
                   onChange={(e) =>
                     setRetentionDays((prev) => ({ ...prev, [pol.category]: e.target.value }))
                   }
-                  className="w-20 rounded border border-slate-300 px-2 py-1 text-xs"
+                  className="w-20 rounded border border-edge px-2 py-1 text-xs"
                 />
                 <button
                   type="button"

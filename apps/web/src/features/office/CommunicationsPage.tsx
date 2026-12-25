@@ -135,7 +135,7 @@ export function CommunicationsPage() {
   if (!schoolId) {
     return (
       <main className="mx-auto max-w-5xl px-4 py-8">
-        <p className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+        <p className="rounded-lg border border-amber-200 bg-[var(--warning-bg)] p-4 text-sm text-[var(--warning-text)]">
           Select an active school first to manage calendar and circulars.
         </p>
       </main>
@@ -145,40 +145,40 @@ export function CommunicationsPage() {
   return (
     <main className="mx-auto max-w-6xl space-y-6 px-4 py-8">
       <header className="space-y-1">
-        <h1 className="text-2xl font-semibold text-slate-900">
+        <h1 className="text-2xl font-semibold text-ink">
           Family Calendar, Circulars &amp; Trip Consent
         </h1>
-        <p className="text-sm text-slate-600">
+        <p className="text-sm text-ink-secondary">
           Publish campus-isolated calendar events, versioned circulars with acknowledgement tracking, and trip consent forms.
         </p>
       </header>
 
       {error ? (
-        <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
+        <div className="rounded-lg border border-rose-200 bg-[var(--error-bg)] px-4 py-3 text-sm text-rose-800">
           {error}
         </div>
       ) : null}
       {feedback ? (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+        <div className="rounded-lg border border-emerald-200 bg-[var(--success-bg)] px-4 py-3 text-sm text-primary">
           {feedback}
         </div>
       ) : null}
 
       <div className="grid gap-6 lg:grid-cols-3">
-        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-3">
-          <h2 className="text-base font-semibold text-slate-900">Calendar Events</h2>
+        <section className="rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm space-y-3">
+          <h2 className="text-base font-semibold text-ink">Calendar Events</h2>
           <input
             type="text"
             placeholder="Event title"
             value={eventTitle}
             onChange={(e) => setEventTitle(e.target.value)}
-            className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+            className="w-full rounded-md border border-edge px-3 py-1.5 text-sm"
           />
           <input
             type="date"
             value={eventDate}
             onChange={(e) => setEventDate(e.target.value)}
-            className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+            className="w-full rounded-md border border-edge px-3 py-1.5 text-sm"
           />
           <button
             type="button"
@@ -188,30 +188,30 @@ export function CommunicationsPage() {
           >
             Add Event
           </button>
-          <ul className="space-y-1 text-xs text-slate-700">
+          <ul className="space-y-1 text-xs text-ink-secondary">
             {(eventsQuery.data ?? []).map((ev) => (
-              <li key={ev.id} className="rounded border border-slate-200 px-2.5 py-1.5">
+              <li key={ev.id} className="rounded border border-edge px-2.5 py-1.5">
                 {ev.starts_on} • <strong>{ev.title}</strong> ({ev.event_type})
               </li>
             ))}
           </ul>
         </section>
 
-        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-3">
-          <h2 className="text-base font-semibold text-slate-900">Circulars</h2>
+        <section className="rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm space-y-3">
+          <h2 className="text-base font-semibold text-ink">Circulars</h2>
           <input
             type="text"
             placeholder="Circular title"
             value={circTitle}
             onChange={(e) => setCircTitle(e.target.value)}
-            className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+            className="w-full rounded-md border border-edge px-3 py-1.5 text-sm"
           />
           <textarea
             rows={2}
             placeholder="Notice body..."
             value={circBody}
             onChange={(e) => setCircBody(e.target.value)}
-            className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+            className="w-full rounded-md border border-edge px-3 py-1.5 text-sm"
           />
           <button
             type="button"
@@ -221,9 +221,9 @@ export function CommunicationsPage() {
           >
             Publish Circular
           </button>
-          <ul className="space-y-2 text-xs text-slate-700">
+          <ul className="space-y-2 text-xs text-ink-secondary">
             {(circularsQuery.data ?? []).map((c) => (
-              <li key={c.id} className="rounded border border-slate-200 px-2.5 py-2 space-y-1">
+              <li key={c.id} className="rounded border border-edge px-2.5 py-2 space-y-1">
                 <div className="flex items-center justify-between">
                   <strong>
                     {c.title} (v{c.version})
@@ -244,21 +244,21 @@ export function CommunicationsPage() {
           </ul>
         </section>
 
-        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-3">
-          <h2 className="text-base font-semibold text-slate-900">Trip Consent Forms</h2>
+        <section className="rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm space-y-3">
+          <h2 className="text-base font-semibold text-ink">Trip Consent Forms</h2>
           <input
             type="text"
             placeholder="Trip / activity title"
             value={tripTitle}
             onChange={(e) => setTripTitle(e.target.value)}
-            className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+            className="w-full rounded-md border border-edge px-3 py-1.5 text-sm"
           />
           <textarea
             rows={2}
             placeholder="Details..."
             value={tripDetails}
             onChange={(e) => setTripDetails(e.target.value)}
-            className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+            className="w-full rounded-md border border-edge px-3 py-1.5 text-sm"
           />
           <button
             type="button"
@@ -268,9 +268,9 @@ export function CommunicationsPage() {
           >
             Issue Consent Form
           </button>
-          <ul className="space-y-1 text-xs text-slate-700">
+          <ul className="space-y-1 text-xs text-ink-secondary">
             {(formsQuery.data ?? []).map((f) => (
-              <li key={f.id} className="rounded border border-slate-200 px-2.5 py-1.5">
+              <li key={f.id} className="rounded border border-edge px-2.5 py-1.5">
                 <strong>
                   {f.title} (v{f.version})
                 </strong>{" "}
@@ -281,9 +281,9 @@ export function CommunicationsPage() {
         </section>
       </div>
 
-      <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-        <h2 className="text-base font-semibold text-slate-900">Parent-Teacher Meeting (PTM) Slots</h2>
-        <select value={slotStudentId} onChange={(e) => setSlotStudentId(e.target.value)} className="rounded border border-slate-300 px-2.5 py-1.5 text-xs">
+      <section className="space-y-3 rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm">
+        <h2 className="text-base font-semibold text-ink">Parent-Teacher Meeting (PTM) Slots</h2>
+        <select value={slotStudentId} onChange={(e) => setSlotStudentId(e.target.value)} className="rounded border border-edge px-2.5 py-1.5 text-xs">
           <option value="">Select student to book slot...</option>
           {(studentsQuery.data?.items ?? []).map((st) => (
             <option key={st.id} value={st.id}>{st.full_name}</option>
@@ -291,7 +291,7 @@ export function CommunicationsPage() {
         </select>
         <ul className="space-y-1.5 text-xs">
           {(slotsQuery.data ?? []).map((slot) => (
-            <li key={slot.id} className="flex items-center justify-between rounded bg-slate-50 px-3 py-2">
+            <li key={slot.id} className="flex items-center justify-between rounded bg-surface-secondary px-3 py-2">
               <span>{slot.slot_date} {slot.starts_at}–{slot.ends_at} • {slot.status}</span>
               {slot.status === "available" ? (
                 <button type="button" disabled={!slotStudentId} onClick={() => bookSlotMut.mutate(slot.id)} className="rounded bg-slate-900 px-2.5 py-1 text-white disabled:opacity-50">

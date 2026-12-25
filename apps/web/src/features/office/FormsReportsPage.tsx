@@ -68,16 +68,16 @@ export function FormsReportsPage() {
   if (!schoolId) {
     return (
       <main className="mx-auto max-w-6xl px-4 py-8">
-        <p className="text-sm text-slate-600">Select an active school context to manage Forms &amp; Reports.</p>
+        <p className="text-sm text-ink-secondary">Select an active school context to manage Forms &amp; Reports.</p>
       </main>
     );
   }
 
   return (
     <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:py-8">
-      <header className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-        <h1 className="text-xl font-semibold text-slate-900">Custom Forms &amp; Safe Report Builder</h1>
-        <p className="text-sm text-slate-600">
+      <header className="rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm">
+        <h1 className="text-xl font-semibold text-ink">Custom Forms &amp; Safe Report Builder</h1>
+        <p className="text-sm text-ink-secondary">
           Versioned form schemas preserving historic submissions, plus role-restricted allowlisted reports.
         </p>
       </header>
@@ -89,13 +89,13 @@ export function FormsReportsPage() {
       ) : null}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-          <h2 className="text-base font-semibold text-slate-900">Versioned Form Definitions</h2>
+        <section className="space-y-3 rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm">
+          <h2 className="text-base font-semibold text-ink">Versioned Form Definitions</h2>
           <div className="flex flex-wrap gap-2 border-b border-slate-100 pb-3">
             <select
               value={submitFormId}
               onChange={(e) => setSubmitFormId(e.target.value)}
-              className="rounded-lg border border-slate-300 px-2 py-1.5 text-xs"
+              className="rounded-lg border border-edge px-2 py-1.5 text-xs"
             >
               <option value="">Select form to submit...</option>
               {(formsQuery.data ?? []).map((f) => (
@@ -106,13 +106,13 @@ export function FormsReportsPage() {
               value={submitNotes}
               onChange={(e) => setSubmitNotes(e.target.value)}
               placeholder="Response notes"
-              className="flex-1 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
+              className="flex-1 rounded-lg border border-edge px-2.5 py-1.5 text-xs"
             />
             <button
               type="button"
               disabled={!submitFormId || !submitNotes.trim()}
               onClick={() => submitFormMut.mutate()}
-              className="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
+              className="rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
             >
               Submit Response
             </button>
@@ -122,13 +122,13 @@ export function FormsReportsPage() {
               value={formKey}
               onChange={(e) => setFormKey(e.target.value)}
               placeholder="Form key"
-              className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+              className="rounded-lg border border-edge px-3 py-1.5 text-sm"
             />
             <input
               value={formTitle}
               onChange={(e) => setFormTitle(e.target.value)}
               placeholder="Form title"
-              className="flex-1 rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+              className="flex-1 rounded-lg border border-edge px-3 py-1.5 text-sm"
             />
             <button
               type="button"
@@ -139,20 +139,20 @@ export function FormsReportsPage() {
             </button>
           </div>
           {(formsQuery.data ?? []).map((f) => (
-            <div key={f.id} className="flex justify-between rounded bg-slate-50 px-3 py-1.5 text-xs">
+            <div key={f.id} className="flex justify-between rounded bg-surface-secondary px-3 py-1.5 text-xs">
               <span><strong>{f.title}</strong> ({f.form_key}) • v{f.version}</span>
               <span>{f.is_active ? "Active" : "Archived"}</span>
             </div>
           ))}
         </section>
 
-        <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-          <h2 className="text-base font-semibold text-slate-900">Allowlisted Report Builder</h2>
+        <section className="space-y-3 rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm">
+          <h2 className="text-base font-semibold text-ink">Allowlisted Report Builder</h2>
           <div className="flex gap-2">
             <select
               value={dataset}
               onChange={(e) => setDataset(e.target.value as typeof dataset)}
-              className="flex-1 rounded-lg border border-slate-300 px-2 py-1.5 text-sm"
+              className="flex-1 rounded-lg border border-edge px-2 py-1.5 text-sm"
             >
               <option value="students">Students (Safe Fields)</option>
               <option value="fee_invoices">Fee Invoices</option>
@@ -167,7 +167,7 @@ export function FormsReportsPage() {
             </button>
           </div>
           {reportResult ? (
-            <p className="text-xs text-slate-700">
+            <p className="text-xs text-ink-secondary">
               Returned {reportResult.rows.length} row(s) for <strong>{reportResult.dataset}</strong> ({reportResult.columns.join(", ")}).
             </p>
           ) : null}

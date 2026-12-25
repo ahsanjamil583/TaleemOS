@@ -139,7 +139,7 @@ export function TeachTodayPage() {
   if (!schoolId) {
     return (
       <main className="mx-auto max-w-4xl px-4 py-8">
-        <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-600">
+        <div className="rounded-[var(--radius-card)] border border-edge bg-white p-6 text-sm text-ink-secondary">
           Select an active school first.
         </div>
       </main>
@@ -150,18 +150,18 @@ export function TeachTodayPage() {
     <main className="mx-auto max-w-4xl space-y-6 px-4 py-8">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-emerald-700">
+          <p className="text-xs font-semibold uppercase tracking-wider text-sage">
             Teacher Daily View
           </p>
-          <h1 className="mt-1 text-2xl font-bold text-slate-900">Today&apos;s Assigned Classes</h1>
-          <p className="mt-1 text-sm text-slate-600">
+          <h1 className="mt-1 text-2xl font-bold text-ink">Today&apos;s Assigned Classes</h1>
+          <p className="mt-1 text-sm text-ink-secondary">
             Date: {dailyQuery.data?.school_date ?? "..."} • Only active, non-revoked assignments appear.
           </p>
         </div>
         <button
           type="button"
           onClick={() => void dailyQuery.refetch()}
-          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100"
+          className="rounded-lg border border-edge bg-white px-3 py-2 text-xs font-medium text-ink-secondary hover:bg-surface-hover"
         >
           Refresh Classes
         </button>
@@ -173,20 +173,20 @@ export function TeachTodayPage() {
         </div>
       ) : null}
       {feedback ? (
-        <div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">
+        <div role="status" className="rounded-lg border border-emerald-200 bg-[var(--success-bg)] p-3 text-sm text-[var(--success-text)]">
           {feedback}
         </div>
       ) : null}
 
-      <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+      <section className="rounded-[var(--radius-card)] border border-edge bg-white p-6 shadow-sm">
         {dailyQuery.isLoading ? (
-          <p className="text-sm text-slate-500">Loading assigned classes...</p>
+          <p className="text-sm text-ink-muted">Loading assigned classes...</p>
         ) : dailyQuery.error ? (
           <p className="text-sm text-red-700">
             {dailyQuery.error instanceof Error ? dailyQuery.error.message : "Unable to load classes."}
           </p>
         ) : (dailyQuery.data?.assigned_classes.length ?? 0) === 0 ? (
-          <p className="text-sm text-slate-600">
+          <p className="text-sm text-ink-secondary">
             No classes assigned for today. Unassigned teachers receive no pupil rosters.
           </p>
         ) : (
@@ -194,17 +194,17 @@ export function TeachTodayPage() {
             {dailyQuery.data!.assigned_classes.map((item) => (
               <div
                 key={item.assignment_id}
-                className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm"
+                className="rounded-lg border border-edge bg-surface-secondary p-4 text-sm"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-semibold text-slate-900">
+                  <span className="font-semibold text-ink">
                     {item.class_name} — {item.section_name}
                   </span>
-                  <span className="rounded bg-white px-2 py-0.5 font-mono text-xs text-slate-700">
+                  <span className="rounded bg-white px-2 py-0.5 font-mono text-xs text-ink-secondary">
                     {item.section_code}
                   </span>
                 </div>
-                <p className="mt-1 text-xs text-slate-600">
+                <p className="mt-1 text-xs text-ink-secondary">
                   Campus: {item.campus_name} •{" "}
                   {item.subject_name ? `Subject: ${item.subject_name}` : "Class Teacher (Daily)"}
                 </p>
@@ -215,16 +215,16 @@ export function TeachTodayPage() {
       </section>
 
       {canManageStaff ? (
-        <section className="space-y-6 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+        <section className="space-y-6 rounded-[var(--radius-card)] border border-edge bg-white p-6 shadow-sm">
           <div>
-            <h2 className="text-lg font-semibold text-slate-900">Create Staff Profile</h2>
-            <p className="text-xs text-slate-600">Directory omits private payroll fields.</p>
+            <h2 className="text-lg font-semibold text-ink">Create Staff Profile</h2>
+            <p className="text-xs text-ink-secondary">Directory omits private payroll fields.</p>
             <form onSubmit={(e) => void handleCreateStaff(e)} className="mt-3 grid gap-3 sm:grid-cols-2">
               <select
                 required
                 value={empMembershipId}
                 onChange={(e) => setEmpMembershipId(e.target.value)}
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="rounded-lg border border-edge px-3 py-2 text-sm"
               >
                 <option value="">Staff membership...</option>
                 {(membershipsQuery.data ?? [])
@@ -238,7 +238,7 @@ export function TeachTodayPage() {
               <select
                 value={empCampusId}
                 onChange={(e) => setEmpCampusId(e.target.value)}
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="rounded-lg border border-edge px-3 py-2 text-sm"
               >
                 <option value="">All Campuses</option>
                 {(campusesQuery.data ?? []).map((c) => (
@@ -253,7 +253,7 @@ export function TeachTodayPage() {
                 value={empCode}
                 onChange={(e) => setEmpCode(e.target.value)}
                 placeholder="EMP-001"
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="rounded-lg border border-edge px-3 py-2 text-sm"
               />
               <input
                 type="text"
@@ -261,7 +261,7 @@ export function TeachTodayPage() {
                 value={empName}
                 onChange={(e) => setEmpName(e.target.value)}
                 placeholder="Full Name"
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="rounded-lg border border-edge px-3 py-2 text-sm"
               />
               <input
                 type="text"
@@ -269,11 +269,11 @@ export function TeachTodayPage() {
                 value={empDesignation}
                 onChange={(e) => setEmpDesignation(e.target.value)}
                 placeholder="Designation"
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="rounded-lg border border-edge px-3 py-2 text-sm"
               />
               <button
                 type="submit"
-                className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800"
+                className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover"
               >
                 Save Staff Profile
               </button>
@@ -281,13 +281,13 @@ export function TeachTodayPage() {
           </div>
 
           <div>
-            <h2 className="text-lg font-semibold text-slate-900">Assign Teacher to Section</h2>
+            <h2 className="text-lg font-semibold text-ink">Assign Teacher to Section</h2>
             <form onSubmit={(e) => void handleAssign(e)} className="mt-3 grid gap-3 sm:grid-cols-2">
               <select
                 required
                 value={assignStaffId}
                 onChange={(e) => setAssignStaffId(e.target.value)}
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="rounded-lg border border-edge px-3 py-2 text-sm"
               >
                 <option value="">Staff profile...</option>
                 {(staffQuery.data ?? []).map((s) => (
@@ -300,7 +300,7 @@ export function TeachTodayPage() {
                 required
                 value={assignSectionId}
                 onChange={(e) => setAssignSectionId(e.target.value)}
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="rounded-lg border border-edge px-3 py-2 text-sm"
               >
                 <option value="">Section...</option>
                 {(setupQuery.data?.sections ?? []).map((sec) => (
@@ -312,7 +312,7 @@ export function TeachTodayPage() {
               <select
                 value={assignSubjectId}
                 onChange={(e) => setAssignSubjectId(e.target.value)}
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="rounded-lg border border-edge px-3 py-2 text-sm"
               >
                 <option value="">Class Teacher (All Subjects)</option>
                 {(setupQuery.data?.subjects ?? []).map((sub) => (
@@ -326,11 +326,11 @@ export function TeachTodayPage() {
                 required
                 value={assignStart}
                 onChange={(e) => setAssignStart(e.target.value)}
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="rounded-lg border border-edge px-3 py-2 text-sm"
               />
               <button
                 type="submit"
-                className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 sm:col-span-2"
+                className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover sm:col-span-2"
               >
                 Assign Class
               </button>
@@ -340,9 +340,9 @@ export function TeachTodayPage() {
               {(assignmentsQuery.data ?? []).map((a) => (
                 <div
                   key={a.id}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-200 px-3 py-2"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded border border-edge px-3 py-2"
                 >
-                  <span className="font-mono text-slate-800">
+                  <span className="font-mono text-ink">
                     {a.id} • from {a.starts_on} {a.revoked_at ? "(revoked)" : "(active)"}
                   </span>
                   {!a.revoked_at ? (

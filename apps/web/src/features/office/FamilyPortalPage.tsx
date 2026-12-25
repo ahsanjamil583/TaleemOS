@@ -204,7 +204,7 @@ export function FamilyPortalPage() {
       className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:py-8"
     >
       <header
-        className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
+        className="rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm"
         style={{ borderTopWidth: "4px", borderTopColor: primaryColor }}
       >
         <div className="flex flex-wrap items-center justify-between gap-4">
@@ -213,7 +213,7 @@ export function FamilyPortalPage() {
               <img
                 src={branding.logo_url}
                 alt={activeChildSummary?.school_name ?? "School logo"}
-                className="h-11 w-11 rounded-lg border border-slate-200 object-cover"
+                className="h-11 w-11 rounded-lg border border-edge object-cover"
               />
             ) : (
               <div
@@ -224,14 +224,14 @@ export function FamilyPortalPage() {
               </div>
             )}
             <div>
-              <h1 className="text-xl font-semibold text-slate-900 sm:text-2xl">
+              <h1 className="text-xl font-semibold text-ink sm:text-2xl">
                 {activeChildSummary?.school_name ?? t.familyPortalTitle}
               </h1>
-              <p className="text-xs text-slate-600 sm:text-sm">
+              <p className="text-xs text-ink-secondary sm:text-sm">
                 {branding?.document_header ?? t.familyPortalSubtitle}
               </p>
               {branding?.contact_phone || branding?.contact_email ? (
-                <p className="mt-1 text-xs text-slate-500">
+                <p className="mt-1 text-xs text-ink-muted">
                   {t.contactLabel}:{" "}
                   {[branding.contact_phone, branding.contact_email].filter(Boolean).join(" • ")}
                 </p>
@@ -245,8 +245,8 @@ export function FamilyPortalPage() {
               onClick={() => setLocaleOverride("en")}
               className={`rounded-md px-3 py-1.5 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 ${
                 locale === "en"
-                  ? "bg-slate-900 text-white"
-                  : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                  ? "bg-primary text-white"
+                  : "border border-edge bg-white text-ink-secondary hover:bg-surface-secondary"
               }`}
             >
               English
@@ -256,8 +256,8 @@ export function FamilyPortalPage() {
               onClick={() => setLocaleOverride("ur")}
               className={`rounded-md px-3 py-1.5 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 ${
                 locale === "ur"
-                  ? "bg-slate-900 text-white"
-                  : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                  ? "bg-primary text-white"
+                  : "border border-edge bg-white text-ink-secondary hover:bg-surface-secondary"
               }`}
             >
               اردو
@@ -267,31 +267,31 @@ export function FamilyPortalPage() {
       </header>
 
       {error ? (
-        <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
+        <div className="rounded-lg border border-rose-200 bg-[var(--error-bg)] px-4 py-3 text-sm text-rose-800">
           {error}
         </div>
       ) : null}
       {feedback ? (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+        <div className="rounded-lg border border-emerald-200 bg-[var(--success-bg)] px-4 py-3 text-sm text-primary">
           {feedback}
         </div>
       ) : null}
 
-      <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-        <h2 className="text-sm font-semibold text-slate-900">{t.redeemTitle}</h2>
+      <section className="rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm">
+        <h2 className="text-sm font-semibold text-ink">{t.redeemTitle}</h2>
         <div className="mt-3 flex flex-col gap-3 sm:flex-row">
           <input
             type="text"
             placeholder={t.redeemPlaceholder}
             value={inviteToken}
             onChange={(e) => setInviteToken(e.target.value)}
-            className="flex-1 rounded-md border border-slate-300 px-3 py-2 text-sm font-mono focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
+            className="flex-1 rounded-md border border-edge px-3 py-2 text-sm font-mono focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
           />
           <button
             type="button"
             disabled={!inviteToken.trim() || redeemMutation.isPending}
             onClick={() => redeemMutation.mutate()}
-            className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 disabled:opacity-50"
+            className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 disabled:opacity-50"
           >
             {redeemMutation.isPending ? t.redeemingButton : t.redeemButton}
           </button>
@@ -299,12 +299,12 @@ export function FamilyPortalPage() {
       </section>
 
       <div className="grid gap-6 lg:grid-cols-3">
-        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-          <h2 className="text-base font-semibold text-slate-900">{t.childrenHeading}</h2>
+        <section className="rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm">
+          <h2 className="text-base font-semibold text-ink">{t.childrenHeading}</h2>
           {childrenQuery.isLoading ? (
-            <p className="mt-3 text-sm text-slate-500">{t.loadingChildren}</p>
+            <p className="mt-3 text-sm text-ink-muted">{t.loadingChildren}</p>
           ) : childrenList.length === 0 ? (
-            <p className="mt-3 text-sm text-slate-500">{t.noChildren}</p>
+            <p className="mt-3 text-sm text-ink-muted">{t.noChildren}</p>
           ) : (
             <div role="tablist" aria-label={t.childrenHeading} className="mt-3 space-y-2">
               {childrenList.map((child) => {
@@ -320,14 +320,14 @@ export function FamilyPortalPage() {
                     onClick={() => handleSelectChild(child)}
                     className={`w-full rounded-lg border px-3 py-2.5 text-start text-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 ${
                       isSelected
-                        ? "border-slate-900 bg-slate-50 shadow-sm"
-                        : "border-slate-200 hover:bg-slate-50"
+                        ? "border-slate-900 bg-surface-secondary shadow-sm"
+                        : "border-edge hover:bg-surface-secondary"
                     }`}
                   >
-                    <div className="font-semibold text-slate-900">
+                    <div className="font-semibold text-ink">
                       {child.full_name} ({child.admission_no})
                     </div>
-                    <div className="mt-0.5 text-xs text-slate-600">
+                    <div className="mt-0.5 text-xs text-ink-secondary">
                       {child.school_name} • {child.relationship_type}
                     </div>
                   </button>
@@ -339,24 +339,24 @@ export function FamilyPortalPage() {
 
         <section
           key={selectedChild ? `${selectedChild.schoolId}:${selectedChild.studentId}` : "none"}
-          className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-2"
+          className="space-y-4 rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm lg:col-span-2"
         >
           {!selectedChild ? (
-            <p className="text-sm text-slate-500">{t.selectChildPrompt}</p>
+            <p className="text-sm text-ink-muted">{t.selectChildPrompt}</p>
           ) : detailQuery.isFetching ? (
-            <p className="text-sm text-slate-500">{t.loadingChildDetail}</p>
+            <p className="text-sm text-ink-muted">{t.loadingChildDetail}</p>
           ) : detailQuery.isError || !verifiedDetail ? (
             <p className="text-sm text-rose-700">{t.accessDeniedChild}</p>
           ) : (
             <>
-              <div className="border-b border-slate-200 pb-4">
-                <h2 className="text-lg font-semibold text-slate-900">{verifiedDetail.full_name}</h2>
-                <p className="mt-1 text-xs text-slate-600">
+              <div className="border-b border-edge pb-4">
+                <h2 className="text-lg font-semibold text-ink">{verifiedDetail.full_name}</h2>
+                <p className="mt-1 text-xs text-ink-secondary">
                   {verifiedDetail.school_name} • {t.admissionLabel}: {verifiedDetail.admission_no} •{" "}
                   {t.relationshipLabel}: {verifiedDetail.relationship_type}
                 </p>
                 {verifiedDetail.current_section_name ? (
-                  <p className="mt-1 text-xs font-medium text-slate-700">
+                  <p className="mt-1 text-xs font-medium text-ink-secondary">
                     {t.sectionLabel}: {verifiedDetail.current_section_name}
                     {verifiedDetail.current_roll_no
                       ? ` (${t.rollNoLabel}: ${verifiedDetail.current_roll_no})`
@@ -366,43 +366,43 @@ export function FamilyPortalPage() {
               </div>
 
               <div>
-                <h3 className="text-sm font-semibold text-slate-900">{t.permissionsHeading}</h3>
+                <h3 className="text-sm font-semibold text-ink">{t.permissionsHeading}</h3>
                 <div className="mt-2 grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
-                  <div className="rounded-lg bg-slate-50 p-2.5">
-                    <div className="text-slate-500">{t.attendanceRight}</div>
-                    <div className="mt-0.5 font-semibold text-slate-900">
+                  <div className="rounded-lg bg-surface-secondary p-2.5">
+                    <div className="text-ink-muted">{t.attendanceRight}</div>
+                    <div className="mt-0.5 font-semibold text-ink">
                       {verifiedDetail.can_view_attendance ? t.allowed : t.restricted}
                     </div>
                   </div>
-                  <div className="rounded-lg bg-slate-50 p-2.5">
-                    <div className="text-slate-500">{t.academicsRight}</div>
-                    <div className="mt-0.5 font-semibold text-slate-900">
+                  <div className="rounded-lg bg-surface-secondary p-2.5">
+                    <div className="text-ink-muted">{t.academicsRight}</div>
+                    <div className="mt-0.5 font-semibold text-ink">
                       {verifiedDetail.can_view_academics ? t.allowed : t.restricted}
                     </div>
                   </div>
-                  <div className="rounded-lg bg-slate-50 p-2.5">
-                    <div className="text-slate-500">{t.feesRight}</div>
-                    <div className="mt-0.5 font-semibold text-slate-900">
+                  <div className="rounded-lg bg-surface-secondary p-2.5">
+                    <div className="text-ink-muted">{t.feesRight}</div>
+                    <div className="mt-0.5 font-semibold text-ink">
                       {verifiedDetail.can_view_fees ? t.allowed : t.restricted}
                     </div>
                   </div>
-                  <div className="rounded-lg bg-slate-50 p-2.5">
-                    <div className="text-slate-500">{t.pickupRight}</div>
-                    <div className="mt-0.5 font-semibold text-slate-900">
+                  <div className="rounded-lg bg-surface-secondary p-2.5">
+                    <div className="text-ink-muted">{t.pickupRight}</div>
+                    <div className="mt-0.5 font-semibold text-ink">
                       {verifiedDetail.pickup_authorized ? t.authorized : t.notAuthorized}
                     </div>
                   </div>
                 </div>
               </div>
 
-              <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
-                <h3 className="text-sm font-semibold text-slate-900">{t.attendancePanelTitle}</h3>
+              <div className="rounded-lg border border-edge bg-surface-secondary p-4">
+                <h3 className="text-sm font-semibold text-ink">{t.attendancePanelTitle}</h3>
                 {!verifiedDetail.can_view_attendance ? (
-                  <p className="mt-2 text-xs text-slate-600">{t.attendanceRestricted}</p>
+                  <p className="mt-2 text-xs text-ink-secondary">{t.attendanceRestricted}</p>
                 ) : !liveAttendance || liveAttendance.total_sessions === 0 ? (
                   <div className="mt-2">
-                    <p className="text-sm font-medium text-slate-800">{t.attendanceEmptyTitle}</p>
-                    <p className="mt-1 text-xs text-slate-600">{t.attendanceEmptyBody}</p>
+                    <p className="text-sm font-medium text-ink">{t.attendanceEmptyTitle}</p>
+                    <p className="mt-1 text-xs text-ink-secondary">{t.attendanceEmptyBody}</p>
                   </div>
                 ) : (
                   <div className="mt-3 space-y-3">
@@ -410,13 +410,13 @@ export function FamilyPortalPage() {
                       {Object.entries(liveAttendance.counts).map(([code, count]) => (
                         <span
                           key={code}
-                          className="rounded bg-white px-2.5 py-1 font-medium text-slate-800 shadow-sm"
+                          className="rounded bg-white px-2.5 py-1 font-medium text-ink shadow-sm"
                         >
                           {code}: {String(count ?? 0)}
                         </span>
                       ))}
                     </div>
-                    <ul className="space-y-1 text-xs text-slate-700">
+                    <ul className="space-y-1 text-xs text-ink-secondary">
                       {liveAttendance.entries.slice(0, 10).map((entry) => (
                         <li
                           key={entry.register_id}
@@ -434,17 +434,17 @@ export function FamilyPortalPage() {
               </div>
 
               {verifiedDetail.can_view_fees ? (
-                <div className="space-y-2 rounded-lg border border-slate-200 p-3">
+                <div className="space-y-2 rounded-lg border border-edge p-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="text-sm font-semibold text-slate-900">Billing &amp; Receipts</h3>
+                    <h3 className="text-sm font-semibold text-ink">Billing &amp; Receipts</h3>
                     {billingQuery.data ? (
-                      <span className="text-xs font-semibold text-slate-700">
+                      <span className="text-xs font-semibold text-ink-secondary">
                         Balance Due: PKR {(billingQuery.data.balance_due_paisa / 100).toLocaleString("en-PK", { minimumFractionDigits: 2 })}
                       </span>
                     ) : null}
                   </div>
                   {(billingQuery.data?.invoices ?? []).slice(0, 4).map((inv) => (
-                    <div key={inv.id} className="flex justify-between rounded bg-slate-50 px-2.5 py-1.5 text-xs">
+                    <div key={inv.id} className="flex justify-between rounded bg-surface-secondary px-2.5 py-1.5 text-xs">
                       <span>{inv.invoice_number} ({inv.period_key}) • Due {inv.due_date}</span>
                       <span className="font-semibold">
                         PKR {(inv.net_amount_paisa / 100).toLocaleString("en-PK", { minimumFractionDigits: 2 })} ({inv.status})
@@ -452,12 +452,12 @@ export function FamilyPortalPage() {
                     </div>
                   ))}
                   {(billingQuery.data?.payments ?? []).slice(0, 4).map((p) => (
-                    <div key={p.id} className="flex items-center justify-between rounded bg-emerald-50 px-2.5 py-1.5 text-xs text-emerald-950">
+                    <div key={p.id} className="flex items-center justify-between rounded bg-[var(--success-bg)] px-2.5 py-1.5 text-xs text-[var(--success-text)]">
                       <span>Receipt {p.receipt_number} • {p.payment_date}</span>
                       <button
                         type="button"
                         onClick={() => void downloadReceiptPdf(verifiedDetail.school_id, p.id)}
-                        className="rounded border border-emerald-300 bg-white px-2 py-0.5 font-medium text-emerald-900"
+                        className="rounded border border-emerald-300 bg-white px-2 py-0.5 font-medium text-[var(--success-text)]"
                       >
                         Download Receipt PDF
                       </button>
@@ -467,32 +467,32 @@ export function FamilyPortalPage() {
               ) : null}
 
               {verifiedDetail.can_view_academics ? (
-                <div className="rounded-lg border border-slate-200 bg-white p-4 space-y-2">
-                  <h3 className="text-sm font-semibold text-slate-900">
+                <div className="rounded-lg border border-edge bg-white p-4 space-y-2">
+                  <h3 className="text-sm font-semibold text-ink">
                     {t.academicsPanelTitle}
                   </h3>
                   {(resultsQuery.data ?? []).map((res) => (
-                    <div key={res.id} className="flex items-center justify-between rounded bg-emerald-50 px-3 py-2 text-xs text-emerald-950">
+                    <div key={res.id} className="flex items-center justify-between rounded bg-[var(--success-bg)] px-3 py-2 text-xs text-[var(--success-text)]">
                       <span>
                         <strong>Report Card v{res.snapshot_version}</strong> • {res.percentage_text}% ({res.grade_label})
                       </span>
                       <button
                         type="button"
                         onClick={() => void downloadReportCardPdf(verifiedDetail.school_id, res.id)}
-                        className="rounded border border-emerald-300 bg-white px-2 py-0.5 font-medium text-emerald-900"
+                        className="rounded border border-emerald-300 bg-white px-2 py-0.5 font-medium text-[var(--success-text)]"
                       >
                         Download Report Card PDF
                       </button>
                     </div>
                   ))}
                   {(homeworkQuery.data ?? []).length === 0 ? (
-                    <p className="text-xs text-slate-600">{t.academicsEmptyBody}</p>
+                    <p className="text-xs text-ink-secondary">{t.academicsEmptyBody}</p>
                   ) : (
                     <ul className="space-y-1.5 text-xs">
                       {(homeworkQuery.data ?? []).map((hw) => (
                         <li
                           key={hw.homework_id}
-                          className="flex flex-wrap items-center justify-between gap-2 rounded bg-slate-50 px-3 py-2"
+                          className="flex flex-wrap items-center justify-between gap-2 rounded bg-surface-secondary px-3 py-2"
                         >
                           <span>
                             <strong>{hw.title}</strong> (Due {hw.due_date}) • {hw.status}
@@ -506,17 +506,17 @@ export function FamilyPortalPage() {
               ) : null}
 
               <div className="grid gap-4 sm:grid-cols-2">
-                <div className="rounded-lg border border-slate-200 bg-white p-4 space-y-2">
-                  <h3 className="text-sm font-semibold text-slate-900">Calendar &amp; Circulars</h3>
+                <div className="rounded-lg border border-edge bg-white p-4 space-y-2">
+                  <h3 className="text-sm font-semibold text-ink">Calendar &amp; Circulars</h3>
                   {(calendarQuery.data ?? []).slice(0, 4).map((ev) => (
-                    <div key={ev.id} className="text-xs text-slate-700">
+                    <div key={ev.id} className="text-xs text-ink-secondary">
                       {ev.starts_on} • <strong>{ev.title}</strong>
                     </div>
                   ))}
                   {(circularsQuery.data ?? []).slice(0, 3).map((c) => (
                     <div
                       key={c.id}
-                      className="flex items-center justify-between gap-2 rounded bg-slate-50 px-2.5 py-1.5 text-xs"
+                      className="flex items-center justify-between gap-2 rounded bg-surface-secondary px-2.5 py-1.5 text-xs"
                     >
                       <span>
                         {c.title} (v{c.version})
@@ -530,27 +530,27 @@ export function FamilyPortalPage() {
                           Acknowledge
                         </button>
                       ) : (
-                        <span className="text-emerald-700">Acknowledged</span>
+                        <span className="text-sage">Acknowledged</span>
                       )}
                     </div>
                   ))}
                 </div>
 
-                <div className="rounded-lg border border-slate-200 bg-white p-4 space-y-2">
-                  <h3 className="text-sm font-semibold text-slate-900">Leave &amp; Trip Consent</h3>
+                <div className="rounded-lg border border-edge bg-white p-4 space-y-2">
+                  <h3 className="text-sm font-semibold text-ink">Leave &amp; Trip Consent</h3>
                   <div className="flex gap-2">
                     <input
                       type="date"
                       value={leaveDate}
                       onChange={(e) => setLeaveDate(e.target.value)}
-                      className="rounded border border-slate-300 px-2 py-1 text-xs"
+                      className="rounded border border-edge px-2 py-1 text-xs"
                     />
                     <input
                       type="text"
                       placeholder="Leave reason..."
                       value={leaveReason}
                       onChange={(e) => setLeaveReason(e.target.value)}
-                      className="flex-1 rounded border border-slate-300 px-2 py-1 text-xs"
+                      className="flex-1 rounded border border-edge px-2 py-1 text-xs"
                     />
                     <button
                       type="button"
@@ -564,7 +564,7 @@ export function FamilyPortalPage() {
                   {(consentQuery.data ?? []).slice(0, 3).map((f) => (
                     <div
                       key={f.id}
-                      className="flex items-center justify-between gap-2 rounded bg-slate-50 px-2.5 py-1.5 text-xs"
+                      className="flex items-center justify-between gap-2 rounded bg-surface-secondary px-2.5 py-1.5 text-xs"
                     >
                       <span>
                         {f.title} (v{f.version})
@@ -578,7 +578,7 @@ export function FamilyPortalPage() {
                             onClick={() =>
                               consentMutation.mutate({ formId: f.id, decision: "approved" })
                             }
-                            className="rounded bg-emerald-700 px-2 py-0.5 text-white"
+                            className="rounded bg-primary px-2 py-0.5 text-white"
                           >
                             Approve
                           </button>

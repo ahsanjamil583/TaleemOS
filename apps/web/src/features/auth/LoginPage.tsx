@@ -120,14 +120,14 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
 
   return (
     <main className="px-4 py-10">
-      <div className="mx-auto max-w-md rounded-xl border border-slate-200 bg-white p-8 shadow-sm">
-        <p className="text-xs font-semibold uppercase tracking-wider text-emerald-700">
+      <div className="mx-auto max-w-md rounded-[var(--radius-card)] border border-edge bg-white p-8 shadow-sm">
+        <p className="text-xs font-semibold uppercase tracking-wider text-sage">
           TaleemOS Access
         </p>
-        <h1 className="mt-1 text-2xl font-bold text-slate-900">
+        <h1 className="mt-1 text-2xl font-bold text-ink">
           {needsMfa ? "Two-Factor Verification" : "Sign In"}
         </h1>
-        <p className="mt-1 text-sm text-slate-600">
+        <p className="mt-1 text-sm text-ink-secondary">
           {needsMfa
             ? "Privileged roles require a second factor before accessing school records."
             : "Sign in with your school email or phone number."}
@@ -144,7 +144,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
         {info ? (
           <div
             role="status"
-            className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900"
+            className="mt-4 rounded-lg border border-emerald-200 bg-[var(--success-bg)] p-3 text-sm text-[var(--success-text)]"
           >
             {info}
           </div>
@@ -155,21 +155,21 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
             <button
               type="button"
               onClick={() => setMode("signin")}
-              className={`rounded-md px-2.5 py-1 font-medium ${mode === "signin" ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-700"}`}
+              className={`rounded-md px-2.5 py-1 font-medium ${mode === "signin" ? "bg-primary text-white" : "bg-surface-hover text-ink-secondary"}`}
             >
               Sign In
             </button>
             <button
               type="button"
               onClick={() => setMode("invite")}
-              className={`rounded-md px-2.5 py-1 font-medium ${mode === "invite" ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-700"}`}
+              className={`rounded-md px-2.5 py-1 font-medium ${mode === "invite" ? "bg-primary text-white" : "bg-surface-hover text-ink-secondary"}`}
             >
               Accept Staff Invite
             </button>
             <button
               type="button"
               onClick={() => setMode("reset")}
-              className={`rounded-md px-2.5 py-1 font-medium ${mode === "reset" ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-700"}`}
+              className={`rounded-md px-2.5 py-1 font-medium ${mode === "reset" ? "bg-primary text-white" : "bg-surface-hover text-ink-secondary"}`}
             >
               Reset Password
             </button>
@@ -179,7 +179,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
         {!needsMfa && mode === "invite" ? (
           <form onSubmit={(e) => void handleRedeemInvite(e)} className="mt-6 space-y-4">
             <div>
-              <label htmlFor="invite-token" className="block text-sm font-medium text-slate-700">
+              <label htmlFor="invite-token" className="block text-sm font-medium text-ink-secondary">
                 Staff Invitation Token
               </label>
               <input
@@ -188,11 +188,11 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                 required
                 value={inviteToken}
                 onChange={(e) => setInviteToken(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="mt-1 w-full rounded-lg border border-edge px-3 py-2 text-sm"
               />
             </div>
             <div>
-              <label htmlFor="invite-password" className="block text-sm font-medium text-slate-700">
+              <label htmlFor="invite-password" className="block text-sm font-medium text-ink-secondary">
                 Set Password (min 8 characters)
               </label>
               <input
@@ -202,13 +202,13 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                 required
                 value={invitePassword}
                 onChange={(e) => setInvitePassword(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="mt-1 w-full rounded-lg border border-edge px-3 py-2 text-sm"
               />
             </div>
             <button
               type="submit"
               disabled={submitting}
-              className="w-full rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white"
+              className="w-full rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-white"
             >
               {submitting ? "Activating..." : "Activate Staff Account"}
             </button>
@@ -222,24 +222,24 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                 placeholder="Email or phone"
                 value={resetIdentifier}
                 onChange={(e) => setResetIdentifier(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="w-full rounded-lg border border-edge px-3 py-2 text-sm"
               />
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-800"
+                className="w-full rounded-lg border border-edge px-4 py-2 text-sm font-semibold text-ink"
               >
                 Request Reset Token
               </button>
             </form>
-            <form onSubmit={(e) => void handleResetConfirm(e)} className="space-y-3 border-t border-slate-200 pt-4">
+            <form onSubmit={(e) => void handleResetConfirm(e)} className="space-y-3 border-t border-edge pt-4">
               <input
                 type="text"
                 required
                 placeholder="Reset token"
                 value={resetToken}
                 onChange={(e) => setResetToken(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="w-full rounded-lg border border-edge px-3 py-2 text-sm"
               />
               <input
                 type="password"
@@ -248,12 +248,12 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                 placeholder="New password (min 8 chars)"
                 value={resetNewPassword}
                 onChange={(e) => setResetNewPassword(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="w-full rounded-lg border border-edge px-3 py-2 text-sm"
               />
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white"
+                className="w-full rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-white"
               >
                 Confirm New Password
               </button>
@@ -262,7 +262,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
         ) : !needsMfa ? (
           <form onSubmit={(e) => void handleLoginSubmit(e)} className="mt-6 space-y-4">
             <div>
-              <label htmlFor="identifier" className="block text-sm font-medium text-slate-700">
+              <label htmlFor="identifier" className="block text-sm font-medium text-ink-secondary">
                 Email or Phone
               </label>
               <input
@@ -273,11 +273,11 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                 value={identifier}
                 onChange={(e) => setIdentifier(e.target.value)}
                 placeholder="multi.staff@example.test"
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
+                className="mt-1 w-full rounded-lg border border-edge px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
               />
             </div>
             <div>
-              <label htmlFor="password" className="block text-sm font-medium text-slate-700">
+              <label htmlFor="password" className="block text-sm font-medium text-ink-secondary">
                 Password
               </label>
               <input
@@ -287,13 +287,13 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                 autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
+                className="mt-1 w-full rounded-lg border border-edge px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
               />
             </div>
             <button
               type="submit"
               disabled={submitting}
-              className="w-full rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-800 focus:outline-none focus:ring-2 focus:ring-emerald-600 disabled:opacity-50"
+              className="w-full rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-primary-hover focus:outline-none focus:ring-2 focus:ring-emerald-600 disabled:opacity-50"
             >
               {submitting ? "Signing in..." : "Sign In"}
             </button>
@@ -301,7 +301,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
         ) : (
           <form onSubmit={(e) => void handleMfaSubmit(e)} className="mt-6 space-y-4">
             <div>
-              <label htmlFor="mfa-code" className="block text-sm font-medium text-slate-700">
+              <label htmlFor="mfa-code" className="block text-sm font-medium text-ink-secondary">
                 Verification Code
               </label>
               <input
@@ -312,21 +312,21 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                 value={mfaCode}
                 onChange={(e) => setMfaCode(e.target.value)}
                 placeholder="123456"
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
+                className="mt-1 w-full rounded-lg border border-edge px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
               />
             </div>
             <button
               type="submit"
               disabled={submitting}
-              className="w-full rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-800 focus:outline-none focus:ring-2 focus:ring-emerald-600 disabled:opacity-50"
+              className="w-full rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-primary-hover focus:outline-none focus:ring-2 focus:ring-emerald-600 disabled:opacity-50"
             >
               {submitting ? "Verifying..." : "Verify & Continue"}
             </button>
           </form>
         )}
 
-        <aside className="mt-6 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">
-          <p className="font-semibold text-slate-700">Local Dev Fixtures (Seeded):</p>
+        <aside className="mt-6 rounded-lg border border-edge bg-surface-secondary p-3 text-xs text-ink-secondary">
+          <p className="font-semibold text-ink-secondary">Local Dev Fixtures (Seeded):</p>
           <p className="mt-1">Multi-school teacher: <code>multi.staff@example.test</code></p>
           <p>Privileged owner (MFA): <code>owner.a@example.test</code> (code: <code>123456</code>)</p>
           <p>Password: <code>TaleemOS!Dev123</code></p>

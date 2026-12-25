@@ -63,16 +63,16 @@ export function ConductPage() {
   if (!schoolId) {
     return (
       <main className="mx-auto max-w-6xl px-4 py-8">
-        <p className="text-sm text-slate-600">Select an active school context to view Conduct &amp; Wellbeing.</p>
+        <p className="text-sm text-ink-secondary">Select an active school context to view Conduct &amp; Wellbeing.</p>
       </main>
     );
   }
 
   return (
     <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:py-8">
-      <header className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-        <h1 className="text-xl font-semibold text-slate-900">Restricted Conduct &amp; Wellbeing</h1>
-        <p className="text-sm text-slate-600">
+      <header className="rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm">
+        <h1 className="text-xl font-semibold text-ink">Restricted Conduct &amp; Wellbeing</h1>
+        <p className="text-sm text-ink-secondary">
           Private incident narratives stay isolated from general report cards, exports, and unauthorized staff.
         </p>
       </header>
@@ -83,13 +83,13 @@ export function ConductPage() {
         </div>
       ) : null}
 
-      <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-        <h2 className="text-base font-semibold text-slate-900">Record Conduct Case</h2>
+      <section className="space-y-3 rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm">
+        <h2 className="text-base font-semibold text-ink">Record Conduct Case</h2>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <select
             value={studentId}
             onChange={(e) => setStudentId(e.target.value)}
-            className="rounded-lg border border-slate-300 px-2 py-1.5 text-sm"
+            className="rounded-lg border border-edge px-2 py-1.5 text-sm"
           >
             <option value="">Select student...</option>
             {(studentsQuery.data?.items ?? []).map((st) => (
@@ -102,24 +102,24 @@ export function ConductPage() {
             value={category}
             onChange={(e) => setCategory(e.target.value)}
             placeholder="Category"
-            className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+            className="rounded-lg border border-edge px-3 py-1.5 text-sm"
           />
           <textarea
             value={privateNarrative}
             onChange={(e) => setPrivateNarrative(e.target.value)}
             placeholder="Private staff narrative (never shown on report cards)"
-            className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm sm:col-span-2"
+            className="rounded-lg border border-edge px-3 py-1.5 text-sm sm:col-span-2"
             rows={2}
           />
           <textarea
             value={guardianSummary}
             onChange={(e) => setGuardianSummary(e.target.value)}
             placeholder="Optional guardian-facing summary"
-            className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm sm:col-span-2"
+            className="rounded-lg border border-edge px-3 py-1.5 text-sm sm:col-span-2"
             rows={2}
           />
         </div>
-        <label className="flex items-center gap-2 text-xs text-slate-700">
+        <label className="flex items-center gap-2 text-xs text-ink-secondary">
           <input
             type="checkbox"
             checked={shareWithGuardian}
@@ -137,20 +137,20 @@ export function ConductPage() {
         </button>
       </section>
 
-      <section className="space-y-2 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-        <h2 className="text-base font-semibold text-slate-900">Restricted Cases</h2>
+      <section className="space-y-2 rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm">
+        <h2 className="text-base font-semibold text-ink">Restricted Cases</h2>
         {(casesQuery.data ?? []).map((c) => (
-          <div key={c.id} className="rounded bg-slate-50 px-3 py-2 text-xs">
+          <div key={c.id} className="rounded bg-surface-secondary px-3 py-2 text-xs">
             <div className="font-semibold">
               {c.incident_date} • {c.category} ({c.status})
             </div>
-            <div className="mt-1 text-slate-700">Private: {c.private_narrative}</div>
+            <div className="mt-1 text-ink-secondary">Private: {c.private_narrative}</div>
             <div className="mt-2 flex gap-2">
               <input
                 value={actionNotes[c.id] ?? ""}
                 onChange={(e) => setActionNotes((prev) => ({ ...prev, [c.id]: e.target.value }))}
                 placeholder="Add follow-up action note..."
-                className="flex-1 rounded border border-slate-300 bg-white px-2 py-1 text-xs"
+                className="flex-1 rounded border border-edge bg-white px-2 py-1 text-xs"
               />
               <button
                 type="button"
@@ -164,7 +164,7 @@ export function ConductPage() {
           </div>
         ))}
         {(casesQuery.data ?? []).length === 0 ? (
-          <p className="text-xs text-slate-500">No conduct cases recorded.</p>
+          <p className="text-xs text-ink-muted">No conduct cases recorded.</p>
         ) : null}
       </section>
     </main>

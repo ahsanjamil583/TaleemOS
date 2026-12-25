@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { Button, Card, StatusBadge } from "../../shared/ui";
 import { fetchReadiness } from "./api";
 
 export function HealthPage() {
@@ -11,96 +12,99 @@ export function HealthPage() {
   const isDbUnavailable = data?.httpStatus === 503 || data?.payload.database === "unavailable";
 
   return (
-    <main className="min-h-screen bg-slate-50 px-4 py-12 text-slate-900">
-      <div className="mx-auto max-w-2xl rounded-xl border border-slate-200 bg-white p-8 shadow-sm">
-        <header className="flex items-start justify-between gap-4 border-b border-slate-200 pb-5">
+    <div className="mx-auto max-w-3xl">
+      <Card>
+        <header className="flex flex-wrap items-start justify-between gap-4 border-b border-edge pb-5">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-emerald-700">
+            <p className="text-xs font-semibold uppercase tracking-wider text-sage">
               TaleemOS Platform
             </p>
-            <h1 className="mt-1 text-2xl font-bold text-slate-900">
+            <h2 className="mt-1 text-2xl font-bold text-ink">
               System Readiness
-            </h1>
-            <p className="mt-1 text-sm text-slate-600">
-              T01 local foundation check for React, FastAPI, and PostgreSQL.
+            </h2>
+            <p className="mt-1 text-sm text-ink-secondary">
+              Local foundation check for React, FastAPI, and PostgreSQL.
             </p>
           </div>
-          <button
-            type="button"
+          <Button
+            variant="outline"
+            size="sm"
             onClick={() => void refetch()}
-            disabled={isFetching}
-            className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-600 disabled:opacity-50"
+            loading={isFetching}
           >
             {isFetching ? "Checking..." : "Retry Check"}
-          </button>
+          </Button>
         </header>
 
         <section aria-live="polite" className="mt-6 space-y-4">
           {isLoading ? (
             <div
               role="status"
-              className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700"
+              className="rounded-[var(--radius-input)] border border-edge bg-surface-secondary p-4 text-sm text-ink-secondary"
             >
               Checking API and database readiness...
             </div>
           ) : error ? (
             <div
               role="alert"
-              className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-900"
+              className="rounded-[var(--radius-input)] border border-[var(--error)]/30 bg-[var(--error-bg)] p-4 text-sm text-[var(--error-text)]"
             >
               <p className="font-semibold">Backend API Unreachable</p>
-              <p className="mt-1 text-red-800">
+              <p className="mt-1 opacity-90">
                 Could not reach the FastAPI service. Ensure the backend is running on port 8000.
               </p>
             </div>
           ) : isReady && data ? (
             <div
               role="status"
-              className="rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-950"
+              className="rounded-[var(--radius-input)] border border-[var(--success)]/30 bg-[var(--success-bg)] p-4 text-sm text-[var(--success-text)]"
             >
-              <p className="font-semibold">Ready — All Local Services Connected</p>
-              <p className="mt-1 text-emerald-900">
+              <div className="flex items-center justify-between gap-2">
+                <p className="font-semibold">Ready — All Local Services Connected</p>
+                <StatusBadge tone="success">Healthy</StatusBadge>
+              </div>
+              <p className="mt-1 opacity-90">
                 FastAPI responded with HTTP 200 and PostgreSQL is reachable.
               </p>
             </div>
           ) : isDbUnavailable && data ? (
             <div
               role="alert"
-              className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950"
+              className="rounded-[var(--radius-input)] border border-[var(--warning)]/30 bg-[var(--warning-bg)] p-4 text-sm text-[var(--warning-text)]"
             >
               <p className="font-semibold">Database Unavailable (HTTP 503)</p>
-              <p className="mt-1 text-amber-900">
+              <p className="mt-1 opacity-90">
                 {data.payload.detail ?? "PostgreSQL could not be reached."}
               </p>
             </div>
           ) : null}
 
           {data ? (
-            <dl className="grid grid-cols-1 gap-4 rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm sm:grid-cols-2">
+            <dl className="grid grid-cols-1 gap-4 rounded-[var(--radius-input)] border border-edge bg-surface-secondary p-4 text-sm md:grid-cols-2">
               <div>
-                <dt className="font-medium text-slate-500">Service</dt>
-                <dd className="mt-0.5 font-mono text-slate-900">{data.payload.service}</dd>
+                <dt className="font-medium text-ink-muted">Service</dt>
+                <dd className="mt-0.5 font-mono text-ink">{data.payload.service}</dd>
               </div>
               <div>
-                <dt className="font-medium text-slate-500">Environment</dt>
-                <dd className="mt-0.5 font-mono text-slate-900">{data.payload.environment}</dd>
+                <dt className="font-medium text-ink-muted">Environment</dt>
+                <dd className="mt-0.5 font-mono text-ink">{data.payload.environment}</dd>
               </div>
               <div>
-                <dt className="font-medium text-slate-500">API Status</dt>
-                <dd className="mt-0.5 font-mono text-slate-900">{data.payload.status}</dd>
+                <dt className="font-medium text-ink-muted">API Status</dt>
+                <dd className="mt-0.5 font-mono text-ink">{data.payload.status}</dd>
               </div>
               <div>
-                <dt className="font-medium text-slate-500">PostgreSQL</dt>
-                <dd className="mt-0.5 font-mono text-slate-900">{data.payload.database}</dd>
+                <dt className="font-medium text-ink-muted">PostgreSQL</dt>
+                <dd className="mt-0.5 font-mono text-ink">{data.payload.database}</dd>
               </div>
-              <div className="sm:col-span-2">
-                <dt className="font-medium text-slate-500">Checked At (UTC)</dt>
-                <dd className="mt-0.5 font-mono text-slate-900">{data.payload.timestamp}</dd>
+              <div className="md:col-span-2">
+                <dt className="font-medium text-ink-muted">Checked At (UTC)</dt>
+                <dd className="mt-0.5 font-mono text-ink">{data.payload.timestamp}</dd>
               </div>
             </dl>
           ) : null}
         </section>
-      </div>
-    </main>
+      </Card>
+    </div>
   );
 }

@@ -463,20 +463,20 @@ export function AttendanceRegisterPanel({
   }
 
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-4">
+    <section className="rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm space-y-4">
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-edge pb-4">
         <div>
           <div className="flex items-center gap-2">
-            <h2 className="text-base font-semibold text-slate-900">Daily Attendance Register</h2>
+            <h2 className="text-base font-semibold text-ink">Daily Attendance Register</h2>
             <span
               className={`rounded px-2 py-0.5 text-[11px] font-semibold ${
-                isOnline ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-900"
+                isOnline ? "bg-emerald-100 text-primary" : "bg-amber-100 text-[var(--warning-text)]"
               }`}
             >
               {isOnline ? "Online" : "Offline"}
             </span>
           </div>
-          <p className="text-xs text-slate-600">
+          <p className="text-xs text-ink-secondary">
             Confirm roster, mark all present, record exceptions, and submit once.
           </p>
         </div>
@@ -484,7 +484,7 @@ export function AttendanceRegisterPanel({
           <select
             value={sectionId}
             onChange={(e) => setSectionId(e.target.value)}
-            className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+            className="rounded-md border border-edge px-3 py-1.5 text-sm"
           >
             <option value="">Select class...</option>
             {classes.map((c) => (
@@ -497,13 +497,13 @@ export function AttendanceRegisterPanel({
             type="date"
             value={registerDate}
             onChange={(e) => setRegisterDate(e.target.value)}
-            className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+            className="rounded-md border border-edge px-3 py-1.5 text-sm"
           />
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
-        <span className="text-slate-700">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-edge bg-surface-secondary px-3 py-2 text-xs">
+        <span className="text-ink-secondary">
           Device Mode:{" "}
           <strong>
             {deviceQuery.data
@@ -518,7 +518,7 @@ export function AttendanceRegisterPanel({
             type="button"
             disabled={enrollMutation.isPending}
             onClick={() => enrollMutation.mutate(false)}
-            className="rounded border border-slate-300 bg-white px-2.5 py-1 font-medium text-slate-800 hover:bg-slate-100"
+            className="rounded border border-edge bg-white px-2.5 py-1 font-medium text-ink hover:bg-surface-hover"
           >
             Approve Offline Device
           </button>
@@ -526,7 +526,7 @@ export function AttendanceRegisterPanel({
             type="button"
             disabled={enrollMutation.isPending}
             onClick={() => enrollMutation.mutate(true)}
-            className="rounded border border-slate-300 bg-white px-2.5 py-1 font-medium text-slate-800 hover:bg-slate-100"
+            className="rounded border border-edge bg-white px-2.5 py-1 font-medium text-ink hover:bg-surface-hover"
           >
             Shared-Device Mode
           </button>
@@ -534,9 +534,9 @@ export function AttendanceRegisterPanel({
       </div>
 
       {queuedCommands.length > 0 ? (
-        <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs space-y-2">
+        <div className="rounded-lg border border-amber-200 bg-[var(--warning-bg)] p-3 text-xs space-y-2">
           <div className="flex items-center justify-between">
-            <span className="font-semibold text-amber-950">
+            <span className="font-semibold text-[var(--warning-text)]">
               Offline Queue ({queuedCommands.length} pending/paused)
             </span>
             <button
@@ -576,20 +576,20 @@ export function AttendanceRegisterPanel({
       ) : null}
 
       {errorMessage ? (
-        <p className="rounded bg-rose-50 px-3 py-2 text-xs text-rose-800">{errorMessage}</p>
+        <p className="rounded bg-[var(--error-bg)] px-3 py-2 text-xs text-rose-800">{errorMessage}</p>
       ) : null}
       {statusMessage ? (
-        <p className="rounded bg-emerald-50 px-3 py-2 text-xs text-emerald-800">{statusMessage}</p>
+        <p className="rounded bg-[var(--success-bg)] px-3 py-2 text-xs text-primary">{statusMessage}</p>
       ) : null}
 
       {!sectionId ? (
-        <p className="text-sm text-slate-500">Select an assigned section to open the register.</p>
+        <p className="text-sm text-ink-muted">Select an assigned section to open the register.</p>
       ) : registerQuery.isLoading && !activeRegister ? (
-        <p className="text-sm text-slate-500">Loading class roster...</p>
+        <p className="text-sm text-ink-muted">Loading class roster...</p>
       ) : activeRegister ? (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="text-slate-600">
+            <span className="text-ink-secondary">
               State: <strong className="uppercase">{activeRegister.state}</strong> • Roster v
               {activeRegister.roster_version} • Unmarked: <strong>{unmarkedCount}</strong> •
               Late cutoff: {activeRegister.late_cutoff_minutes} min
@@ -599,7 +599,7 @@ export function AttendanceRegisterPanel({
                 <button
                   type="button"
                   onClick={markAllPresent}
-                  className="rounded-md border border-slate-300 px-3 py-1.5 font-medium text-slate-800 hover:bg-slate-50"
+                  className="rounded-md border border-edge px-3 py-1.5 font-medium text-ink hover:bg-surface-secondary"
                 >
                   Mark All Present
                 </button>
@@ -607,7 +607,7 @@ export function AttendanceRegisterPanel({
                   type="button"
                   disabled={unmarkedCount > 0 || submitMutation.isPending}
                   onClick={() => submitMutation.mutate()}
-                  className="rounded-md bg-slate-900 px-3 py-1.5 font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+                  className="rounded-md bg-slate-900 px-3 py-1.5 font-medium text-white hover:bg-primary-hover disabled:opacity-50"
                 >
                   {submitMutation.isPending
                     ? "Saving..."
@@ -623,7 +623,7 @@ export function AttendanceRegisterPanel({
                   placeholder="Correction reason..."
                   value={correctionReason}
                   onChange={(e) => setCorrectionReason(e.target.value)}
-                  className="rounded-md border border-slate-300 px-2.5 py-1 text-xs"
+                  className="rounded-md border border-edge px-2.5 py-1 text-xs"
                 />
                 <button
                   type="button"
@@ -637,9 +637,9 @@ export function AttendanceRegisterPanel({
             )}
           </div>
 
-          <div className="overflow-x-auto rounded-lg border border-slate-200">
-            <table className="min-w-full divide-y divide-slate-200 text-xs">
-              <thead className="bg-slate-50 text-left text-slate-700">
+          <div className="overflow-x-auto rounded-lg border border-edge">
+            <table className="min-w-full divide-y divide-edge text-xs">
+              <thead className="bg-surface-secondary text-left text-ink-secondary">
                 <tr>
                   <th className="px-3 py-2">Roll #</th>
                   <th className="px-3 py-2">Pupil</th>
@@ -647,14 +647,14 @@ export function AttendanceRegisterPanel({
                   <th className="px-3 py-2">Late (min)</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200 bg-white">
+              <tbody className="divide-y divide-edge bg-white">
                 {enrolments.map((row) => {
                   const mark = draftMarks[row.enrolment_id];
                   return (
                     <tr key={row.enrolment_id}>
                       <td className="px-3 py-2 font-mono">{row.roll_no}</td>
                       <td className="px-3 py-2">
-                        <div className="font-medium text-slate-900">{row.full_name}</div>
+                        <div className="font-medium text-ink">{row.full_name}</div>
                         {row.approved_leave ? (
                           <div className="text-[11px] text-amber-700">
                             Approved leave: {row.approved_leave_reason}
@@ -678,8 +678,8 @@ export function AttendanceRegisterPanel({
                               }
                               className={`rounded px-2 py-1 font-medium ${
                                 mark?.status === opt.code
-                                  ? "bg-slate-900 text-white"
-                                  : "border border-slate-300 text-slate-700 hover:bg-slate-50"
+                                  ? "bg-primary text-white"
+                                  : "border border-edge text-ink-secondary hover:bg-surface-secondary"
                               }`}
                             >
                               {opt.code}
@@ -704,7 +704,7 @@ export function AttendanceRegisterPanel({
                                 },
                               }))
                             }
-                            className="w-20 rounded border border-slate-300 px-2 py-1"
+                            className="w-20 rounded border border-edge px-2 py-1"
                           />
                         ) : (
                           "—"
@@ -718,16 +718,16 @@ export function AttendanceRegisterPanel({
           </div>
 
           {(revisionsQuery.data ?? []).length > 0 ? (
-            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-              <h3 className="text-xs font-semibold text-slate-800">Revision History</h3>
-              <ul className="mt-2 space-y-1 text-xs text-slate-700">
+            <div className="rounded-lg border border-edge bg-surface-secondary p-3">
+              <h3 className="text-xs font-semibold text-ink">Revision History</h3>
+              <ul className="mt-2 space-y-1 text-xs text-ink-secondary">
                 {(revisionsQuery.data ?? []).map((rev) => (
                   <li key={rev.id} className="flex flex-wrap justify-between gap-2">
                     <span>
                       v{rev.version} • <strong className="uppercase">{rev.action}</strong>
                       {rev.reason ? ` — ${rev.reason}` : ""}
                     </span>
-                    <span className="font-mono text-slate-500">
+                    <span className="font-mono text-ink-muted">
                       {new Date(rev.created_at).toLocaleString()}
                     </span>
                   </li>

@@ -103,16 +103,16 @@ export function DocumentsPage() {
   if (!schoolId) {
     return (
       <main className="mx-auto max-w-6xl px-4 py-8">
-        <p className="text-sm text-slate-600">Select an active school context to manage templates and certificates.</p>
+        <p className="text-sm text-ink-secondary">Select an active school context to manage templates and certificates.</p>
       </main>
     );
   }
 
   return (
     <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:py-8">
-      <header className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-        <h1 className="text-xl font-semibold text-slate-900">Templates, ID Cards &amp; Certificates</h1>
-        <p className="text-sm text-slate-600">
+      <header className="rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm">
+        <h1 className="text-xl font-semibold text-ink">Templates, ID Cards &amp; Certificates</h1>
+        <p className="text-sm text-ink-secondary">
           Versioned print templates preserving historic logos and signatures on issued PDFs.
         </p>
       </header>
@@ -124,13 +124,13 @@ export function DocumentsPage() {
       ) : null}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-          <h2 className="text-base font-semibold text-slate-900">Create / Version Print Template</h2>
+        <section className="space-y-3 rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm">
+          <h2 className="text-base font-semibold text-ink">Create / Version Print Template</h2>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <select
               value={docType}
               onChange={(e) => setDocType(e.target.value as typeof docType)}
-              className="rounded-lg border border-slate-300 px-2 py-1.5 text-sm"
+              className="rounded-lg border border-edge px-2 py-1.5 text-sm"
             >
               <option value="id_card">ID Card</option>
               <option value="report_card">Report Card</option>
@@ -142,25 +142,25 @@ export function DocumentsPage() {
               value={tmplName}
               onChange={(e) => setTmplName(e.target.value)}
               placeholder="Template name"
-              className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+              className="rounded-lg border border-edge px-3 py-1.5 text-sm"
             />
             <input
               value={headerText}
               onChange={(e) => setHeaderText(e.target.value)}
               placeholder="Header text"
-              className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm sm:col-span-2"
+              className="rounded-lg border border-edge px-3 py-1.5 text-sm sm:col-span-2"
             />
             <input
               value={logoUrl}
               onChange={(e) => setLogoUrl(e.target.value)}
               placeholder="Logo URL (optional)"
-              className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+              className="rounded-lg border border-edge px-3 py-1.5 text-sm"
             />
             <input
               value={signerName}
               onChange={(e) => setSignerName(e.target.value)}
               placeholder="Authorized signer name"
-              className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+              className="rounded-lg border border-edge px-3 py-1.5 text-sm"
             />
           </div>
           <button
@@ -173,11 +173,11 @@ export function DocumentsPage() {
           </button>
           <div className="space-y-1.5 pt-2">
             {(templatesQuery.data ?? []).map((t) => (
-              <div key={t.id} className="flex justify-between rounded bg-slate-50 px-3 py-1.5 text-xs">
+              <div key={t.id} className="flex justify-between rounded bg-surface-secondary px-3 py-1.5 text-xs">
                 <span>
                   <strong>{t.name}</strong> ({t.doc_type}) • v{t.version}
                 </span>
-                <span className={t.is_active ? "font-semibold text-emerald-700" : "text-slate-500"}>
+                <span className={t.is_active ? "font-semibold text-sage" : "text-ink-muted"}>
                   {t.is_active ? "Active" : "Archived"}
                 </span>
               </div>
@@ -185,9 +185,9 @@ export function DocumentsPage() {
           </div>
         </section>
 
-        <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <section className="space-y-4 rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm">
           <div className="space-y-2 border-b border-slate-100 pb-4">
-            <h2 className="text-base font-semibold text-slate-900">Batch ID Cards</h2>
+            <h2 className="text-base font-semibold text-ink">Batch ID Cards</h2>
             <div className="flex gap-2">
               <button
                 type="button"
@@ -199,7 +199,7 @@ export function DocumentsPage() {
               <button
                 type="button"
                 onClick={() => idBatchMut.mutate("staff")}
-                className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700"
+                className="rounded-lg border border-edge px-3 py-1.5 text-xs font-medium text-ink-secondary"
               >
                 Issue Staff ID Cards
               </button>
@@ -207,12 +207,12 @@ export function DocumentsPage() {
           </div>
 
           <div className="space-y-2">
-            <h2 className="text-base font-semibold text-slate-900">Issue Certificate / Letter</h2>
+            <h2 className="text-base font-semibold text-ink">Issue Certificate / Letter</h2>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <select
                 value={certType}
                 onChange={(e) => setCertType(e.target.value as typeof certType)}
-                className="rounded-lg border border-slate-300 px-2 py-1.5 text-sm"
+                className="rounded-lg border border-edge px-2 py-1.5 text-sm"
               >
                 <option value="character_certificate">Character Certificate</option>
                 <option value="leaving_certificate">Leaving Certificate (Exit Required)</option>
@@ -222,7 +222,7 @@ export function DocumentsPage() {
               <select
                 value={studentId}
                 onChange={(e) => setStudentId(e.target.value)}
-                className="rounded-lg border border-slate-300 px-2 py-1.5 text-sm"
+                className="rounded-lg border border-edge px-2 py-1.5 text-sm"
               >
                 <option value="">Select student...</option>
                 {(studentsQuery.data?.items ?? []).map((st) => (
@@ -235,7 +235,7 @@ export function DocumentsPage() {
                 value={remarks}
                 onChange={(e) => setRemarks(e.target.value)}
                 placeholder="Remarks"
-                className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm sm:col-span-2"
+                className="rounded-lg border border-edge px-3 py-1.5 text-sm sm:col-span-2"
               />
             </div>
             <button
@@ -250,28 +250,28 @@ export function DocumentsPage() {
         </section>
       </div>
 
-      <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+      <section className="rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-base font-semibold text-slate-900">Issued Documents Archive</h2>
+          <h2 className="text-base font-semibold text-ink">Issued Documents Archive</h2>
           <button
             type="button"
             disabled={(studentsQuery.data?.items ?? []).length === 0 || bulkBatchMut.isPending}
             onClick={() => bulkBatchMut.mutate(`BULK-${new Date().toISOString().slice(0, 19)}`)}
-            className="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
+            className="rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
           >
             Run Bulk ID Card Batch
           </button>
         </div>
         <div className="mt-3 space-y-2">
           {(issuedQuery.data ?? []).map((d) => (
-            <div key={d.id} className="flex flex-wrap items-center justify-between gap-2 rounded bg-slate-50 px-3 py-2 text-xs">
+            <div key={d.id} className="flex flex-wrap items-center justify-between gap-2 rounded bg-surface-secondary px-3 py-2 text-xs">
               <div>
                 <strong>{d.document_number}</strong> • {d.subject_name} ({d.doc_type}, template v{d.template_version})
               </div>
               <button
                 type="button"
                 onClick={() => void downloadIssuedDocumentPdf(schoolId, d.id, d.document_number)}
-                className="rounded border border-slate-300 bg-white px-2.5 py-1 font-medium"
+                className="rounded border border-edge bg-white px-2.5 py-1 font-medium"
               >
                 Download PDF
               </button>

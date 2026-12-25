@@ -75,7 +75,7 @@ export function PlatformPage() {
   if (schoolsQuery.error) {
     return (
       <main className="mx-auto max-w-4xl px-4 py-8">
-        <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-6 text-sm text-red-900">
+        <div role="alert" className="rounded-[var(--radius-card)] border border-red-200 bg-red-50 p-6 text-sm text-red-900">
           <p className="font-semibold">Platform Operator Access Required</p>
           <p className="mt-1">
             {schoolsQuery.error instanceof Error
@@ -90,11 +90,11 @@ export function PlatformPage() {
   return (
     <main className="mx-auto max-w-4xl space-y-6 px-4 py-8">
       <header>
-        <p className="text-xs font-semibold uppercase tracking-wider text-emerald-700">
+        <p className="text-xs font-semibold uppercase tracking-wider text-sage">
           Platform Administration
         </p>
-        <h1 className="mt-1 text-2xl font-bold text-slate-900">Schools, Plans & Usage</h1>
-        <p className="mt-1 text-sm text-slate-600">
+        <h1 className="mt-1 text-2xl font-bold text-ink">Schools, Plans & Usage</h1>
+        <p className="mt-1 text-sm text-ink-secondary">
           Service metadata and SaaS subscriptions only. Pupil and staff records remain isolated per school.
         </p>
       </header>
@@ -105,13 +105,13 @@ export function PlatformPage() {
         </div>
       ) : null}
       {feedback ? (
-        <div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">
+        <div role="status" className="rounded-lg border border-emerald-200 bg-[var(--success-bg)] p-3 text-sm text-[var(--success-text)]">
           {feedback}
         </div>
       ) : null}
 
-      <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-        <h2 className="text-lg font-semibold text-slate-900">Provision School</h2>
+      <section className="rounded-[var(--radius-card)] border border-edge bg-white p-6 shadow-sm">
+        <h2 className="text-lg font-semibold text-ink">Provision School</h2>
         <form onSubmit={(e) => void handleCreateSchool(e)} className="mt-4 grid gap-3 sm:grid-cols-2">
           <input
             type="text"
@@ -120,7 +120,7 @@ export function PlatformPage() {
             value={slug}
             onChange={(e) => setSlug(e.target.value)}
             placeholder="school-c"
-            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            className="rounded-lg border border-edge px-3 py-2 text-sm"
           />
           <input
             type="text"
@@ -128,12 +128,12 @@ export function PlatformPage() {
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="School Name"
-            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            className="rounded-lg border border-edge px-3 py-2 text-sm"
           />
           <select
             value={planCode}
             onChange={(e) => setPlanCode(e.target.value)}
-            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            className="rounded-lg border border-edge px-3 py-2 text-sm"
           >
             {(plansQuery.data ?? []).map((p) => (
               <option key={p.id} value={p.code}>
@@ -144,7 +144,7 @@ export function PlatformPage() {
           <select
             value={subStatus}
             onChange={(e) => setSubStatus(e.target.value as "trial" | "active")}
-            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            className="rounded-lg border border-edge px-3 py-2 text-sm"
           >
             <option value="trial">14-day Trial</option>
             <option value="active">Active (Issue SaaS Invoice)</option>
@@ -155,7 +155,7 @@ export function PlatformPage() {
             value={ownerEmail}
             onChange={(e) => setOwnerEmail(e.target.value)}
             placeholder="owner@school.example.test"
-            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            className="rounded-lg border border-edge px-3 py-2 text-sm"
           />
           <input
             type="text"
@@ -163,7 +163,7 @@ export function PlatformPage() {
             value={ownerName}
             onChange={(e) => setOwnerName(e.target.value)}
             placeholder="Owner Full Name"
-            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            className="rounded-lg border border-edge px-3 py-2 text-sm"
           />
           <input
             type="password"
@@ -172,12 +172,12 @@ export function PlatformPage() {
             value={ownerPassword}
             onChange={(e) => setOwnerPassword(e.target.value)}
             placeholder="Initial Owner Password (min 8 chars)"
-            className="rounded-lg border border-slate-300 px-3 py-2 text-sm sm:col-span-2"
+            className="rounded-lg border border-edge px-3 py-2 text-sm sm:col-span-2"
           />
           <div className="sm:col-span-2">
             <button
               type="submit"
-              className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800"
+              className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover"
             >
               Create & Activate School
             </button>
@@ -185,19 +185,19 @@ export function PlatformPage() {
         </form>
       </section>
 
-      <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-        <h2 className="text-lg font-semibold text-slate-900">School Subscriptions</h2>
+      <section className="rounded-[var(--radius-card)] border border-edge bg-white p-6 shadow-sm">
+        <h2 className="text-lg font-semibold text-ink">School Subscriptions</h2>
         <div className="mt-4 space-y-3">
           {(schoolsQuery.data ?? []).map((s) => (
             <div
               key={s.school_id}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 p-4 text-sm"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-edge p-4 text-sm"
             >
               <div>
-                <p className="font-semibold text-slate-900">
-                  {s.name} <span className="font-mono text-xs text-slate-500">({s.slug})</span>
+                <p className="font-semibold text-ink">
+                  {s.name} <span className="font-mono text-xs text-ink-muted">({s.slug})</span>
                 </p>
-                <p className="text-xs text-slate-600">
+                <p className="text-xs text-ink-secondary">
                   Plan: <strong>{s.plan_code ?? "none"}</strong> • Status:{" "}
                   <strong>{s.subscription_status ?? "unassigned"}</strong>
                 </p>
@@ -207,14 +207,14 @@ export function PlatformPage() {
                   <button
                     type="button"
                     onClick={() => void handleStatusChange(s.subscription_id!, "active")}
-                    className="rounded border border-emerald-600 px-2.5 py-1 font-medium text-emerald-800 hover:bg-emerald-50"
+                    className="rounded border border-emerald-600 px-2.5 py-1 font-medium text-primary hover:bg-[var(--success-bg)]"
                   >
                     Activate
                   </button>
                   <button
                     type="button"
                     onClick={() => void handleStatusChange(s.subscription_id!, "suspended")}
-                    className="rounded border border-amber-500 px-2.5 py-1 font-medium text-amber-800 hover:bg-amber-50"
+                    className="rounded border border-amber-500 px-2.5 py-1 font-medium text-amber-800 hover:bg-[var(--warning-bg)]"
                   >
                     Suspend
                   </button>
@@ -225,11 +225,11 @@ export function PlatformPage() {
         </div>
       </section>
 
-      <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-        <h2 className="text-lg font-semibold text-slate-900">Platform Usage & SaaS Billing</h2>
+      <section className="rounded-[var(--radius-card)] border border-edge bg-white p-6 shadow-sm">
+        <h2 className="text-lg font-semibold text-ink">Platform Usage & SaaS Billing</h2>
         <div className="mt-3 overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-slate-200 text-slate-500">
+            <thead className="border-b border-edge text-ink-muted">
               <tr>
                 <th className="py-2 pr-4">School</th>
                 <th className="py-2 pr-4">Plan</th>
@@ -242,7 +242,7 @@ export function PlatformPage() {
             <tbody className="divide-y divide-slate-100">
               {(usageQuery.data ?? []).map((row) => (
                 <tr key={row.school_id}>
-                  <td className="py-2 pr-4 font-medium text-slate-900">{row.school_name}</td>
+                  <td className="py-2 pr-4 font-medium text-ink">{row.school_name}</td>
                   <td className="py-2 pr-4 font-mono">{row.plan_code ?? "-"}</td>
                   <td className="py-2 pr-4">{row.subscription_status ?? "-"}</td>
                   <td className="py-2 pr-4 font-mono">{row.storage_bytes}</td>

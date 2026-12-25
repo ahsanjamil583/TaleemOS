@@ -180,7 +180,7 @@ export function RolesPage() {
   if (!schoolId) {
     return (
       <main className="mx-auto max-w-4xl px-4 py-8">
-        <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-600">
+        <div className="rounded-[var(--radius-card)] border border-edge bg-white p-6 text-sm text-ink-secondary">
           Select an active school in School Context first.
         </div>
       </main>
@@ -190,7 +190,7 @@ export function RolesPage() {
   if (rolesQuery.error) {
     return (
       <main className="mx-auto max-w-4xl px-4 py-8">
-        <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-6 text-sm text-red-900">
+        <div role="alert" className="rounded-[var(--radius-card)] border border-red-200 bg-red-50 p-6 text-sm text-red-900">
           <p className="font-semibold">Access Denied</p>
           <p className="mt-1">
             {rolesQuery.error instanceof Error ? rolesQuery.error.message : "Cannot view roles."}
@@ -209,11 +209,11 @@ export function RolesPage() {
   return (
     <main className="mx-auto max-w-4xl space-y-6 px-4 py-8">
       <header>
-        <p className="text-xs font-semibold uppercase tracking-wider text-emerald-700">
+        <p className="text-xs font-semibold uppercase tracking-wider text-sage">
           RBAC & Delegation
         </p>
-        <h1 className="mt-1 text-2xl font-bold text-slate-900">Roles & Scoped Grants</h1>
-        <p className="mt-1 text-sm text-slate-600">
+        <h1 className="mt-1 text-2xl font-bold text-ink">Roles & Scoped Grants</h1>
+        <p className="mt-1 text-sm text-ink-secondary">
           Create custom roles and assign campus-scoped grants. Delegation is capped by your own permissions.
         </p>
       </header>
@@ -224,17 +224,17 @@ export function RolesPage() {
         </div>
       ) : null}
       {feedback ? (
-        <div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">
+        <div role="status" className="rounded-lg border border-emerald-200 bg-[var(--success-bg)] p-3 text-sm text-[var(--success-text)]">
           {feedback}
         </div>
       ) : null}
 
-      <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-        <h2 className="text-lg font-semibold text-slate-900">Create Custom Role</h2>
+      <section className="rounded-[var(--radius-card)] border border-edge bg-white p-6 shadow-sm">
+        <h2 className="text-lg font-semibold text-ink">Create Custom Role</h2>
         <form onSubmit={(e) => void handleCreateRole(e)} className="mt-4 space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label htmlFor="role-code" className="block text-xs font-medium text-slate-700">
+              <label htmlFor="role-code" className="block text-xs font-medium text-ink-secondary">
                 Role Code (lowercase)
               </label>
               <input
@@ -245,11 +245,11 @@ export function RolesPage() {
                 value={roleCode}
                 onChange={(e) => setRoleCode(e.target.value)}
                 placeholder="coordinator"
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="mt-1 w-full rounded-lg border border-edge px-3 py-2 text-sm"
               />
             </div>
             <div>
-              <label htmlFor="role-name" className="block text-xs font-medium text-slate-700">
+              <label htmlFor="role-name" className="block text-xs font-medium text-ink-secondary">
                 Display Name
               </label>
               <input
@@ -259,7 +259,7 @@ export function RolesPage() {
                 value={roleName}
                 onChange={(e) => setRoleName(e.target.value)}
                 placeholder="Academic Coordinator"
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="mt-1 w-full rounded-lg border border-edge px-3 py-2 text-sm"
               />
             </div>
           </div>
@@ -268,7 +268,7 @@ export function RolesPage() {
             {catalog.map((perm) => (
               <label
                 key={perm.key}
-                className="flex items-start gap-2 rounded-lg border border-slate-200 p-2 text-xs"
+                className="flex items-start gap-2 rounded-lg border border-edge p-2 text-xs"
               >
                 <input
                   type="checkbox"
@@ -277,8 +277,8 @@ export function RolesPage() {
                   className="mt-0.5"
                 />
                 <span>
-                  <span className="font-mono font-semibold text-slate-900">{perm.key}</span>
-                  <span className="block text-slate-600">{perm.label}</span>
+                  <span className="font-mono font-semibold text-ink">{perm.key}</span>
+                  <span className="block text-ink-secondary">{perm.label}</span>
                 </span>
               </label>
             ))}
@@ -286,25 +286,25 @@ export function RolesPage() {
 
           <button
             type="submit"
-            className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800"
+            className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover"
           >
             Create Role
           </button>
         </form>
       </section>
 
-      <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-        <h2 className="text-lg font-semibold text-slate-900">School Roles</h2>
+      <section className="rounded-[var(--radius-card)] border border-edge bg-white p-6 shadow-sm">
+        <h2 className="text-lg font-semibold text-ink">School Roles</h2>
         <div className="mt-4 space-y-4">
           {roles.map((role) => (
-            <div key={role.id} className="rounded-lg border border-slate-200 p-4">
+            <div key={role.id} className="rounded-lg border border-edge p-4">
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <span className="font-semibold text-slate-900">{role.name}</span>{" "}
-                  <span className="font-mono text-xs text-slate-500">({role.code})</span>
+                  <span className="font-semibold text-ink">{role.name}</span>{" "}
+                  <span className="font-mono text-xs text-ink-muted">({role.code})</span>
                 </div>
                 {role.is_system ? (
-                  <span className="rounded bg-slate-100 px-2 py-0.5 text-xs text-slate-600">
+                  <span className="rounded bg-surface-hover px-2 py-0.5 text-xs text-ink-secondary">
                     system
                   </span>
                 ) : null}
@@ -322,8 +322,8 @@ export function RolesPage() {
                       }
                       className={`rounded-md border px-2 py-1 font-mono text-xs transition ${
                         active
-                          ? "border-emerald-600 bg-emerald-50 text-emerald-900"
-                          : "border-slate-200 bg-white text-slate-500 hover:bg-slate-50"
+                          ? "border-emerald-600 bg-[var(--success-bg)] text-[var(--success-text)]"
+                          : "border-edge bg-white text-ink-muted hover:bg-surface-secondary"
                       } disabled:opacity-60`}
                     >
                       {perm.key}
@@ -336,14 +336,14 @@ export function RolesPage() {
         </div>
       </section>
 
-      <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-        <h2 className="text-lg font-semibold text-slate-900">Assign Scoped Staff Grant</h2>
+      <section className="rounded-[var(--radius-card)] border border-edge bg-white p-6 shadow-sm">
+        <h2 className="text-lg font-semibold text-ink">Assign Scoped Staff Grant</h2>
         <form onSubmit={(e) => void handleAssignGrant(e)} className="mt-4 grid gap-3 sm:grid-cols-3">
           <select
             required
             value={grantMembershipId}
             onChange={(e) => setGrantMembershipId(e.target.value)}
-            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            className="rounded-lg border border-edge px-3 py-2 text-sm"
           >
             <option value="">Select staff member...</option>
             {staffMemberships.map((m) => (
@@ -357,7 +357,7 @@ export function RolesPage() {
             required
             value={grantRoleId}
             onChange={(e) => setGrantRoleId(e.target.value)}
-            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            className="rounded-lg border border-edge px-3 py-2 text-sm"
           >
             <option value="">Select role...</option>
             {roles.map((r) => (
@@ -370,7 +370,7 @@ export function RolesPage() {
           <select
             value={grantCampusId}
             onChange={(e) => setGrantCampusId(e.target.value)}
-            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            className="rounded-lg border border-edge px-3 py-2 text-sm"
           >
             <option value="">All Campuses (School-wide)</option>
             {(campusesQuery.data ?? []).map((c) => (
@@ -383,7 +383,7 @@ export function RolesPage() {
           <div className="sm:col-span-3">
             <button
               type="submit"
-              className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800"
+              className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover"
             >
               Add Grant
             </button>
@@ -391,10 +391,10 @@ export function RolesPage() {
         </form>
       </section>
 
-      <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm space-y-4">
+      <section className="rounded-[var(--radius-card)] border border-edge bg-white p-6 shadow-sm space-y-4">
         <div>
-          <h2 className="text-lg font-semibold text-slate-900">Invite Staff Member</h2>
-          <p className="text-xs text-slate-600">
+          <h2 className="text-lg font-semibold text-ink">Invite Staff Member</h2>
+          <p className="text-xs text-ink-secondary">
             Issue a single-use invitation token to create a Principal, Receptionist, Accountant, or Teacher login.
           </p>
         </div>
@@ -405,7 +405,7 @@ export function RolesPage() {
             placeholder="staff@school.test"
             value={inviteEmail}
             onChange={(e) => setInviteEmail(e.target.value)}
-            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            className="rounded-lg border border-edge px-3 py-2 text-sm"
           />
           <input
             type="text"
@@ -413,13 +413,13 @@ export function RolesPage() {
             placeholder="Full name"
             value={inviteName}
             onChange={(e) => setInviteName(e.target.value)}
-            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            className="rounded-lg border border-edge px-3 py-2 text-sm"
           />
           <select
             required
             value={inviteRoleId}
             onChange={(e) => setInviteRoleId(e.target.value)}
-            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            className="rounded-lg border border-edge px-3 py-2 text-sm"
           >
             <option value="">Select role...</option>
             {roles.map((r) => (
@@ -431,7 +431,7 @@ export function RolesPage() {
           <select
             value={inviteCampusId}
             onChange={(e) => setInviteCampusId(e.target.value)}
-            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            className="rounded-lg border border-edge px-3 py-2 text-sm"
           >
             <option value="">All Campuses (School-wide)</option>
             {(campusesQuery.data ?? []).map((c) => (
@@ -443,7 +443,7 @@ export function RolesPage() {
           <div className="sm:col-span-2 lg:col-span-4">
             <button
               type="submit"
-              className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800"
+              className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover"
             >
               Issue Staff Invitation
             </button>
@@ -451,7 +451,7 @@ export function RolesPage() {
         </form>
 
         {issuedToken ? (
-          <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-950">
+          <div className="rounded-lg border border-emerald-200 bg-[var(--success-bg)] p-3 text-xs text-[var(--success-text)]">
             <strong>Single-use Staff Invite Token:</strong>{" "}
             <code className="break-all font-mono">{issuedToken}</code>
           </div>
@@ -467,7 +467,7 @@ export function RolesPage() {
             return (
               <li
                 key={inv.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 px-3 py-2"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-edge px-3 py-2"
               >
                 <div>
                   <strong>{inv.full_name}</strong> ({inv.email}) • {inv.role_name} ({inv.role_code}) •{" "}
@@ -477,7 +477,7 @@ export function RolesPage() {
                   <button
                     type="button"
                     onClick={() => void handleRevokeInvite(inv.id)}
-                    className="rounded border border-rose-300 px-2.5 py-1 text-rose-700 hover:bg-rose-50"
+                    className="rounded border border-rose-300 px-2.5 py-1 text-rose-700 hover:bg-[var(--error-bg)]"
                   >
                     Revoke
                   </button>

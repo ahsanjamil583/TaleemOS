@@ -98,7 +98,7 @@ export function SetupWizardPage() {
   if (!schoolId) {
     return (
       <main className="mx-auto max-w-4xl px-4 py-8">
-        <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-600">
+        <div className="rounded-[var(--radius-card)] border border-edge bg-white p-6 text-sm text-ink-secondary">
           Select an active school first.
         </div>
       </main>
@@ -108,7 +108,7 @@ export function SetupWizardPage() {
   if (stateQuery.isLoading) {
     return (
       <main className="mx-auto max-w-4xl px-4 py-8">
-        <div role="status" className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-600">
+        <div role="status" className="rounded-[var(--radius-card)] border border-edge bg-white p-6 text-sm text-ink-secondary">
           Loading guided setup state...
         </div>
       </main>
@@ -118,7 +118,7 @@ export function SetupWizardPage() {
   if (stateQuery.error || !stateQuery.data) {
     return (
       <main className="mx-auto max-w-4xl px-4 py-8">
-        <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-6 text-sm text-red-900">
+        <div role="alert" className="rounded-[var(--radius-card)] border border-red-200 bg-red-50 p-6 text-sm text-red-900">
           {stateQuery.error instanceof Error ? stateQuery.error.message : "Cannot load setup wizard."}
         </div>
       </main>
@@ -142,11 +142,11 @@ export function SetupWizardPage() {
   return (
     <main className="mx-auto max-w-4xl space-y-6 px-4 py-8">
       <header>
-        <p className="text-xs font-semibold uppercase tracking-wider text-emerald-700">
+        <p className="text-xs font-semibold uppercase tracking-wider text-sage">
           Guided School Setup
         </p>
-        <h1 className="mt-1 text-2xl font-bold text-slate-900">Academic Structure & Policies</h1>
-        <p className="mt-1 text-sm text-slate-600">
+        <h1 className="mt-1 text-2xl font-bold text-ink">Academic Structure & Policies</h1>
+        <p className="mt-1 text-sm text-ink-secondary">
           Resumes automatically at the first incomplete step ({state.resume_step}).
         </p>
       </header>
@@ -159,10 +159,10 @@ export function SetupWizardPage() {
             onClick={() => setActiveStep(step.key)}
             className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
               currentStep === step.key
-                ? "border-slate-900 bg-slate-900 text-white"
+                ? "border-slate-900 bg-primary text-white"
                 : step.completed
-                ? "border-emerald-300 bg-emerald-50 text-emerald-900"
-                : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                ? "border-emerald-300 bg-[var(--success-bg)] text-[var(--success-text)]"
+                : "border-edge bg-white text-ink-secondary hover:bg-surface-secondary"
             }`}
           >
             {step.label} ({step.count})
@@ -176,14 +176,14 @@ export function SetupWizardPage() {
         </div>
       ) : null}
       {feedback ? (
-        <div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">
+        <div role="status" className="rounded-lg border border-emerald-200 bg-[var(--success-bg)] p-3 text-sm text-[var(--success-text)]">
           {feedback}
         </div>
       ) : null}
 
       {currentStep === "campus" ? (
-        <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-          <h2 className="text-lg font-semibold text-slate-900">1. Campuses</h2>
+        <section className="rounded-[var(--radius-card)] border border-edge bg-white p-6 shadow-sm">
+          <h2 className="text-lg font-semibold text-ink">1. Campuses</h2>
           <form
             onSubmit={(e: FormEvent) => {
               e.preventDefault();
@@ -200,7 +200,7 @@ export function SetupWizardPage() {
               value={campusCode}
               onChange={(e) => setCampusCode(e.target.value)}
               placeholder="NORTH"
-              className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="rounded-lg border border-edge px-3 py-2 text-sm"
             />
             <input
               type="text"
@@ -208,11 +208,11 @@ export function SetupWizardPage() {
               value={campusName}
               onChange={(e) => setCampusName(e.target.value)}
               placeholder="North Campus"
-              className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="rounded-lg border border-edge px-3 py-2 text-sm"
             />
             <button
               type="submit"
-              className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 sm:col-span-2"
+              className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover sm:col-span-2"
             >
               Add Campus
             </button>
@@ -221,8 +221,8 @@ export function SetupWizardPage() {
       ) : null}
 
       {currentStep === "academic_year" ? (
-        <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-          <h2 className="text-lg font-semibold text-slate-900">2. Academic Years</h2>
+        <section className="rounded-[var(--radius-card)] border border-edge bg-white p-6 shadow-sm">
+          <h2 className="text-lg font-semibold text-ink">2. Academic Years</h2>
           <form
             onSubmit={(e: FormEvent) => {
               e.preventDefault();
@@ -246,7 +246,7 @@ export function SetupWizardPage() {
               value={yearCode}
               onChange={(e) => setYearCode(e.target.value)}
               placeholder="2027-28"
-              className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="rounded-lg border border-edge px-3 py-2 text-sm"
             />
             <input
               type="text"
@@ -254,25 +254,25 @@ export function SetupWizardPage() {
               value={yearName}
               onChange={(e) => setYearName(e.target.value)}
               placeholder="Academic Year 2027-28"
-              className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="rounded-lg border border-edge px-3 py-2 text-sm"
             />
             <input
               type="date"
               required
               value={yearStart}
               onChange={(e) => setYearStart(e.target.value)}
-              className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="rounded-lg border border-edge px-3 py-2 text-sm"
             />
             <input
               type="date"
               required
               value={yearEnd}
               onChange={(e) => setYearEnd(e.target.value)}
-              className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="rounded-lg border border-edge px-3 py-2 text-sm"
             />
             <button
               type="submit"
-              className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 sm:col-span-2"
+              className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover sm:col-span-2"
             >
               Add Academic Year
             </button>
@@ -281,8 +281,8 @@ export function SetupWizardPage() {
       ) : null}
 
       {currentStep === "terms" ? (
-        <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-          <h2 className="text-lg font-semibold text-slate-900">3. Terms</h2>
+        <section className="rounded-[var(--radius-card)] border border-edge bg-white p-6 shadow-sm">
+          <h2 className="text-lg font-semibold text-ink">3. Terms</h2>
           <form
             onSubmit={(e: FormEvent) => {
               e.preventDefault();
@@ -304,7 +304,7 @@ export function SetupWizardPage() {
               required
               value={termYearId}
               onChange={(e) => setTermYearId(e.target.value)}
-              className="rounded-lg border border-slate-300 px-3 py-2 text-sm sm:col-span-2"
+              className="rounded-lg border border-edge px-3 py-2 text-sm sm:col-span-2"
             >
               <option value="">Select academic year...</option>
               {state.years.map((y) => (
@@ -319,7 +319,7 @@ export function SetupWizardPage() {
               value={termCode}
               onChange={(e) => setTermCode(e.target.value)}
               placeholder="T1"
-              className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="rounded-lg border border-edge px-3 py-2 text-sm"
             />
             <input
               type="text"
@@ -327,25 +327,25 @@ export function SetupWizardPage() {
               value={termName}
               onChange={(e) => setTermName(e.target.value)}
               placeholder="First Term"
-              className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="rounded-lg border border-edge px-3 py-2 text-sm"
             />
             <input
               type="date"
               required
               value={termStart}
               onChange={(e) => setTermStart(e.target.value)}
-              className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="rounded-lg border border-edge px-3 py-2 text-sm"
             />
             <input
               type="date"
               required
               value={termEnd}
               onChange={(e) => setTermEnd(e.target.value)}
-              className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="rounded-lg border border-edge px-3 py-2 text-sm"
             />
             <button
               type="submit"
-              className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 sm:col-span-2"
+              className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover sm:col-span-2"
             >
               Add Term
             </button>
@@ -354,9 +354,9 @@ export function SetupWizardPage() {
       ) : null}
 
       {currentStep === "classes_sections" ? (
-        <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm space-y-6">
+        <section className="rounded-[var(--radius-card)] border border-edge bg-white p-6 shadow-sm space-y-6">
           <div>
-            <h2 className="text-lg font-semibold text-slate-900">4a. Class Levels</h2>
+            <h2 className="text-lg font-semibold text-ink">4a. Class Levels</h2>
             <form
               onSubmit={(e: FormEvent) => {
                 e.preventDefault();
@@ -373,7 +373,7 @@ export function SetupWizardPage() {
                 value={classCode}
                 onChange={(e) => setClassCode(e.target.value)}
                 placeholder="G7"
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="rounded-lg border border-edge px-3 py-2 text-sm"
               />
               <input
                 type="text"
@@ -381,11 +381,11 @@ export function SetupWizardPage() {
                 value={className}
                 onChange={(e) => setClassName(e.target.value)}
                 placeholder="Grade 7"
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="rounded-lg border border-edge px-3 py-2 text-sm"
               />
               <button
                 type="submit"
-                className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 sm:col-span-2"
+                className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover sm:col-span-2"
               >
                 Add Class Level
               </button>
@@ -393,7 +393,7 @@ export function SetupWizardPage() {
           </div>
 
           <div>
-            <h2 className="text-lg font-semibold text-slate-900">4b. Sections</h2>
+            <h2 className="text-lg font-semibold text-ink">4b. Sections</h2>
             <form
               onSubmit={(e: FormEvent) => {
                 e.preventDefault();
@@ -415,7 +415,7 @@ export function SetupWizardPage() {
                 required
                 value={secCampusId}
                 onChange={(e) => setSecCampusId(e.target.value)}
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="rounded-lg border border-edge px-3 py-2 text-sm"
               >
                 <option value="">Campus...</option>
                 {campuses.map((c) => (
@@ -428,7 +428,7 @@ export function SetupWizardPage() {
                 required
                 value={secYearId}
                 onChange={(e) => setSecYearId(e.target.value)}
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="rounded-lg border border-edge px-3 py-2 text-sm"
               >
                 <option value="">Academic Year...</option>
                 {state.years.map((y) => (
@@ -441,7 +441,7 @@ export function SetupWizardPage() {
                 required
                 value={secClassId}
                 onChange={(e) => setSecClassId(e.target.value)}
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="rounded-lg border border-edge px-3 py-2 text-sm"
               >
                 <option value="">Class Level...</option>
                 {state.classes.map((cl) => (
@@ -456,7 +456,7 @@ export function SetupWizardPage() {
                 value={secCode}
                 onChange={(e) => setSecCode(e.target.value)}
                 placeholder="7-A"
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="rounded-lg border border-edge px-3 py-2 text-sm"
               />
               <input
                 type="text"
@@ -464,11 +464,11 @@ export function SetupWizardPage() {
                 value={secName}
                 onChange={(e) => setSecName(e.target.value)}
                 placeholder="Grade 7 Section A"
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm sm:col-span-2"
+                className="rounded-lg border border-edge px-3 py-2 text-sm sm:col-span-2"
               />
               <button
                 type="submit"
-                className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 sm:col-span-3"
+                className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover sm:col-span-3"
               >
                 Add Section
               </button>
@@ -478,8 +478,8 @@ export function SetupWizardPage() {
       ) : null}
 
       {currentStep === "subjects" ? (
-        <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-          <h2 className="text-lg font-semibold text-slate-900">5. Subjects</h2>
+        <section className="rounded-[var(--radius-card)] border border-edge bg-white p-6 shadow-sm">
+          <h2 className="text-lg font-semibold text-ink">5. Subjects</h2>
           <form
             onSubmit={(e: FormEvent) => {
               e.preventDefault();
@@ -496,7 +496,7 @@ export function SetupWizardPage() {
               value={subjectCode}
               onChange={(e) => setSubjectCode(e.target.value)}
               placeholder="MATH"
-              className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="rounded-lg border border-edge px-3 py-2 text-sm"
             />
             <input
               type="text"
@@ -504,11 +504,11 @@ export function SetupWizardPage() {
               value={subjectName}
               onChange={(e) => setSubjectName(e.target.value)}
               placeholder="Mathematics"
-              className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="rounded-lg border border-edge px-3 py-2 text-sm"
             />
             <button
               type="submit"
-              className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 sm:col-span-2"
+              className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover sm:col-span-2"
             >
               Add Subject
             </button>
@@ -517,8 +517,8 @@ export function SetupWizardPage() {
       ) : null}
 
       {currentStep === "calendar" ? (
-        <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-          <h2 className="text-lg font-semibold text-slate-900">6. Working Days & Holidays</h2>
+        <section className="rounded-[var(--radius-card)] border border-edge bg-white p-6 shadow-sm">
+          <h2 className="text-lg font-semibold text-ink">6. Working Days & Holidays</h2>
           <form
             onSubmit={(e: FormEvent) => {
               e.preventDefault();
@@ -542,7 +542,7 @@ export function SetupWizardPage() {
                 required
                 value={calYearId}
                 onChange={(e) => setCalYearId(e.target.value)}
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="rounded-lg border border-edge px-3 py-2 text-sm"
               >
                 <option value="">Academic Year...</option>
                 {state.years.map((y) => (
@@ -554,7 +554,7 @@ export function SetupWizardPage() {
               <select
                 value={calCampusId}
                 onChange={(e) => setCalCampusId(e.target.value)}
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="rounded-lg border border-edge px-3 py-2 text-sm"
               >
                 <option value="">School Default Calendar</option>
                 {campuses.map((c) => (
@@ -569,7 +569,7 @@ export function SetupWizardPage() {
               required
               value={calName}
               onChange={(e) => setCalName(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="w-full rounded-lg border border-edge px-3 py-2 text-sm"
             />
             <div className="flex flex-wrap gap-2">
               {WEEKDAYS.map((day) => (
@@ -579,8 +579,8 @@ export function SetupWizardPage() {
                   onClick={() => toggleDay(day)}
                   className={`rounded border px-2.5 py-1 font-mono text-xs uppercase ${
                     workingDays.includes(day)
-                      ? "border-emerald-600 bg-emerald-50 text-emerald-900"
-                      : "border-slate-300 bg-white text-slate-500"
+                      ? "border-emerald-600 bg-[var(--success-bg)] text-[var(--success-text)]"
+                      : "border-edge bg-white text-ink-muted"
                   }`}
                 >
                   {day}
@@ -592,19 +592,19 @@ export function SetupWizardPage() {
                 type="date"
                 value={holidayDate}
                 onChange={(e) => setHolidayDate(e.target.value)}
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="rounded-lg border border-edge px-3 py-2 text-sm"
               />
               <input
                 type="text"
                 value={holidayLabel}
                 onChange={(e) => setHolidayLabel(e.target.value)}
                 placeholder="Holiday label"
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="rounded-lg border border-edge px-3 py-2 text-sm"
               />
             </div>
             <button
               type="submit"
-              className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800"
+              className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover"
             >
               Save Calendar (rev {existingCal?.version ?? 0})
             </button>
@@ -613,8 +613,8 @@ export function SetupWizardPage() {
       ) : null}
 
       {currentStep === "settings" ? (
-        <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-          <h2 className="text-lg font-semibold text-slate-900">7. Typed School Policies</h2>
+        <section className="rounded-[var(--radius-card)] border border-edge bg-white p-6 shadow-sm">
+          <h2 className="text-lg font-semibold text-ink">7. Typed School Policies</h2>
           <form
             onSubmit={(e: FormEvent) => {
               e.preventDefault();
@@ -635,7 +635,7 @@ export function SetupWizardPage() {
             className="mt-4 space-y-4 text-sm"
           >
             <div>
-              <label htmlFor="late-cutoff" className="block font-medium text-slate-700">
+              <label htmlFor="late-cutoff" className="block font-medium text-ink-secondary">
                 Late Cutoff (minutes)
               </label>
               <input
@@ -645,7 +645,7 @@ export function SetupWizardPage() {
                 max={180}
                 value={lateCutoff}
                 onChange={(e) => setLateCutoff(Number(e.target.value))}
-                className="mt-1 w-40 rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="mt-1 w-40 rounded-lg border border-edge px-3 py-2 text-sm"
               />
             </div>
             <label className="flex items-center gap-2">
@@ -658,7 +658,7 @@ export function SetupWizardPage() {
             </label>
             <button
               type="submit"
-              className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800"
+              className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover"
             >
               Save Attendance Policy (rev {existingAttPolicy?.version ?? 0})
             </button>
