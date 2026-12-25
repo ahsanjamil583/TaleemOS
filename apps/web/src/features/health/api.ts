@@ -1,14 +1,19 @@
-import {
-  getHealthReady,
-  type ApiCallResult,
-  type ReadinessResponse,
-} from "../../generated/client";
+import type { ReadinessResponse } from "../../generated/schema";
 
 export type ReadinessPayload = ReadinessResponse;
-export type ReadinessResult = ApiCallResult<ReadinessResponse>;
+
+export interface ReadinessResult {
+  httpStatus: number;
+  payload: ReadinessResponse;
+}
 
 const API_ORIGIN = import.meta.env.VITE_API_ORIGIN ?? "";
 
 export async function fetchReadiness(): Promise<ReadinessResult> {
-  return getHealthReady(API_ORIGIN);
+  const response = await fetch(`${API_ORIGIN}/api/v1/health/ready`, {
+    method: "GET",
+    headers: { Accept: "application/json" },
+  });
+  const payload = (await response.json()) as ReadinessResponse;
+  return { httpStatus: response.status, payload };
 }

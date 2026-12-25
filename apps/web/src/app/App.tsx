@@ -1,39 +1,107 @@
-import { useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
-import { ChooseSchoolPage } from "../features/auth/ChooseSchoolPage";
-import { LoginPage } from "../features/auth/LoginPage";
 import { fetchMe } from "../features/auth/api";
-import { Admissions, PublicPage } from "../features/admissions/Website";
-import { HealthPage } from "../features/health/HealthPage";
-import { ApprovalsPage } from "../features/office/ApprovalsPage";
-import { AuditLogPage } from "../features/office/AuditLogPage";
-import { CommunicationsPage } from "../features/office/CommunicationsPage";
-import { ConductPage } from "../features/office/ConductPage";
-import { DashboardsPage } from "../features/office/DashboardsPage";
-import { DocumentsPage } from "../features/office/DocumentsPage";
-import { ExamsPage } from "../features/office/ExamsPage";
-import { FamilyPortalPage } from "../features/office/FamilyPortalPage";
-import { FilesGovernancePage } from "../features/office/FilesGovernancePage";
-import { FinancePage } from "../features/office/FinancePage";
-import { FormsReportsPage } from "../features/office/FormsReportsPage";
-import { GuardiansPage } from "../features/office/GuardiansPage";
-import { ImportsPage } from "../features/office/ImportsPage";
-import { NotificationsConfigPage } from "../features/office/NotificationsConfigPage";
-import { OperationsPage } from "../features/office/OperationsPage";
-import { PayrollPage } from "../features/office/PayrollPage";
-import { PilotSupportPage } from "../features/office/PilotSupportPage";
-import { PlanningPage } from "../features/office/PlanningPage";
-import { RolloverPage } from "../features/office/RolloverPage";
-import { StaffOpsPage } from "../features/office/StaffOpsPage";
-import { StudentsPage } from "../features/office/StudentsPage";
-import { PlatformPage } from "../features/platform/PlatformPage";
-import { RolesPage } from "../features/rbac/RolesPage";
 import { fetchSchoolContext } from "../features/rbac/api";
-import { SetupWizardPage } from "../features/setup/SetupWizardPage";
-import { PrincipalOverviewPage } from "../features/teach/PrincipalOverviewPage";
-import { TeachTodayPage } from "../features/teach/TeachTodayPage";
-import { Button, Card, ErrorBoundary } from "../shared/ui";
+import { Button, Card, ErrorBoundary, LoadingSkeleton } from "../shared/ui";
 import { AppLayout } from "./AppLayout";
+
+const ChooseSchoolPage = lazy(() =>
+  import("../features/auth/ChooseSchoolPage").then((m) => ({ default: m.ChooseSchoolPage }))
+);
+const LoginPage = lazy(() =>
+  import("../features/auth/LoginPage").then((m) => ({ default: m.LoginPage }))
+);
+const Admissions = lazy(() =>
+  import("../features/admissions/Website").then((m) => ({ default: m.Admissions }))
+);
+const PublicPage = lazy(() =>
+  import("../features/admissions/Website").then((m) => ({ default: m.PublicPage }))
+);
+const HealthPage = lazy(() =>
+  import("../features/health/HealthPage").then((m) => ({ default: m.HealthPage }))
+);
+const ApprovalsPage = lazy(() =>
+  import("../features/office/ApprovalsPage").then((m) => ({ default: m.ApprovalsPage }))
+);
+const AuditLogPage = lazy(() =>
+  import("../features/office/AuditLogPage").then((m) => ({ default: m.AuditLogPage }))
+);
+const CommunicationsPage = lazy(() =>
+  import("../features/office/CommunicationsPage").then((m) => ({ default: m.CommunicationsPage }))
+);
+const ConductPage = lazy(() =>
+  import("../features/office/ConductPage").then((m) => ({ default: m.ConductPage }))
+);
+const DashboardsPage = lazy(() =>
+  import("../features/office/DashboardsPage").then((m) => ({ default: m.DashboardsPage }))
+);
+const DocumentsPage = lazy(() =>
+  import("../features/office/DocumentsPage").then((m) => ({ default: m.DocumentsPage }))
+);
+const ExamsPage = lazy(() =>
+  import("../features/office/ExamsPage").then((m) => ({ default: m.ExamsPage }))
+);
+const FamilyPortalPage = lazy(() =>
+  import("../features/office/FamilyPortalPage").then((m) => ({ default: m.FamilyPortalPage }))
+);
+const FilesGovernancePage = lazy(() =>
+  import("../features/office/FilesGovernancePage").then((m) => ({ default: m.FilesGovernancePage }))
+);
+const FinancePage = lazy(() =>
+  import("../features/office/FinancePage").then((m) => ({ default: m.FinancePage }))
+);
+const FormsReportsPage = lazy(() =>
+  import("../features/office/FormsReportsPage").then((m) => ({ default: m.FormsReportsPage }))
+);
+const GuardiansPage = lazy(() =>
+  import("../features/office/GuardiansPage").then((m) => ({ default: m.GuardiansPage }))
+);
+const ImportsPage = lazy(() =>
+  import("../features/office/ImportsPage").then((m) => ({ default: m.ImportsPage }))
+);
+const NotificationsConfigPage = lazy(() =>
+  import("../features/office/NotificationsConfigPage").then((m) => ({
+    default: m.NotificationsConfigPage,
+  }))
+);
+const OperationsPage = lazy(() =>
+  import("../features/office/OperationsPage").then((m) => ({ default: m.OperationsPage }))
+);
+const PayrollPage = lazy(() =>
+  import("../features/office/PayrollPage").then((m) => ({ default: m.PayrollPage }))
+);
+const PilotSupportPage = lazy(() =>
+  import("../features/office/PilotSupportPage").then((m) => ({ default: m.PilotSupportPage }))
+);
+const PlanningPage = lazy(() =>
+  import("../features/office/PlanningPage").then((m) => ({ default: m.PlanningPage }))
+);
+const RolloverPage = lazy(() =>
+  import("../features/office/RolloverPage").then((m) => ({ default: m.RolloverPage }))
+);
+const StaffOpsPage = lazy(() =>
+  import("../features/office/StaffOpsPage").then((m) => ({ default: m.StaffOpsPage }))
+);
+const StudentsPage = lazy(() =>
+  import("../features/office/StudentsPage").then((m) => ({ default: m.StudentsPage }))
+);
+const PlatformPage = lazy(() =>
+  import("../features/platform/PlatformPage").then((m) => ({ default: m.PlatformPage }))
+);
+const RolesPage = lazy(() =>
+  import("../features/rbac/RolesPage").then((m) => ({ default: m.RolesPage }))
+);
+const SetupWizardPage = lazy(() =>
+  import("../features/setup/SetupWizardPage").then((m) => ({ default: m.SetupWizardPage }))
+);
+const PrincipalOverviewPage = lazy(() =>
+  import("../features/teach/PrincipalOverviewPage").then((m) => ({
+    default: m.PrincipalOverviewPage,
+  }))
+);
+const TeachTodayPage = lazy(() =>
+  import("../features/teach/TeachTodayPage").then((m) => ({ default: m.TeachTodayPage }))
+);
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -176,7 +244,8 @@ function AppShell() {
       onNavigate={(path) => navigate(normalizeRoute(path))}
     >
       <ErrorBoundary>
-        {route === "/404" ? (
+        <Suspense fallback={<LoadingSkeleton rows={5} />}>
+          {route === "/404" ? (
           <Card className="mx-auto max-w-xl text-center space-y-3">
             <h2 className="text-2xl font-bold text-ink">404 — Page Not Found</h2>
             <p className="text-sm text-ink-secondary">
@@ -238,6 +307,7 @@ function AppShell() {
             {route === "/family" ? <FamilyPortalPage /> : null}
           </>
         )}
+        </Suspense>
       </ErrorBoundary>
     </AppLayout>
   );
@@ -246,8 +316,13 @@ function AppShell() {
 export function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      {window.location.pathname.startsWith("/public/") ?
-        <PublicPage slug={window.location.pathname.slice(8)} /> : <AppShell />}
+      <Suspense fallback={<LoadingSkeleton rows={5} />}>
+        {window.location.pathname.startsWith("/public/") ? (
+          <PublicPage slug={window.location.pathname.slice(8)} />
+        ) : (
+          <AppShell />
+        )}
+      </Suspense>
     </QueryClientProvider>
   );
 }

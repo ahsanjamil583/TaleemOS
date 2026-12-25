@@ -167,10 +167,7 @@ function main() {
   }
 
   const openapi = JSON.parse(fs.readFileSync(OPENAPI_PATH, "utf-8"));
-  const expectedFiles = [
-    { path: SCHEMA_FILE, content: renderSchemaTs(openapi) },
-    { path: CLIENT_FILE, content: renderClientTs(openapi) },
-  ];
+  const expectedFiles = [{ path: SCHEMA_FILE, content: renderSchemaTs(openapi) }];
 
   if (isCheck) {
     let hasDrift = false;
