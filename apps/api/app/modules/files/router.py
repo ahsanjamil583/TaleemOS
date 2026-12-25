@@ -5,6 +5,7 @@ import uuid
 import zipfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse
@@ -193,11 +194,16 @@ async def download_school_file(
         metadata={"filename": record.original_filename},
     )
 
+    ascii_name = (
+        record.original_filename.encode("ascii", errors="ignore").decode("ascii").replace('"', "_")
+        or "download"
+    )
+    utf8_name = quote(record.original_filename, safe="")
     return Response(
         content=content,
         media_type=record.detected_content_type,
         headers={
-            "Content-Disposition": f'attachment; filename="{record.original_filename}"',
+            "Content-Disposition": f'attachment; filename="{ascii_name}"; filename*=UTF-8\'\'{utf8_name}',
             "X-Content-Type-Options": "nosniff",
         },
     )

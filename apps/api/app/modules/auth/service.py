@@ -7,12 +7,12 @@ from collections import defaultdict, deque
 from datetime import datetime, timedelta, timezone
 
 from fastapi import HTTPException, Request, Response, status
-from sqlalchemy import select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.modules.auth.adapter import LocalTestIdentityAdapter
-from app.modules.auth.models import ContactVerification, UserSession
+from app.modules.auth.models import AuthThrottleAttempt, ContactVerification, UserSession
 from app.modules.tenancy.models import Membership, Role, RoleGrant, School, User
 
 SESSION_COOKIE_NAME = "taleemos_session"
@@ -30,7 +30,64 @@ def hash_token(raw_value: str) -> str:
 
 def get_identity_adapter(settings: Settings) -> LocalTestIdentityAdapter:
     return LocalTestIdentityAdapter(
-        allow_test_mfa_fallback=settings.app_env.strip().lower() != "production"
+        allow_test_mfa_fallback=settings.allow_test_mfa_fallback
+    )
+
+
+def get_client_ip(request: Request) -> str:
+    forwarded = request.headers.get("x-forwarded-for")
+    if forwarded:
+        return forwarded.split(",")[0].strip()[:64]
+    return (request.client.host if request.client else "unknown")[:64]
+
+
+async def count_recent_attempts(
+    db: AsyncSession,
+    bucket_key: str,
+    *,
+    window_seconds: int = _WINDOW_SECONDS,
+) -> int:
+    cutoff = datetime.now(timezone.utc) - timedelta(seconds=window_seconds)
+    await db.execute(
+        delete(AuthThrottleAttempt).where(
+            AuthThrottleAttempt.bucket_key == bucket_key,
+            AuthThrottleAttempt.created_at < cutoff,
+        )
+    )
+    cnt = await db.scalar(
+        select(func.count())
+        .select_from(AuthThrottleAttempt)
+        .where(
+            AuthThrottleAttempt.bucket_key == bucket_key,
+            AuthThrottleAttempt.created_at >= cutoff,
+        )
+    )
+    return int(cnt or 0)
+
+
+async def check_db_throttle(
+    db: AsyncSession,
+    bucket_key: str,
+    *,
+    max_attempts: int = _MAX_ATTEMPTS,
+    window_seconds: int = _WINDOW_SECONDS,
+    detail: str = "Too many failed attempts. Try again later.",
+) -> None:
+    if await count_recent_attempts(db, bucket_key, window_seconds=window_seconds) >= max_attempts:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=detail,
+        )
+
+
+async def record_db_attempt(db: AsyncSession, bucket_key: str) -> None:
+    db.add(AuthThrottleAttempt(bucket_key=bucket_key[:255]))
+    await db.flush()
+
+
+async def clear_db_attempts(db: AsyncSession, bucket_key: str) -> None:
+    await db.execute(
+        delete(AuthThrottleAttempt).where(AuthThrottleAttempt.bucket_key == bucket_key)
     )
 
 

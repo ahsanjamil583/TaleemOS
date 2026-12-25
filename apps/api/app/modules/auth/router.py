@@ -20,16 +20,17 @@ from app.modules.auth.schemas import (
 )
 from app.modules.auth.service import (
     SESSION_COOKIE_NAME,
-    check_login_throttle,
-    clear_failed_logins,
+    check_db_throttle,
+    clear_db_attempts,
     clear_session_cookies,
     create_user_session,
     create_verification_challenge,
+    get_client_ip,
     get_identity_adapter,
     hash_token,
     is_user_privileged,
     load_valid_session,
-    record_failed_login,
+    record_db_attempt,
     rotate_session_after_mfa,
     set_session_cookies,
     verify_csrf_token,
@@ -85,7 +86,7 @@ async def require_verified_session(
         session_row, user = loaded
         verify_csrf_token(request, session_row)
         privileged = await is_user_privileged(db, user)
-        if privileged and session_row.mfa_verified_at is None:
+        if (privileged or user.mfa_enabled) and session_row.mfa_verified_at is None:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="MFA verification required for privileged account",
@@ -103,56 +104,61 @@ async def create_session(
     session_factory = request.app.state.db_session_factory
     adapter = get_identity_adapter(settings)
     identifier = body.identifier.strip().lower()
-
-    check_login_throttle(identifier)
+    client_ip = get_client_ip(request)
+    login_bucket = f"login:{identifier}:{client_ip}"
+    ip_bucket = f"login_ip:{client_ip}"
 
     async with session_factory() as db:
-        async with db.begin():
-            user = await db.scalar(
-                select(User).where(
-                    or_(User.email == identifier, User.phone == identifier),
-                    User.account_state == "active",
-                )
+        await check_db_throttle(db, login_bucket, max_attempts=5)
+        await check_db_throttle(db, ip_bucket, max_attempts=20)
+        user = await db.scalar(
+            select(User).where(
+                or_(User.email == identifier, User.phone == identifier),
+                User.account_state == "active",
             )
-            if user is None or not user.password_hash or not adapter.verify_password(
-                body.password, user.password_hash
-            ):
-                record_failed_login(identifier)
+        )
+        if user is None or not user.password_hash or not adapter.verify_password(
+            body.password, user.password_hash
+        ):
+            await record_db_attempt(db, login_bucket)
+            await record_db_attempt(db, ip_bucket)
+            await db.commit()
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid credentials",
+            )
+
+        await clear_db_attempts(db, login_bucket)
+        privileged = await is_user_privileged(db, user)
+        mfa_required = privileged or user.mfa_enabled
+
+        mfa_verified = not mfa_required
+        if mfa_required and body.mfa_code is not None:
+            if not adapter.verify_mfa_code(user.mfa_secret, body.mfa_code):
                 raise HTTPException(
                     status_code=status.HTTP_401_UNAUTHORIZED,
-                    detail="Invalid credentials",
+                    detail="Invalid MFA code",
                 )
+            mfa_verified = True
 
-            clear_failed_logins(identifier)
-            privileged = await is_user_privileged(db, user)
-            mfa_required = privileged or user.mfa_enabled
-
-            mfa_verified = not mfa_required
-            if mfa_required and body.mfa_code is not None:
-                if not adapter.verify_mfa_code(user.mfa_secret, body.mfa_code):
-                    raise HTTPException(
-                        status_code=status.HTTP_401_UNAUTHORIZED,
-                        detail="Invalid MFA code",
-                    )
-                mfa_verified = True
-
-            session_row, raw_token = await create_user_session(
-                db, user=user, settings=settings, mfa_verified=mfa_verified
-            )
-            set_session_cookies(
-                response,
-                raw_token=raw_token,
-                csrf_token=session_row.csrf_token,
-                settings=settings,
-            )
-            return SessionResponse(
-                session_id=session_row.id,
-                mfa_required=mfa_required,
-                mfa_verified=mfa_verified,
-                active_school_id=session_row.active_school_id,
-                active_context_type=session_row.active_context_type,  # type: ignore[arg-type]
-                expires_at=session_row.expires_at,
-            )
+        session_row, raw_token = await create_user_session(
+            db, user=user, settings=settings, mfa_verified=mfa_verified
+        )
+        await db.commit()
+        set_session_cookies(
+            response,
+            raw_token=raw_token,
+            csrf_token=session_row.csrf_token,
+            settings=settings,
+        )
+        return SessionResponse(
+            session_id=session_row.id,
+            mfa_required=mfa_required,
+            mfa_verified=mfa_verified,
+            active_school_id=session_row.active_school_id,
+            active_context_type=session_row.active_context_type,  # type: ignore[arg-type]
+            expires_at=session_row.expires_at,
+        )
 
 
 @router.post("/sessions/mfa", response_model=SessionResponse, operation_id="verifySessionMfa")
@@ -167,39 +173,59 @@ async def verify_session_mfa(
     raw_token = request.cookies.get(SESSION_COOKIE_NAME)
 
     async with session_factory() as db:
-        async with db.begin():
-            loaded = await load_valid_session(db, raw_token)
-            if loaded is None:
-                raise HTTPException(
-                    status_code=status.HTTP_401_UNAUTHORIZED,
-                    detail="Invalid or expired session",
-                )
-            session_row, user = loaded
-            verify_csrf_token(request, session_row)
+        loaded = await load_valid_session(db, raw_token)
+        if loaded is None:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid or expired session",
+            )
+        session_row, user = loaded
+        verify_csrf_token(request, session_row)
 
-            if not adapter.verify_mfa_code(user.mfa_secret, body.code):
-                raise HTTPException(
-                    status_code=status.HTTP_401_UNAUTHORIZED,
-                    detail="Invalid MFA code",
-                )
+        mfa_bucket = f"mfa:{session_row.id}"
+        try:
+            await check_db_throttle(
+                db,
+                mfa_bucket,
+                max_attempts=3,
+                detail="Too many failed MFA attempts; session invalidated.",
+            )
+        except HTTPException:
+            session_row.revoked_at = datetime.now(timezone.utc)
+            await db.commit()
+            raise
 
-            new_raw_token = await rotate_session_after_mfa(
-                db, session_row=session_row, settings=settings
+        if not adapter.verify_mfa_code(user.mfa_secret, body.code):
+            await record_db_attempt(db, mfa_bucket)
+            from app.modules.auth.service import count_recent_attempts
+            attempts = await count_recent_attempts(db, mfa_bucket)
+            if attempts >= 3:
+                session_row.revoked_at = datetime.now(timezone.utc)
+            await db.commit()
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid MFA code",
             )
-            set_session_cookies(
-                response,
-                raw_token=new_raw_token,
-                csrf_token=session_row.csrf_token,
-                settings=settings,
-            )
-            return SessionResponse(
-                session_id=session_row.id,
-                mfa_required=True,
-                mfa_verified=True,
-                active_school_id=session_row.active_school_id,
-                active_context_type=session_row.active_context_type,  # type: ignore[arg-type]
-                expires_at=session_row.expires_at,
-            )
+
+        await clear_db_attempts(db, mfa_bucket)
+        new_raw_token = await rotate_session_after_mfa(
+            db, session_row=session_row, settings=settings
+        )
+        await db.commit()
+        set_session_cookies(
+            response,
+            raw_token=new_raw_token,
+            csrf_token=session_row.csrf_token,
+            settings=settings,
+        )
+        return SessionResponse(
+            session_id=session_row.id,
+            mfa_required=True,
+            mfa_verified=True,
+            active_school_id=session_row.active_school_id,
+            active_context_type=session_row.active_context_type,  # type: ignore[arg-type]
+            expires_at=session_row.expires_at,
+        )
 
 
 @router.delete(
@@ -443,7 +469,7 @@ async def request_contact_verification(
             challenge, raw_code = await create_verification_challenge(
                 db, user=user, channel=body.channel
             )
-            dev_code = raw_code if settings.app_env.strip().lower() != "production" else None
+            dev_code = raw_code if settings.allow_dev_verification_codes else None
             return VerificationChallengeResponse(
                 channel=body.channel,
                 target=challenge.target,
@@ -468,29 +494,34 @@ async def confirm_contact_verification(
     code_digest = hash_token(body.code.strip())
 
     async with session_factory() as db:
-        async with db.begin():
-            challenge = await db.scalar(
-                select(ContactVerification)
-                .where(
-                    ContactVerification.user_id == user.id,
-                    ContactVerification.channel == body.channel,
-                    ContactVerification.consumed_at.is_(None),
-                    ContactVerification.expires_at > now,
-                )
-                .order_by(ContactVerification.created_at.desc())
-                .limit(1)
+        verify_bucket = f"verify:{user.id}:{body.channel}"
+        await check_db_throttle(db, verify_bucket, max_attempts=5)
+        challenge = await db.scalar(
+            select(ContactVerification)
+            .where(
+                ContactVerification.user_id == user.id,
+                ContactVerification.channel == body.channel,
+                ContactVerification.consumed_at.is_(None),
+                ContactVerification.expires_at > now,
             )
-            if challenge is None or challenge.code_hash != code_digest:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Invalid or expired verification code",
-                )
-            challenge.consumed_at = now
-            db_user = await db.scalar(select(User).where(User.id == user.id))
-            assert db_user is not None
-            if body.channel == "email":
-                db_user.email_verified_at = now
-            else:
-                db_user.phone_verified_at = now
+            .order_by(ContactVerification.created_at.desc())
+            .limit(1)
+        )
+        if challenge is None or challenge.code_hash != code_digest:
+            await record_db_attempt(db, verify_bucket)
+            await db.commit()
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid or expired verification code",
+            )
+        await clear_db_attempts(db, verify_bucket)
+        challenge.consumed_at = now
+        db_user = await db.scalar(select(User).where(User.id == user.id))
+        assert db_user is not None
+        if body.channel == "email":
+            db_user.email_verified_at = now
+        else:
+            db_user.phone_verified_at = now
+        await db.commit()
 
     return Response(status_code=status.HTTP_204_NO_CONTENT)

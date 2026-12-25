@@ -41,7 +41,13 @@ async def publish(body: s.Version, key: Key, ctx=publisher) -> s.Editor:
 
 @router.post("/public/{slug}/enquiries", operation_id="sendPublicEnquiry")
 async def send(body: s.Message, request: Request, key: Key, ctx=published) -> s.Reference:
-    return await service.contact(ctx[0], ctx[1].id, None, request, key, body)
+    from app.modules.auth.service import check_db_throttle, get_client_ip, record_db_attempt
+
+    db = ctx[0]
+    ip_bucket = f"pub_enq:{get_client_ip(request)}"
+    await check_db_throttle(db, ip_bucket, max_attempts=10, window_seconds=300)
+    await record_db_attempt(db, ip_bucket)
+    return await service.contact(db, ctx[1].id, None, request, key, body)
 
 
 @router.post(school + "/enquiries", operation_id="recordEnquiry")

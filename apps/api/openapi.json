@@ -10622,51 +10622,6 @@
         "title": "ProviderBindingOut",
         "type": "object"
       },
-      "ProviderWebhookPayload": {
-        "properties": {
-          "account_ref": {
-            "title": "Account Ref",
-            "type": "string"
-          },
-          "amount_paisa": {
-            "exclusiveMinimum": 0.0,
-            "title": "Amount Paisa",
-            "type": "integer"
-          },
-          "event_type": {
-            "enum": [
-              "payment.succeeded",
-              "payment.pending",
-              "payment.failed",
-              "payment.reversed"
-            ],
-            "title": "Event Type",
-            "type": "string"
-          },
-          "intent_ref": {
-            "title": "Intent Ref",
-            "type": "string"
-          },
-          "provider_event_id": {
-            "title": "Provider Event Id",
-            "type": "string"
-          },
-          "signature_hex": {
-            "title": "Signature Hex",
-            "type": "string"
-          }
-        },
-        "required": [
-          "account_ref",
-          "provider_event_id",
-          "intent_ref",
-          "event_type",
-          "amount_paisa",
-          "signature_hex"
-        ],
-        "title": "ProviderWebhookPayload",
-        "type": "object"
-      },
       "PublicSite": {
         "properties": {
           "name": {
@@ -17168,16 +17123,6 @@
             }
           }
         ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ProviderWebhookPayload"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "content": {

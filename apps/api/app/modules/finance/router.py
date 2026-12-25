@@ -1,7 +1,7 @@
 import uuid
 from datetime import date
 
-from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.policy import require_permission
@@ -257,7 +257,14 @@ async def upsert_provider_binding(
     db, actor = tenant_db
     row = await service.upsert_provider_binding(db, actor, body)
     await db.commit()
-    return row
+    return s.ProviderBindingOut(
+        id=row.id,
+        school_id=row.school_id,
+        provider_code=row.provider_code,
+        account_ref=s.ProviderBindingOut.mask_ref(row.account_ref),
+        sandbox_mode=row.sandbox_mode,
+        is_enabled=row.is_enabled,
+    )
 
 
 @router.get("/providers", response_model=list[s.ProviderBindingOut])
@@ -296,9 +303,36 @@ async def _get_webhook_db(request: Request):
 @hooks_router.post("/{provider_code}")
 async def receive_payment_webhook(
     provider_code: str,
-    body: s.ProviderWebhookPayload,
+    request: Request,
     db: AsyncSession = Depends(_get_webhook_db),
 ):
-    res = await service.process_verified_provider_webhook(db, provider_code, body)
+    from app.modules.auth.service import check_db_throttle, get_client_ip, record_db_attempt
+
+    client_ip = get_client_ip(request)
+    rate_bucket = f"webhook:{provider_code}:{client_ip}"
+    await check_db_throttle(
+        db,
+        rate_bucket,
+        max_attempts=30,
+        window_seconds=60,
+        detail="Too many webhook requests",
+    )
+    await record_db_attempt(db, rate_bucket)
+    await db.commit()
+
+    raw_body = await request.body()
+    try:
+        body = s.ProviderWebhookPayload.model_validate_json(raw_body)
+    except Exception as exc:
+        raise HTTPException(status_code=422, detail="Invalid webhook payload") from exc
+
+    res = await service.process_verified_provider_webhook(
+        db,
+        provider_code,
+        body,
+        raw_body=raw_body,
+        timestamp_header=request.headers.get("x-webhook-timestamp"),
+        signature_header=request.headers.get("x-webhook-signature"),
+    )
     await db.commit()
     return res

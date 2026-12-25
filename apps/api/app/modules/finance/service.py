@@ -1095,16 +1095,35 @@ async def export_finance_csv(db: AsyncSession, school_id: uuid.UUID, period_key:
     return buf.getvalue()
 
 
-def verify_sandbox_hmac(account_ref: str, provider_event_id: str, intent_ref: str, amount_paisa: int, signature_hex: str) -> bool:
-    """Verify deterministic HMAC-SHA256 signature for sandbox webhook callbacks."""
-    msg = f"{account_ref}:{provider_event_id}:{intent_ref}:{amount_paisa}".encode("utf-8")
-    expected = hmac.new(account_ref.encode("utf-8"), msg, hashlib.sha256).hexdigest()
-    return hmac.compare_digest(expected, signature_hex)
+def verify_webhook_signature(
+    secret: str,
+    timestamp_header: str | None,
+    raw_body: bytes,
+    signature_hex: str,
+    *,
+    max_skew_seconds: int = 300,
+) -> bool:
+    """Verify HMAC-SHA256(secret, '<unix_ts>.<raw_body>') within a 5-minute replay window."""
+    import time
+
+    if not timestamp_header or not signature_hex:
+        return False
+    try:
+        ts = int(timestamp_header.strip())
+    except ValueError:
+        return False
+    if abs(int(time.time()) - ts) > max_skew_seconds:
+        return False
+    signed_payload = f"{ts}.".encode("utf-8") + raw_body
+    expected = hmac.new(secret.encode("utf-8"), signed_payload, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected, signature_hex.strip().lower())
 
 
 async def upsert_provider_binding(
     db: AsyncSession, actor: TenantContext, body: s.ProviderBindingCreate
 ) -> PaymentProviderBinding:
+    import secrets
+
     existing = await db.scalar(
         select(PaymentProviderBinding).where(
             PaymentProviderBinding.school_id == actor.school_id,
@@ -1116,6 +1135,7 @@ async def upsert_provider_binding(
             school_id=actor.school_id,
             provider_code=body.provider_code,
             account_ref=body.account_ref,
+            webhook_secret=secrets.token_urlsafe(32),
             sandbox_mode=True,
             is_enabled=body.is_enabled,
         )
@@ -1127,12 +1147,23 @@ async def upsert_provider_binding(
     return existing
 
 
-async def list_provider_bindings(db: AsyncSession, school_id: uuid.UUID) -> list[PaymentProviderBinding]:
-    return list(
+async def list_provider_bindings(db: AsyncSession, school_id: uuid.UUID) -> list[s.ProviderBindingOut]:
+    rows = list(
         await db.scalars(
             select(PaymentProviderBinding).where(PaymentProviderBinding.school_id == school_id)
         )
     )
+    return [
+        s.ProviderBindingOut(
+            id=r.id,
+            school_id=r.school_id,
+            provider_code=r.provider_code,
+            account_ref=s.ProviderBindingOut.mask_ref(r.account_ref),
+            sandbox_mode=r.sandbox_mode,
+            is_enabled=r.is_enabled,
+        )
+        for r in rows
+    ]
 
 
 async def create_online_payment_intent(
@@ -1181,22 +1212,28 @@ async def get_redirect_intent_status(
 
 
 async def process_verified_provider_webhook(
-    db: AsyncSession, provider_code: str, body: s.ProviderWebhookPayload
+    db: AsyncSession,
+    provider_code: str,
+    body: s.ProviderWebhookPayload,
+    *,
+    raw_body: bytes,
+    timestamp_header: str | None,
+    signature_header: str | None = None,
 ) -> dict:
-    """Validate signature & account binding, enforce event idempotency, and allocate once."""
-    if not verify_sandbox_hmac(
-        body.account_ref, body.provider_event_id, body.intent_ref, body.amount_paisa, body.signature_hex
-    ):
-        raise HTTPException(status_code=403, detail="Invalid provider webhook signature")
-
+    """Validate raw-body HMAC + replay window using server-held secret, then allocate once."""
     binding = await db.scalar(
         select(PaymentProviderBinding).where(
             PaymentProviderBinding.provider_code == provider_code,
             PaymentProviderBinding.account_ref == body.account_ref,
         )
     )
-    if binding is None or not binding.is_enabled:
-        raise HTTPException(status_code=403, detail="Unknown or disabled provider account binding")
+    sig = signature_header or body.signature_hex
+    if (
+        binding is None
+        or not binding.is_enabled
+        or not verify_webhook_signature(binding.webhook_secret, timestamp_header, raw_body, sig)
+    ):
+        raise HTTPException(status_code=403, detail="Invalid provider webhook signature")
 
     sid = binding.school_id
     dup_event = await db.scalar(

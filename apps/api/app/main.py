@@ -1,9 +1,11 @@
 import asyncio
 from contextlib import asynccontextmanager
+import logging
 import sys
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.core.config import Settings, get_settings
 from app.core.correlation import RequestCorrelationMiddleware
@@ -40,6 +42,27 @@ from app.modules.tenancy.router import router as tenancy_router
 from app.modules.timetable.router import router as timetable_router
 
 
+logger = logging.getLogger(__name__)
+
+
+class SecurityHeadersMiddleware(BaseHTTPMiddleware):
+    """Attach baseline HTTP security headers to all API responses."""
+
+    async def dispatch(self, request: Request, call_next):
+        response = await call_next(request)
+        response.headers.setdefault(
+            "Strict-Transport-Security", "max-age=31536000; includeSubDomains"
+        )
+        response.headers.setdefault("Content-Security-Policy", "default-src 'self'")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        response.headers.setdefault(
+            "Permissions-Policy", "geolocation=(), microphone=(), camera=()"
+        )
+        return response
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     """Create and configure the TaleemOS FastAPI application."""
     resolved_settings = settings or get_settings()
@@ -55,6 +78,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     "psycopg async cannot run on Windows ProactorEventLoop; "
                     "start the API with `python run.py` or `uvicorn ... --reload`."
                 )
+        if resolved_settings.allow_test_mfa_fallback:
+            logger.warning(
+                "ALLOW_TEST_MFA_FALLBACK is enabled — test MFA fallback code is active! Disable in production."
+            )
         yield
         await app.state.db_engine.dispose()
 
@@ -67,6 +94,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.db_engine = engine
     app.state.db_session_factory = session_factory
 
+    app.add_middleware(SecurityHeadersMiddleware)
     app.add_middleware(RequestCorrelationMiddleware)
     app.add_middleware(
         CORSMiddleware,

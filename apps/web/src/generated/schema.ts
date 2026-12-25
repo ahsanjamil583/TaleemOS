@@ -1934,15 +1934,6 @@ export interface ProviderBindingOut {
   school_id: string;
 }
 
-export interface ProviderWebhookPayload {
-  account_ref: string;
-  amount_paisa: number;
-  event_type: "payment.succeeded" | "payment.pending" | "payment.failed" | "payment.reversed";
-  intent_ref: string;
-  provider_event_id: string;
-  signature_hex: string;
-}
-
 export interface PublicSite {
   name: string;
   page: PageContent;

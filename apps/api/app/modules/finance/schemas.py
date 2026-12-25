@@ -269,6 +269,12 @@ class ProviderBindingOut(BaseModel):
     sandbox_mode: bool
     is_enabled: bool
 
+    @classmethod
+    def mask_ref(cls, value: str) -> str:
+        if len(value) <= 4:
+            return "*" * len(value)
+        return ("*" * max(4, len(value) - 4)) + value[-4:]
+
 
 class OnlineIntentCreate(BaseModel):
     student_id: uuid.UUID

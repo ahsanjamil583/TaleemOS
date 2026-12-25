@@ -30,6 +30,8 @@ class Settings(BaseSettings):
     local_storage_root: str = "./storage"
     max_upload_bytes: int = 5_242_880
     external_delivery_enabled: bool = False
+    allow_test_mfa_fallback: bool = False
+    allow_dev_verification_codes: bool = False
     worker_stale_claim_seconds: int = 300
     cors_origins: str = "http://localhost:5173"
 

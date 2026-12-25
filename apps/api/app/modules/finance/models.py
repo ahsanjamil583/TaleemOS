@@ -390,6 +390,7 @@ class PaymentProviderBinding(Base):
     )
     provider_code: Mapped[str] = mapped_column(String(32), nullable=False)
     account_ref: Mapped[str] = mapped_column(String(120), nullable=False)
+    webhook_secret: Mapped[str] = mapped_column(String(128), nullable=False)
     sandbox_mode: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     is_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     created_at: Mapped[datetime] = mapped_column(
