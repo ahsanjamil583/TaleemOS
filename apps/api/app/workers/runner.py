@@ -1,0 +1,188 @@
+"""Durable outbox worker, scheduler loop, and stale-claim crash recovery."""
+
+import argparse
+import asyncio
+import logging
+import socket
+import uuid
+from datetime import datetime, timedelta, timezone
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from app.core.config import Settings, get_settings
+from app.core.db import create_db_engine, create_session_factory
+from app.core.outbox import claim_due_outbox_events
+from app.core.tenancy import set_transaction_school_context
+from app.workers.delivery import DeliveryAdapter, FakeDeliveryAdapter
+from app.workers.models import OutboxEvent
+
+logger = logging.getLogger("taleemos.worker")
+
+
+def compute_backoff_seconds(attempts: int) -> int:
+    return min(300, 5 * (2 ** max(0, attempts - 1)))
+
+
+async def reconcile_stale_claims(
+    session_factory: async_sessionmaker[AsyncSession],
+    *,
+    stale_after_seconds: int,
+) -> int:
+    """Reclaim outbox jobs left in 'processing' after a worker crash."""
+    cutoff = datetime.now(timezone.utc) - timedelta(seconds=stale_after_seconds)
+    reclaimed = 0
+    async with session_factory() as session:
+        async with session.begin():
+            stale_rows = (
+                await session.scalars(
+                    select(OutboxEvent)
+                    .where(
+                        OutboxEvent.status == "processing",
+                        OutboxEvent.claimed_at < cutoff,
+                    )
+                    .with_for_update(skip_locked=True)
+                )
+            ).all()
+            now = datetime.now(timezone.utc)
+            for row in stale_rows:
+                if row.attempts >= row.max_attempts:
+                    row.status = "dead_letter"
+                    row.last_error = "Worker claim expired after max attempts"
+                else:
+                    row.status = "pending"
+                    row.next_attempt_at = now + timedelta(
+                        seconds=compute_backoff_seconds(row.attempts)
+                    )
+                    row.last_error = "Recovered from stale worker claim"
+                row.claimed_by = None
+                row.claimed_at = None
+                reclaimed += 1
+    return reclaimed
+
+
+async def process_single_event(
+    session_factory: async_sessionmaker[AsyncSession],
+    event_id: uuid.UUID,
+    school_id: uuid.UUID,
+    adapter: DeliveryAdapter,
+    *,
+    enforce_runtime_role: bool,
+) -> str:
+    """Deliver one claimed event inside its own school-scoped RLS transaction."""
+    async with session_factory() as session:
+        async with session.begin():
+            await set_transaction_school_context(
+                session, school_id, use_runtime_role=enforce_runtime_role
+            )
+            event = await session.scalar(
+                select(OutboxEvent).where(
+                    OutboxEvent.school_id == school_id,
+                    OutboxEvent.id == event_id,
+                )
+            )
+            if event is None or event.status != "processing":
+                return "skipped"
+
+            if event.event_type == "application.reminder":
+                from app.modules.admissions.applications import prepare_reminder
+                if not await prepare_reminder(session, event):
+                    event.status = "skipped"
+                    return "skipped"
+            result = await adapter.deliver(event)
+            now = datetime.now(timezone.utc)
+            if result.status == "accepted":
+                event.status = "delivered"
+                event.delivered_at = now
+                event.last_error = None
+                return "delivered"
+
+            if result.permanent or event.attempts >= event.max_attempts:
+                event.status = "dead_letter"
+                event.last_error = (result.error or "Delivery failed permanently")[:500]
+                return "dead_letter"
+
+            event.status = "pending"
+            event.next_attempt_at = now + timedelta(
+                seconds=compute_backoff_seconds(event.attempts)
+            )
+            event.last_error = (result.error or "Transient delivery error")[:500]
+            return "retried"
+
+
+async def run_worker_once(
+    settings: Settings,
+    *,
+    worker_id: str | None = None,
+    adapter: DeliveryAdapter | None = None,
+    batch_size: int = 10,
+) -> dict[str, int]:
+    resolved_worker_id = worker_id or f"{socket.gethostname()}-{uuid.uuid4().hex[:8]}"
+    resolved_adapter = adapter or FakeDeliveryAdapter(
+        external_delivery_enabled=settings.external_delivery_enabled
+    )
+    engine = create_db_engine(settings)
+    session_factory = create_session_factory(engine)
+    stats = {"reclaimed": 0, "claimed": 0, "delivered": 0, "retried": 0, "dead_letter": 0}
+
+    try:
+        stats["reclaimed"] = await reconcile_stale_claims(
+            session_factory, stale_after_seconds=settings.worker_stale_claim_seconds
+        )
+        claimed_refs: list[tuple[uuid.UUID, uuid.UUID]] = []
+        async with session_factory() as session:
+            async with session.begin():
+                events = await claim_due_outbox_events(
+                    session, worker_id=resolved_worker_id, batch_size=batch_size
+                )
+                claimed_refs = [(e.id, e.school_id) for e in events]
+
+        stats["claimed"] = len(claimed_refs)
+        for event_id, school_id in claimed_refs:
+            outcome = await process_single_event(
+                session_factory,
+                event_id,
+                school_id,
+                resolved_adapter,
+                enforce_runtime_role=settings.enforce_runtime_role,
+            )
+            if outcome in stats:
+                stats[outcome] += 1
+        return stats
+    finally:
+        await engine.dispose()
+
+
+async def run_worker_loop(settings: Settings, *, poll_interval_seconds: float = 5.0) -> None:
+    worker_id = f"{socket.gethostname()}-{uuid.uuid4().hex[:8]}"
+    adapter = FakeDeliveryAdapter(external_delivery_enabled=settings.external_delivery_enabled)
+    logger.info("Starting TaleemOS worker %s (external_delivery=%s)", worker_id, settings.external_delivery_enabled)
+    while True:
+        stats = await run_worker_once(settings, worker_id=worker_id, adapter=adapter)
+        if stats["claimed"] > 0 or stats["reclaimed"] > 0:
+            logger.info("Worker cycle: %s", stats)
+        await asyncio.sleep(poll_interval_seconds)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Run TaleemOS outbox worker.")
+    parser.add_argument("--once", action="store_true", help="Process one batch and exit.")
+    parser.add_argument("--interval", type=float, default=5.0, help="Poll interval in seconds.")
+    args = parser.parse_args()
+
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    settings = get_settings()
+    if args.once:
+        stats = asyncio.run(run_worker_once(settings))
+        print(stats)
+        return 0
+
+    try:
+        asyncio.run(run_worker_loop(settings, poll_interval_seconds=args.interval))
+    except KeyboardInterrupt:
+        return 0
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

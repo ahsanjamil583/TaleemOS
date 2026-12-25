@@ -1,0 +1,802 @@
+{
+  "TS-001": {
+    "id": "TS-001",
+    "release": "R2",
+    "name": "School website",
+    "description": "Publish school information, facilities, fee details, notices and contact information on a branded site with an online application form.",
+    "check": "Draft content stays private until an authorised publisher releases it.",
+    "ticket": "T26"
+  },
+  "TS-002": {
+    "id": "TS-002",
+    "release": "R2",
+    "name": "Enquiry tracking",
+    "description": "Record calls, visits and referrals. Assign follow-ups, set reminders and see how many enquiries lead to applications or enrolment.",
+    "check": "A callback appears once in its assigned officer’s queue.",
+    "ticket": "T26"
+  },
+  "TS-003": {
+    "id": "TS-003",
+    "release": "R2",
+    "name": "Admission forms",
+    "description": "Accept applications online or at reception. Choose required fields, dropdowns, dates, checkboxes and supporting documents.",
+    "check": "A required field blocks submission only at the school that requires it.",
+    "ticket": "T27"
+  },
+  "TS-004": {
+    "id": "TS-004",
+    "release": "R2",
+    "name": "Document checklist",
+    "description": "Collect permitted file uploads, track which documents are missing and send a reminder before an application is due for review.",
+    "check": "A rejected upload remains missing and cannot be downloaded.",
+    "ticket": "T27"
+  },
+  "TS-005": {
+    "id": "TS-005",
+    "release": "R2",
+    "name": "Application review",
+    "description": "Schedule an admission assessment where needed, record the decision and route the application to the designated approver.",
+    "check": "A rejected applicant cannot be enrolled without a new decision.",
+    "ticket": "T27"
+  },
+  "TS-006": {
+    "id": "TS-006",
+    "release": "R1",
+    "name": "Enrolment",
+    "description": "Issue a unique admission number and roll number, assign a class and section, and prepare the admission fee challan.",
+    "check": "Replaying an approved placement creates one active enrolment.",
+    "ticket": "T14"
+  },
+  "TS-007": {
+    "id": "TS-007",
+    "release": "R1",
+    "name": "Guardian invitations",
+    "description": "Invite verified guardians using school-approved contact details. Authorise additional guardians individually and update access when circumstances change.",
+    "check": "A redeemed or expired invite cannot be used again.",
+    "ticket": "T16"
+  },
+  "TS-008": {
+    "id": "TS-008",
+    "release": "R1",
+    "name": "Student profile",
+    "description": "Keep contact details, emergency contacts, guardians, documents and class history together. Restrict access to sensitive information.",
+    "check": "A teacher cannot read restricted contact or medical notes.",
+    "ticket": "T14"
+  },
+  "TS-009": {
+    "id": "TS-009",
+    "release": "R2",
+    "name": "Academic history",
+    "description": "Review previous attendance, assignments, marks, fee records and teacher feedback without opening a separate register for each year.",
+    "check": "A new term retains the previous term’s published marks.",
+    "ticket": "T28"
+  },
+  "TS-010": {
+    "id": "TS-010",
+    "release": "R2",
+    "name": "Transfers and exits",
+    "description": "Record section or campus changes, withdrawal, readmission and graduation. Retain the dates and reasons for each change.",
+    "check": "A transfer ends prior access on the agreed effective date.",
+    "ticket": "T28"
+  },
+  "TS-011": {
+    "id": "TS-011",
+    "release": "R3",
+    "name": "Year-end promotion",
+    "description": "Promote a class together, review individual exceptions and assign new sections, roll numbers and fees without overwriting prior years.",
+    "check": "Running a promotion batch twice produces no duplicate enrolments.",
+    "ticket": "T50"
+  },
+  "TS-012": {
+    "id": "TS-012",
+    "release": "R2",
+    "name": "Admission registers",
+    "description": "Print admission and withdrawal registers by date or class. Prepare admission letters and approved school leaving certificates from the same records.",
+    "check": "Printed counts match filtered active and withdrawn records.",
+    "ticket": "T28"
+  },
+  "TS-013": {
+    "id": "TS-013",
+    "release": "R1",
+    "name": "Register options",
+    "description": "Choose daily, subject or period attendance. Mark a whole class present, then record absences, late arrivals, half days or approved leave.",
+    "check": "A daily roster requires every eligible pupil exactly once.",
+    "ticket": "T18"
+  },
+  "TS-014": {
+    "id": "TS-014",
+    "release": "R1",
+    "name": "Offline entry",
+    "description": "On a supported device, save attendance during an outage. Show pending entries, sync when online and flag conflicting edits for review.",
+    "check": "An interrupted sync can be retried without a duplicate mark.",
+    "ticket": "T21"
+  },
+  "TS-015": {
+    "id": "TS-015",
+    "release": "R1",
+    "name": "Late arrivals and leave",
+    "description": "Set the late arrival cut-off and record reasons. Approved student leave requests would appear in the attendance register automatically.",
+    "check": "Late, absent and approved leave produce distinct totals.",
+    "ticket": "T18"
+  },
+  "TS-016": {
+    "id": "TS-016",
+    "release": "R1",
+    "name": "Absence alerts",
+    "description": "Notify verified guardians after submission or approval, according to school policy. An offline entry would trigger an alert only after syncing.",
+    "check": "A draft absence creates no outgoing notification.",
+    "ticket": "T23"
+  },
+  "TS-017": {
+    "id": "TS-017",
+    "release": "R1",
+    "name": "Corrections",
+    "description": "Let teachers submit corrections with a reason. Keep a history of the original entry, the change and any required approval.",
+    "check": "A corrected entry retains the original actor, reason and time.",
+    "ticket": "T19"
+  },
+  "TS-018": {
+    "id": "TS-018",
+    "release": "R1",
+    "name": "Monitoring and reports",
+    "description": "Flag missing class registers and repeated absences. Generate daily summaries, monthly attendance percentages and printable registers.",
+    "check": "A missing register never appears as full attendance.",
+    "ticket": "T20"
+  },
+  "TS-019": {
+    "id": "TS-019",
+    "release": "R1",
+    "name": "Employee records",
+    "description": "Maintain staff profiles, qualifications, contracts, joining dates, responsibilities and assigned subjects or classes.",
+    "check": "A teacher directory excludes private payroll details.",
+    "ticket": "T13"
+  },
+  "TS-020": {
+    "id": "TS-020",
+    "release": "R3",
+    "name": "Staff attendance",
+    "description": "Choose staff check-in or a register managed by the office. Track punctuality and notify the principal when a teacher is absent.",
+    "check": "An authorised supervisor can correct an employee check-in with a reason.",
+    "ticket": "T41"
+  },
+  "TS-021": {
+    "id": "TS-021",
+    "release": "R3",
+    "name": "Leave management",
+    "description": "Show staff leave balances and route requests to the principal or owner. Reflect approved dates in staff attendance and cover planning.",
+    "check": "Overlapping approved leave cannot consume the same day twice.",
+    "ticket": "T41"
+  },
+  "TS-022": {
+    "id": "TS-022",
+    "release": "R3",
+    "name": "Timetables",
+    "description": "Set school days, periods and teacher assignments. Prepare class and staff timetables, check clashes and share schedule changes.",
+    "check": "Publishing a conflicting teacher assignment is blocked.",
+    "ticket": "T42"
+  },
+  "TS-023": {
+    "id": "TS-023",
+    "release": "R4",
+    "name": "Automatic scheduling",
+    "description": "Generate a draft timetable from teaching loads, room availability and period lengths. The principal would approve changes before publication.",
+    "check": "An impossible schedule lists unfilled periods for a human decision.",
+    "ticket": "T57"
+  },
+  "TS-024": {
+    "id": "TS-024",
+    "release": "R3",
+    "name": "Substitute teachers",
+    "description": "Identify lessons affected by absence, see who is available, assign a substitute and notify the teachers involved.",
+    "check": "A temporary teacher loses access when cover ends.",
+    "ticket": "T42"
+  },
+  "TS-025": {
+    "id": "TS-025",
+    "release": "R2",
+    "name": "Digital homework diary",
+    "description": "Post class and subject instructions with a due date. Attach worksheets, photos, PDFs, voice instructions or video links for families to view.",
+    "check": "An absent child’s guardian still receives the published task.",
+    "ticket": "T29"
+  },
+  "TS-026": {
+    "id": "TS-026",
+    "release": "R2",
+    "name": "Assignment tracking",
+    "description": "Check physical work in class and record completion, late work, incomplete tasks or exemptions. Add marks, comments and reminders.",
+    "check": "An excused task cannot trigger an overdue reminder.",
+    "ticket": "T29"
+  },
+  "TS-027": {
+    "id": "TS-027",
+    "release": "R3",
+    "name": "Lesson plans",
+    "description": "Prepare the week’s lessons and share them with the principal for review. Record what the teacher actually covered each day.",
+    "check": "An edited plan retains earlier review comments and versions.",
+    "ticket": "T43"
+  },
+  "TS-028": {
+    "id": "TS-028",
+    "release": "R3",
+    "name": "Syllabus progress",
+    "description": "Track chapters and topics by class and subject. Compare coverage against the term plan and flag areas that need more time.",
+    "check": "Coverage cannot exceed the configured topic total.",
+    "ticket": "T43"
+  },
+  "TS-029": {
+    "id": "TS-029",
+    "release": "R2",
+    "name": "Exam planning",
+    "description": "Schedule quizzes, class tests, practicals, midterms and finals. Publish date sheets and issue examination roll number slips.",
+    "check": "A changed date updates only the affected examination slips.",
+    "ticket": "T36"
+  },
+  "TS-030": {
+    "id": "TS-030",
+    "release": "R2",
+    "name": "Marks and grades",
+    "description": "Enter theory and practical marks once. Apply school-defined weightings, grade boundaries and pass marks to calculate totals, percentages and grades.",
+    "check": "A score outside the component maximum cannot be saved.",
+    "ticket": "T36"
+  },
+  "TS-031": {
+    "id": "TS-031",
+    "release": "R2",
+    "name": "Mark registers",
+    "description": "Keep class test and examination registers by subject. Flag missing marks separately from zero scores, then export a copy for review.",
+    "check": "Missing, absent and zero marks remain distinct after export.",
+    "ticket": "T36"
+  },
+  "TS-032": {
+    "id": "TS-032",
+    "release": "R2",
+    "name": "Result approval",
+    "description": "Let authorised teachers submit marks for review. Set whether a coordinator or principal must approve results before families see them.",
+    "check": "A stale approval cannot publish edited marks.",
+    "ticket": "T37"
+  },
+  "TS-033": {
+    "id": "TS-033",
+    "release": "R2",
+    "name": "Report cards",
+    "description": "Generate branded report cards with subject marks, attendance, teacher comments and approved signatures. Archive each published result.",
+    "check": "The guardian sees only the approved snapshot for that child.",
+    "ticket": "T37"
+  },
+  "TS-034": {
+    "id": "TS-034",
+    "release": "R2",
+    "name": "Performance trends",
+    "description": "Compare similar assessments over time by pupil, class and subject. Show topic-level results only when assessments record those topics.",
+    "check": "Filters compare equivalent assessments and label missing data.",
+    "ticket": "T38"
+  },
+  "TS-035": {
+    "id": "TS-035",
+    "release": "R3",
+    "name": "Early support flags",
+    "description": "Highlight falling scores, repeated absences or unfinished work for teacher review. Staff decide whether to follow up with the family.",
+    "check": "A flag creates a review item without changing the grade.",
+    "ticket": "T43"
+  },
+  "TS-036": {
+    "id": "TS-036",
+    "release": "R4",
+    "name": "Weekly summaries",
+    "description": "Draft a progress update from recorded marks, attendance and homework. Teachers check any AI-assisted observations before sharing them.",
+    "check": "An AI draft cannot reach a family before a teacher approves it.",
+    "ticket": "T56"
+  },
+  "TS-037": {
+    "id": "TS-037",
+    "release": "R1",
+    "name": "One family account",
+    "description": "Switch between children in different classes or participating schools. Each school verifies the guardian’s link to each child.",
+    "check": "Removing one child link leaves authorised sibling access intact.",
+    "ticket": "T16"
+  },
+  "TS-038": {
+    "id": "TS-038",
+    "release": "R1",
+    "name": "Child dashboard",
+    "description": "See attendance, today’s homework, completion status, teacher comments, subject progress, achievements and published results for each child.",
+    "check": "Switching child clears the prior child’s data immediately.",
+    "ticket": "T17"
+  },
+  "TS-039": {
+    "id": "TS-039",
+    "release": "R2",
+    "name": "Calendar and timetable",
+    "description": "Check lessons, holidays, exams, school events, trips, meetings and fee deadlines. Receive reminders when plans change.",
+    "check": "An event for another campus is absent from the calendar.",
+    "ticket": "T30"
+  },
+  "TS-040": {
+    "id": "TS-040",
+    "release": "R2",
+    "name": "Fees and documents",
+    "description": "View outstanding balances, payment history and due dates. Download challans, receipts, report cards and authorised certificates.",
+    "check": "A billing restriction also applies to receipt downloads.",
+    "ticket": "T33"
+  },
+  "TS-041": {
+    "id": "TS-041",
+    "release": "R2",
+    "name": "Leave and consent",
+    "description": "Apply for leave, follow the decision and respond to trip or activity consent forms. Staff can see which families still need to reply.",
+    "check": "Replacing a consent form requires fresh acknowledgement.",
+    "ticket": "T31"
+  },
+  "TS-042": {
+    "id": "TS-042",
+    "release": "R2",
+    "name": "Teacher feedback",
+    "description": "Read individual feedback and send a question to the appropriate teacher through a school-managed channel.",
+    "check": "Only the assigned teacher and permitted family can read a thread.",
+    "ticket": "T31"
+  },
+  "TS-043": {
+    "id": "TS-043",
+    "release": "R3",
+    "name": "Parent–teacher meetings",
+    "description": "Book available appointment slots, receive reminders and review agreed actions. Staff can record meeting notes and follow-up dates.",
+    "check": "Two parents cannot reserve the same final appointment slot.",
+    "ticket": "T44"
+  },
+  "TS-044": {
+    "id": "TS-044",
+    "release": "R3",
+    "name": "Private complaints",
+    "description": "Submit a concern, receive a reference number and track replies. Route sensitive matters only to staff authorised to handle them.",
+    "check": "An unassigned staff member cannot see a sensitive ticket.",
+    "ticket": "T44"
+  },
+  "TS-045": {
+    "id": "TS-045",
+    "release": "R2",
+    "name": "Circulars and notices",
+    "description": "Send announcements to a campus, class or selected families. Request acknowledgement of a diary entry or circular and track responses.",
+    "check": "Editing a material notice resets its acknowledgement count.",
+    "ticket": "T30"
+  },
+  "TS-046": {
+    "id": "TS-046",
+    "release": "R1",
+    "name": "Language and channels",
+    "description": "Offer Urdu and English updates by web notification, email, WhatsApp or SMS. Families can select their preferred eligible channels.",
+    "check": "An opted-out channel is skipped even during fallback.",
+    "ticket": "T22"
+  },
+  "TS-047": {
+    "id": "TS-047",
+    "release": "R1",
+    "name": "Message templates",
+    "description": "Prepare reusable notices for homework, attendance, fee reminders, meeting confirmations, leave decisions and publication of results.",
+    "check": "A missing placeholder prevents a live send in either language.",
+    "ticket": "T22"
+  },
+  "TS-048": {
+    "id": "TS-048",
+    "release": "R1",
+    "name": "Delivery controls",
+    "description": "Schedule reminders, track delivery attempts, retry failures and avoid duplicates. Use an approved backup channel when delivery fails.",
+    "check": "Duplicate callbacks cannot schedule another delivery.",
+    "ticket": "T23"
+  },
+  "TS-049": {
+    "id": "TS-049",
+    "release": "R2",
+    "name": "Fee schedules",
+    "description": "Set monthly, quarterly or annual billing by class or pupil. Add tuition, transport, computer, laboratory, examination or one-off charges.",
+    "check": "A joiner is charged only for applicable periods.",
+    "ticket": "T32"
+  },
+  "TS-050": {
+    "id": "TS-050",
+    "release": "R2",
+    "name": "Discounts and aid",
+    "description": "Record sibling discounts, scholarships and individual concessions. Require approval for exceptions and retain the reason for each change.",
+    "check": "The same concession cannot be applied twice to a line.",
+    "ticket": "T32"
+  },
+  "TS-051": {
+    "id": "TS-051",
+    "release": "R2",
+    "name": "Challans and reminders",
+    "description": "Generate branded fee challans with payment instructions, previous dues, deadlines and school-defined late charges. Schedule reminders.",
+    "check": "Reissuing the same billing run creates no duplicate charge.",
+    "ticket": "T32"
+  },
+  "TS-052": {
+    "id": "TS-052",
+    "release": "R2",
+    "name": "Cash and bank payments",
+    "description": "Record cash, transfers and instalments against the right pupil and invoice. Issue a receipt and update the balance after verification.",
+    "check": "A partial payment leaves an exact outstanding amount.",
+    "ticket": "T33"
+  },
+  "TS-053": {
+    "id": "TS-053",
+    "release": "R4",
+    "name": "Online payments",
+    "description": "Accept bank or mobile wallet payments through services such as JazzCash or Easypaisa if the school and provider agree on an integration.",
+    "check": "A success redirect alone leaves the invoice unpaid.",
+    "ticket": "T54"
+  },
+  "TS-054": {
+    "id": "TS-054",
+    "release": "R2",
+    "name": "Outstanding balances",
+    "description": "Filter arrears by class, family or billing period. Send a private reminder showing the remaining amount after discounts and part payments.",
+    "check": "The family balance equals the sum of open line amounts.",
+    "ticket": "T33"
+  },
+  "TS-055": {
+    "id": "TS-055",
+    "release": "R2",
+    "name": "Reconciliation",
+    "description": "Match receipts to bank or provider records. Flag unmatched payments and record approved refunds or adjustments without erasing history.",
+    "check": "A refund links to the source and leaves its receipt unchanged.",
+    "ticket": "T34"
+  },
+  "TS-056": {
+    "id": "TS-056",
+    "release": "R2",
+    "name": "Daily cashbook",
+    "description": "Record receipts and payments by category and date. Review the day’s opening balance, cash movements and closing balance.",
+    "check": "Opening cash plus receipts less payments equals closing cash.",
+    "ticket": "T34"
+  },
+  "TS-057": {
+    "id": "TS-057",
+    "release": "R2",
+    "name": "Income and expenses",
+    "description": "Track fees and other income alongside rent, utilities, supplies and maintenance. Route large expenses for approval at school-defined limits.",
+    "check": "Above-limit expenses need the configured approval.",
+    "ticket": "T34"
+  },
+  "TS-058": {
+    "id": "TS-058",
+    "release": "R2",
+    "name": "Financial reports",
+    "description": "Compare collections, overdue amounts, income and spending by campus, month or year. Export balances for the school’s accounts review.",
+    "check": "Campus totals tie to the filtered transaction export.",
+    "ticket": "T34"
+  },
+  "TS-059": {
+    "id": "TS-059",
+    "release": "R3",
+    "name": "Payroll preparation",
+    "description": "Maintain salaries, allowances and deductions. Review approved leave and attendance alongside payroll before authorising payment.",
+    "check": "Reprocessing the month cannot generate a second payroll posting.",
+    "ticket": "T45"
+  },
+  "TS-060": {
+    "id": "TS-060",
+    "release": "R3",
+    "name": "Salary records",
+    "description": "Generate individual payslips, retain payment history and limit access to authorised payroll staff and each employee’s own records.",
+    "check": "A staff member cannot retrieve a colleague’s payslip.",
+    "ticket": "T45"
+  },
+  "TS-061": {
+    "id": "TS-061",
+    "release": "R3",
+    "name": "Library catalogue",
+    "description": "Record titles, copies and availability. Track each loan, return, due date and overdue book against the borrower’s record.",
+    "check": "A copy already on loan cannot be issued to another borrower.",
+    "ticket": "T46"
+  },
+  "TS-062": {
+    "id": "TS-062",
+    "release": "R3",
+    "name": "Inventory and stock",
+    "description": "Maintain stock registers for books, stationery, classroom furniture, computers, sports equipment and laboratory supplies.",
+    "check": "A movement between rooms preserves the school-wide count.",
+    "ticket": "T46"
+  },
+  "TS-063": {
+    "id": "TS-063",
+    "release": "R3",
+    "name": "Asset maintenance",
+    "description": "Record where equipment is assigned, when it needs repair and who is responsible. Keep a maintenance history for each item.",
+    "check": "Reassigning an asset retains past repairs and locations.",
+    "ticket": "T46"
+  },
+  "TS-064": {
+    "id": "TS-064",
+    "release": "R3",
+    "name": "Transport routes",
+    "description": "Register vehicles, drivers, routes, stops and assigned pupils. Link transport charges to the fee account and notify families about delays.",
+    "check": "A former rider’s family receives no new route alerts.",
+    "ticket": "T47"
+  },
+  "TS-065": {
+    "id": "TS-065",
+    "release": "R3",
+    "name": "Authorised pickup",
+    "description": "List approved adults and review temporary collection requests. Staff would still check identity and follow the school’s handover procedure.",
+    "check": "An expired temporary permission fails a handover check.",
+    "ticket": "T47"
+  },
+  "TS-066": {
+    "id": "TS-066",
+    "release": "R3",
+    "name": "Visitor register",
+    "description": "Record visitor arrival and departure, purpose of visit and host. Allow authorised staff to review the daily visitor log.",
+    "check": "A checked-out visitor cannot be checked out twice.",
+    "ticket": "T47"
+  },
+  "TS-067": {
+    "id": "TS-067",
+    "release": "R3",
+    "name": "Conduct and wellbeing",
+    "description": "Document incidents, actions and follow-up privately. Share appropriate feedback with guardians and restrict access to detailed notes.",
+    "check": "Private incident notes stay out of general report cards.",
+    "ticket": "T48"
+  },
+  "TS-068": {
+    "id": "TS-068",
+    "release": "R2",
+    "name": "ID cards",
+    "description": "Prepare student and employee cards using approved photographs, names, class or role details and identification numbers.",
+    "check": "A class batch produces one card per selected active pupil.",
+    "ticket": "T35"
+  },
+  "TS-069": {
+    "id": "TS-069",
+    "release": "R2",
+    "name": "Letters and certificates",
+    "description": "Generate admission letters, school leaving and character certificates, achievement awards and staff experience letters for approval.",
+    "check": "A leaving certificate requires a recorded exit decision.",
+    "ticket": "T35"
+  },
+  "TS-070": {
+    "id": "TS-070",
+    "release": "R2",
+    "name": "Print templates",
+    "description": "Choose school logos, headers, fields, wording and signature areas for report cards, receipts, challans, forms and examination slips.",
+    "check": "Changing the logo preserves historic issued documents.",
+    "ticket": "T35"
+  },
+  "TS-071": {
+    "id": "TS-071",
+    "release": "R3",
+    "name": "Bulk document generation",
+    "description": "Select a class or campus to print a batch of cards, certificates or exam slips. Preview the school’s chosen layout before releasing the files.",
+    "check": "A failed batch can resume without duplicate issued numbers.",
+    "ticket": "T49"
+  },
+  "TS-072": {
+    "id": "TS-072",
+    "release": "R1",
+    "name": "Registers and exports",
+    "description": "Prepare print or spreadsheet copies of attendance, admissions, withdrawals, marks, stock and fee registers using agreed school formats.",
+    "check": "A CSV and printed attendance register show identical totals.",
+    "ticket": "T20"
+  },
+  "TS-073": {
+    "id": "TS-073",
+    "release": "R1",
+    "name": "Branding and access",
+    "description": "Use the school’s name, logo, colours, contact details and document headers. Use the Urdu or English web portal on a phone, tablet or computer.",
+    "check": "Each school’s logo and locale survive a context switch.",
+    "ticket": "T17"
+  },
+  "TS-074": {
+    "id": "TS-074",
+    "release": "R0",
+    "name": "Module selection",
+    "description": "Show only the functions the school enables under its plan. A school without a transport service could leave that module switched off.",
+    "check": "A disabled service also rejects direct API requests.",
+    "ticket": "T07"
+  },
+  "TS-075": {
+    "id": "TS-075",
+    "release": "R0",
+    "name": "Academic structure",
+    "description": "Define classes, sections, subjects, curricula, terms, semesters, working days and timings. Set different year or campus arrangements where needed.",
+    "check": "Duplicate section codes are checked inside the correct year.",
+    "ticket": "T08"
+  },
+  "TS-076": {
+    "id": "TS-076",
+    "release": "R0",
+    "name": "Custom roles",
+    "description": "Start with owner, principal, teacher, receptionist and accountant roles. Create roles such as coordinator or librarian and assign specific duties.",
+    "check": "A delegated administrator cannot grant a stronger role.",
+    "ticket": "T06"
+  },
+  "TS-077": {
+    "id": "TS-077",
+    "release": "R0",
+    "name": "Record permissions",
+    "description": "Limit each staff member to assigned campuses, classes, subjects and actions. Decide who may view, enter, correct, approve or export records.",
+    "check": "A valid ID from a second school gives no record access.",
+    "ticket": "T06"
+  },
+  "TS-078": {
+    "id": "TS-078",
+    "release": "R2",
+    "name": "Approval rules",
+    "description": "Choose direct or multi-stage review for results, admissions, leave, attendance changes, discounts, expenses and announcements.",
+    "check": "A requester cannot approve their own restricted discount.",
+    "ticket": "T25"
+  },
+  "TS-079": {
+    "id": "TS-079",
+    "release": "R4",
+    "name": "Custom forms and reports",
+    "description": "Choose fields, columns, date ranges and document layouts. A later visual editor could allow staff to rearrange forms and approval steps.",
+    "check": "A template revision preserves prior submissions and answers.",
+    "ticket": "T58"
+  },
+  "TS-080": {
+    "id": "TS-080",
+    "release": "R2",
+    "name": "Owner overview",
+    "description": "Review enrolment, attendance, income, expenses, outstanding fees and pending admissions remotely, with separate or combined campus reports.",
+    "check": "Consolidated amounts equal the authorised branch subtotals.",
+    "ticket": "T39"
+  },
+  "TS-081": {
+    "id": "TS-081",
+    "release": "R1",
+    "name": "Principal’s overview",
+    "description": "See missing registers, teacher absences, uncovered lessons, syllabus delays, pending marks, complaints and decisions awaiting approval.",
+    "check": "Missing registers remain visible until submitted.",
+    "ticket": "T19"
+  },
+  "TS-082": {
+    "id": "TS-082",
+    "release": "R1",
+    "name": "Teacher’s daily view",
+    "description": "Show the day’s timetable, assigned classes, attendance, homework to check and outstanding assessment tasks in one view.",
+    "check": "A revoked teacher assignment disappears on refresh.",
+    "ticket": "T13"
+  },
+  "TS-083": {
+    "id": "TS-083",
+    "release": "R2",
+    "name": "Office and accounts",
+    "description": "Give reception staff an enquiry and document queue. Give accountants access to collections, dues and transactions awaiting verification.",
+    "check": "A receptionist cannot see payroll through a dashboard widget.",
+    "ticket": "T39"
+  },
+  "TS-084": {
+    "id": "TS-084",
+    "release": "R3",
+    "name": "Campus reporting",
+    "description": "Filter reports by campus, class, subject, term or date. Compare branches while keeping access to each campus within assigned permissions.",
+    "check": "A campus-only account cannot export another campus.",
+    "ticket": "T49"
+  },
+  "TS-085": {
+    "id": "TS-085",
+    "release": "R0",
+    "name": "Guided setup",
+    "description": "Verify the school account and configure the academic year, classes, fees, permissions and modules. Track outstanding setup tasks.",
+    "check": "Setup resumes from the first incomplete required step.",
+    "ticket": "T08"
+  },
+  "TS-086": {
+    "id": "TS-086",
+    "release": "R1",
+    "name": "Excel and CSV import",
+    "description": "Use a spreadsheet template to bring in student and staff records. Check duplicate entries, missing information and class assignments before saving.",
+    "check": "Re-importing the same batch does not duplicate a student.",
+    "ticket": "T15"
+  },
+  "TS-087": {
+    "id": "TS-087",
+    "release": "R4",
+    "name": "Paper register conversion",
+    "description": "Use AI-assisted text recognition to turn scanned pages into editable rows. Staff check names, numbers and handwritten entries before import.",
+    "check": "Unverified OCR output cannot create a pupil or fee entry.",
+    "ticket": "T55"
+  },
+  "TS-088": {
+    "id": "TS-088",
+    "release": "R1",
+    "name": "Training and onboarding",
+    "description": "Train staff using sample records, invite verified families and show each group how to use its portal. Agree on support during the transition.",
+    "check": "Training records cannot cause an external message.",
+    "ticket": "T24"
+  },
+  "TS-089": {
+    "id": "TS-089",
+    "release": "R0",
+    "name": "School data separation",
+    "description": "Keep each school’s data separate. Check access whenever a user requests a record, including reports, attachments and downloads.",
+    "check": "A second tenant’s identifiers fail in queries, jobs and exports.",
+    "ticket": "T04"
+  },
+  "TS-090": {
+    "id": "TS-090",
+    "release": "R0",
+    "name": "Account protection",
+    "description": "Verify guardian links, use multi-factor sign-in for privileged accounts, manage active sessions and protect stored and transmitted data with encryption.",
+    "check": "Revoking an active session blocks its next protected request.",
+    "ticket": "T05"
+  },
+  "TS-091": {
+    "id": "TS-091",
+    "release": "R0",
+    "name": "Audit history",
+    "description": "Record who changed marks, attendance, fees and permissions and when. Limit support access to authorised requests and log each session.",
+    "check": "A sensitive edit records an actor, time and revision.",
+    "ticket": "T09"
+  },
+  "TS-092": {
+    "id": "TS-092",
+    "release": "R0",
+    "name": "Backups and portability",
+    "description": "Schedule backups and test recovery. Agree on retention, deletion and export procedures so schools can retrieve records if they leave.",
+    "check": "A clean restore reproduces agreed totals and file access rules.",
+    "ticket": "T10"
+  },
+  "TS-093": {
+    "id": "TS-093",
+    "release": "R0",
+    "name": "School subscription",
+    "description": "Review subscription invoices, renewal dates, storage and messaging usage. Keep the software subscription separate from pupils’ school fees.",
+    "check": "Renewing software access never changes a pupil’s balance.",
+    "ticket": "T07"
+  },
+  "TS-094": {
+    "id": "TS-094",
+    "release": "R1",
+    "name": "Help and service notices",
+    "description": "Submit a support request and follow its status. Receive maintenance notices while the service team monitors errors and failed notifications.",
+    "check": "A support case can be resolved without exposing a pupil list.",
+    "ticket": "T24"
+  },
+  "TS-095": {
+    "id": "TS-095",
+    "release": "R0",
+    "name": "Platform administration",
+    "description": "The service team would verify school accounts, manage trials, activate plan features, monitor usage limits and handle renewals and account changes.",
+    "check": "A suspended plan follows the agreed read and export policy.",
+    "ticket": "T07"
+  },
+  "TS-096": {
+    "id": "TS-096",
+    "release": "R3",
+    "name": "Feature requests",
+    "description": "Suggest improvements, vote on shared priorities and track updates. Assess specialist integrations individually before agreeing to cost or delivery.",
+    "check": "Repeated voting by the same school counts once.",
+    "ticket": "T51"
+  },
+  "TS-097": {
+    "id": "TS-097",
+    "release": "F",
+    "name": "Student portal (LMS)",
+    "description": "Give pupils a learning management system for lessons, quizzes, study plans, resources and online assignment submissions.",
+    "check": "A pupil sees only enrolled course materials and their own work.",
+    "ticket": null
+  },
+  "TS-098": {
+    "id": "TS-098",
+    "release": "F",
+    "name": "AI personalised learning",
+    "description": "Use AI to suggest practice based on the topics a pupil finds difficult, with teacher oversight.",
+    "check": "A teacher can reject an unsuitable exercise before assignment.",
+    "ticket": null
+  },
+  "TS-099": {
+    "id": "TS-099",
+    "release": "F",
+    "name": "AI teacher assistant",
+    "description": "Draft worksheets, question papers, lesson plans and feedback for teachers to review before use.",
+    "check": "Draft questions remain private until review and publication.",
+    "ticket": null
+  },
+  "TS-100": {
+    "id": "TS-100",
+    "release": "F",
+    "name": "AI parent assistant",
+    "description": "Answer a guardian’s questions in Urdu or English using only records they have permission to view.",
+    "check": "A question about an unrelated child returns no protected data.",
+    "ticket": null
+  }
+}

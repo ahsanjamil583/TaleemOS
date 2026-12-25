@@ -1,0 +1,1105 @@
+{
+  "T01": {
+    "name": "Repository and local services",
+    "release": "R0",
+    "original_milestone": "01",
+    "depends": [],
+    "features": [],
+    "sections": [
+      "05",
+      "06",
+      "23"
+    ],
+    "deliver": "Create a React TypeScript Vite shell, FastAPI app, PostgreSQL in Docker Compose, environment validation, lockfiles and a documented start command. Keep domain tables out.",
+    "verify": "Start from a clean checkout. React displays the API readiness response. Stop PostgreSQL and show an honest unavailable state. Missing secrets fail safely."
+  },
+  "T02": {
+    "name": "Build and contract checks",
+    "release": "R0",
+    "original_milestone": "01",
+    "depends": [
+      "T01"
+    ],
+    "features": [],
+    "sections": [
+      "06",
+      "08",
+      "21"
+    ],
+    "deliver": "Add the OpenAPI snapshot, generated TypeScript client, first health integration test, browser smoke test and CI checks. Document actual commands and required tools.",
+    "verify": "A clean build and smoke test pass. An intentional local schema change is caught by the client drift check. Restore the fixture before handoff."
+  },
+  "T03": {
+    "name": "School and identity schema",
+    "release": "R0",
+    "original_milestone": "02",
+    "depends": [
+      "T02"
+    ],
+    "features": [],
+    "sections": [
+      "09",
+      "10",
+      "20"
+    ],
+    "deliver": "Create the initial Alembic migration for schools, campuses, identities, memberships, roles, grants and school years. Add scoped keys and two fictional schools with overlapping codes.",
+    "verify": "Migrate a blank database and seed twice. Within-school duplicate codes fail. The same codes work across schools. A mismatched campus reference fails."
+  },
+  "T04": {
+    "name": "Tenant enforcement",
+    "release": "R0",
+    "original_milestone": "02",
+    "depends": [
+      "T03"
+    ],
+    "features": [
+      "TS-089"
+    ],
+    "sections": [
+      "03",
+      "08",
+      "09",
+      "20"
+    ],
+    "deliver": "Resolve school membership server-side. Apply scoped access and PostgreSQL row policies to school-owned tables using a restricted runtime role. Provide reusable tenant test fixtures.",
+    "verify": "Read, write and join tests reject wrong-school records. Missing context fails closed. Reuse one pooled connection across schools without leaking rows."
+  },
+  "T05": {
+    "name": "Sign-in and context switch",
+    "release": "R0",
+    "original_milestone": "03",
+    "depends": [
+      "T04"
+    ],
+    "features": [
+      "TS-090"
+    ],
+    "sections": [
+      "03",
+      "07",
+      "20"
+    ],
+    "deliver": "Add session creation, MFA for privileged roles, contact verification, logout, revocation and the school selector. Use a test identity adapter locally and document the production boundary.",
+    "verify": "An expired or revoked session fails on the next request. Switching schools clears stale queries. A privileged login cannot bypass the second factor."
+  },
+  "T06": {
+    "name": "Roles and delegation",
+    "release": "R0",
+    "original_milestone": "03",
+    "depends": [
+      "T05"
+    ],
+    "features": [
+      "TS-076",
+      "TS-077"
+    ],
+    "sections": [
+      "03",
+      "04",
+      "18"
+    ],
+    "deliver": "Define action permissions and scope assignments. Build a role editor, server dependencies and menu filtering. Keep staff and guardian contexts separate.",
+    "verify": "A coordinator cannot delegate stronger access. A role in campus A never expands a grant in B. Direct requests still fail when the menu is hidden."
+  },
+  "T07": {
+    "name": "Operator and subscription controls",
+    "release": "R0",
+    "original_milestone": "04",
+    "depends": [
+      "T06"
+    ],
+    "features": [
+      "TS-074",
+      "TS-093",
+      "TS-095"
+    ],
+    "sections": [
+      "02",
+      "04",
+      "18"
+    ],
+    "deliver": "Implement manual school activation, trial and subscription records, entitlement limits and module switches. Keep software invoices separate from tuition. Add platform usage and status views.",
+    "verify": "Disable a module and reject its API. Restore the plan without losing records. An operator can change a plan without reading pupil data."
+  },
+  "T08": {
+    "name": "Guided school setup",
+    "release": "R0",
+    "original_milestone": "04",
+    "depends": [
+      "T07"
+    ],
+    "features": [
+      "TS-075",
+      "TS-085"
+    ],
+    "sections": [
+      "04",
+      "07",
+      "11"
+    ],
+    "deliver": "Build the resumable campus, year, term, class, section and subject wizard with holidays, working days, typed settings and revision checks.",
+    "verify": "Resume an interrupted wizard. Save two different calendars. Reject duplicate section codes in one year and expired settings revisions."
+  },
+  "T09": {
+    "name": "Audit and private files",
+    "release": "R0",
+    "original_milestone": "05",
+    "depends": [
+      "T08"
+    ],
+    "features": [
+      "TS-091"
+    ],
+    "sections": [
+      "08",
+      "10",
+      "20"
+    ],
+    "deliver": "Add actor, scope, time, reason and revision history. Implement private upload quarantine, validation and download authorisation. Wire privileged changes from prior tickets into the audit trail.",
+    "verify": "A cross-school download fails. A rejected upload stays unavailable. A settings edit leaves a trace with no credentials or private payloads."
+  },
+  "T10": {
+    "name": "Export and restoration rehearsal",
+    "release": "R0",
+    "original_milestone": "05",
+    "depends": [
+      "T09"
+    ],
+    "features": [
+      "TS-092"
+    ],
+    "sections": [
+      "20",
+      "21",
+      "22"
+    ],
+    "deliver": "Add authorised export, retention controls and a backup and recovery runbook. Rehearse a restore in an isolated disposable environment with external delivery disabled.",
+    "verify": "Compare source and restored row counts, sample files and permissions. A revoked export link fails. Record measured recovery time and unresolved gaps."
+  },
+  "T11": {
+    "name": "Idempotency and durable events",
+    "release": "R0",
+    "original_milestone": "06",
+    "depends": [
+      "T09"
+    ],
+    "features": [],
+    "sections": [
+      "08",
+      "10",
+      "14"
+    ],
+    "deliver": "Add command receipts, outbox rows, atomic domain writes and job claiming. Scope keys by actor, school and operation. Reject a reused key with altered input.",
+    "verify": "Force rollback and find no side effects. Submit twice concurrently and see one committed effect. Recheck authorisation before returning a saved response."
+  },
+  "T12": {
+    "name": "Worker and foundation gate",
+    "release": "R0",
+    "original_milestone": "06",
+    "depends": [
+      "T10",
+      "T11"
+    ],
+    "features": [],
+    "sections": [
+      "14",
+      "21",
+      "22",
+      "23"
+    ],
+    "deliver": "Implement retries, scheduler, fake delivery adapter, dead-letter review and request correlation. Verify the first six source milestones together.",
+    "verify": "Crash a worker after acceptance and reconcile without duplicate business effects. Run clean bootstrap, API and worker isolation and the restore test. Record the R0 decision."
+  },
+  "T13": {
+    "name": "Staff and teacher assignment",
+    "release": "R1",
+    "original_milestone": "07",
+    "depends": [
+      "T12"
+    ],
+    "features": [
+      "TS-019",
+      "TS-082"
+    ],
+    "sections": [
+      "03",
+      "07",
+      "09"
+    ],
+    "deliver": "Create minimum employee profiles and dated class or subject assignments. Render a teacher’s daily class list. Defer salary and advanced scheduling screens.",
+    "verify": "An unassigned teacher receives no pupils. Revocation removes the class on refresh. Staff directory responses omit payroll fields."
+  },
+  "T14": {
+    "name": "Student and enrolment records",
+    "release": "R1",
+    "original_milestone": "07",
+    "depends": [
+      "T12"
+    ],
+    "features": [
+      "TS-006",
+      "TS-008"
+    ],
+    "sections": [
+      "09",
+      "11",
+      "18"
+    ],
+    "deliver": "Add unique admission and roll numbers, restricted profiles, dated enrolments and a school-scoped student search. Leave admission fee issuance to the billing increment.",
+    "verify": "Repeated placement is safe. A conflicting active placement fails. Test duplicate names across schools and restricted profile fields."
+  },
+  "T15": {
+    "name": "Staged roster import",
+    "release": "R1",
+    "original_milestone": "07",
+    "depends": [
+      "T13",
+      "T14"
+    ],
+    "features": [
+      "TS-086"
+    ],
+    "sections": [
+      "11",
+      "18",
+      "21"
+    ],
+    "deliver": "Support CSV and XLSX mapping, validation preview, row errors, immutable batch approval and repeatable commit. Add a fictional class and error fixtures.",
+    "verify": "Import valid rows once, reject duplicates and preserve phone formatting. A spreadsheet value never executes as a formula in the error export."
+  },
+  "T16": {
+    "name": "Verified guardian links",
+    "release": "R1",
+    "original_milestone": "08",
+    "depends": [
+      "T15"
+    ],
+    "features": [
+      "TS-007",
+      "TS-037"
+    ],
+    "sections": [
+      "03",
+      "09",
+      "14"
+    ],
+    "deliver": "Add school-reviewed relationships, per-category rights, contact verification, invitation redemption and revocation. Model guardian access separately from pickup authority.",
+    "verify": "Redeem once, reject reuse and expiry. A shared phone alone grants nothing. Link two siblings, deny another child and revoke one sibling without affecting the other."
+  },
+  "T17": {
+    "name": "Family and school interface",
+    "release": "R1",
+    "original_milestone": "08",
+    "depends": [
+      "T16"
+    ],
+    "features": [
+      "TS-038",
+      "TS-073"
+    ],
+    "sections": [
+      "07",
+      "14",
+      "20"
+    ],
+    "deliver": "Build responsive family navigation, school identity, Urdu and English support, child switching and an attendance panel with an empty state. Connect live attendance in T18.",
+    "verify": "Switch rapidly between siblings and schools. No prior child flashes on screen. Check right-to-left labels, narrow screens and keyboard navigation."
+  },
+  "T18": {
+    "name": "Daily register transaction",
+    "release": "R1",
+    "original_milestone": "09",
+    "depends": [
+      "T17"
+    ],
+    "features": [
+      "TS-013",
+      "TS-015"
+    ],
+    "sections": [
+      "12",
+      "13",
+      "18"
+    ],
+    "deliver": "Implement the section and date roster API, explicit mark-all action, status validation, leave and late policy, confirmation, event write and the family attendance read model.",
+    "verify": "Run the three-pupil fixture from section 13. Three marks, one absence event and accurate counts survive replay. Missing or repeated enrolments fail."
+  },
+  "T19": {
+    "name": "Corrections and principal view",
+    "release": "R1",
+    "original_milestone": "09",
+    "depends": [
+      "T18"
+    ],
+    "features": [
+      "TS-017",
+      "TS-081"
+    ],
+    "sections": [
+      "12",
+      "13",
+      "17"
+    ],
+    "deliver": "Append revision history and reasoned corrections, including supervisor review when configured. Show unsubmitted classes separately on the principal dashboard.",
+    "verify": "Reject stale versions with 409. A correction changes current totals while preserving history. Produce an alert cancellation or correction event as appropriate."
+  },
+  "T20": {
+    "name": "Attendance reporting",
+    "release": "R1",
+    "original_milestone": "09",
+    "depends": [
+      "T19"
+    ],
+    "features": [
+      "TS-018",
+      "TS-072"
+    ],
+    "sections": [
+      "12",
+      "18",
+      "21"
+    ],
+    "deliver": "Define expected school days and attendance denominators. Deliver monthly register PDF and CSV, authorised downloads and filters. Add a no-sessions state.",
+    "verify": "Reconcile export rows to confirmed records across holidays, leave and transfers. Verify totals with the principal fixture. Block wrong-school file access."
+  },
+  "T21": {
+    "name": "Offline attendance queue",
+    "release": "R1",
+    "original_milestone": "10",
+    "depends": [
+      "T20"
+    ],
+    "features": [
+      "TS-014"
+    ],
+    "sections": [
+      "07",
+      "12",
+      "13"
+    ],
+    "deliver": "Use IndexedDB on approved devices for the minimum roster and immutable queued commands. Cache static assets only in the service worker. Add a visible pending state and conflict resolution.",
+    "verify": "Reload offline, submit, reconnect and retry. Verify one effect. Expired login pauses replay. A changed roster requires review. Shared-device mode persists no roster."
+  },
+  "T22": {
+    "name": "Language, consent and templates",
+    "release": "R1",
+    "original_milestone": "11",
+    "depends": [
+      "T16",
+      "T12"
+    ],
+    "features": [
+      "TS-046",
+      "TS-047"
+    ],
+    "sections": [
+      "07",
+      "14",
+      "19"
+    ],
+    "deliver": "Add contact preferences, consent history, English and Urdu message templates, preview, quiet hours and a school-approved channel setting. Use simulated recipients.",
+    "verify": "An opt-out cancels dispatch. Invalid placeholders prevent publication. Messages conceal sensitive fields on shared screens. Verify both languages."
+  },
+  "T23": {
+    "name": "Absence delivery and correction",
+    "release": "R1",
+    "original_milestone": "11",
+    "depends": [
+      "T21",
+      "T22"
+    ],
+    "features": [
+      "TS-016",
+      "TS-048"
+    ],
+    "sections": [
+      "12",
+      "14",
+      "22"
+    ],
+    "deliver": "Connect confirmed attendance events to one provider adapter in sandbox. Add callback de-duplication, bounded retries, fallback rules, an operator queue and correction handling.",
+    "verify": "No message before sync. Repeated callbacks produce one logical delivery. Unknown status requires reconciliation. Test correction before dispatch and after delivery."
+  },
+  "T24": {
+    "name": "School rehearsal and pilot gate",
+    "release": "R1",
+    "original_milestone": "12",
+    "depends": [
+      "T23"
+    ],
+    "features": [
+      "TS-088",
+      "TS-094"
+    ],
+    "sections": [
+      "21",
+      "22",
+      "23",
+      "24"
+    ],
+    "deliver": "Create resettable fictional data, training guide, support ticket and notice workflow, pilot scorecard and rollback procedure. Conduct a simulated school day and provide a separate live-pilot checklist.",
+    "verify": "Show a teacher, principal and guardian flow, export and restore. Record technical evidence. The school must separately approve real data, contact channels and pilot review before wider rollout."
+  },
+  "T25": {
+    "name": "Configurable approvals",
+    "release": "R2",
+    "original_milestone": null,
+    "depends": [
+      "T24"
+    ],
+    "features": [
+      "TS-078"
+    ],
+    "sections": [
+      "04",
+      "17"
+    ],
+    "deliver": "Implement ordered reviewer steps with expiry, requester restrictions, policy versions, return for changes and idempotent decisions. Connect attendance review without breaking R1.",
+    "verify": "Test direct and two-step policies. Reject self-approval where restricted and stale approvals after an edit."
+  },
+  "T26": {
+    "name": "Website and enquiries",
+    "release": "R2",
+    "original_milestone": null,
+    "depends": [
+      "T24"
+    ],
+    "features": [
+      "TS-001",
+      "TS-002"
+    ],
+    "sections": [
+      "07",
+      "11",
+      "19"
+    ],
+    "deliver": "Publish a school-branded website with draft preview, contact form, enquiry ownership, next follow-up and conversion counts. Keep public and staff access separate.",
+    "verify": "Unpublished edits stay private. Repeated enquiries are flagged without double-counting. Public slug resolution never exposes a staff view."
+  },
+  "T27": {
+    "name": "Application to admission",
+    "release": "R2",
+    "original_milestone": null,
+    "depends": [
+      "T25",
+      "T26"
+    ],
+    "features": [
+      "TS-003",
+      "TS-004",
+      "TS-005"
+    ],
+    "sections": [
+      "11",
+      "19"
+    ],
+    "deliver": "Build configured admission forms, staged attachments, missing-document reminders, review and conversion to T14 enrolment. Integrate fee creation after T32.",
+    "verify": "A declined applicant cannot bypass review. Concurrent approval creates one student. Invalid documents remain missing."
+  },
+  "T28": {
+    "name": "History and transfers",
+    "release": "R2",
+    "original_milestone": null,
+    "depends": [
+      "T27"
+    ],
+    "features": [
+      "TS-009",
+      "TS-010",
+      "TS-012"
+    ],
+    "sections": [
+      "09",
+      "17"
+    ],
+    "deliver": "Support dated moves, withdrawal, readmission and archived class history. Build admission and withdrawal registers. Preserve linked academic and fee history.",
+    "verify": "A transferred pupil disappears from future old-class rosters but remains on historic registers. Reconcile filtered export counts."
+  },
+  "T29": {
+    "name": "Homework and completion",
+    "release": "R2",
+    "original_milestone": null,
+    "depends": [
+      "T24"
+    ],
+    "features": [
+      "TS-025",
+      "TS-026"
+    ],
+    "sections": [
+      "16",
+      "19"
+    ],
+    "deliver": "Publish homework with attachments, due dates and frozen recipients. Capture physical notebook outcomes, feedback, reminders and amendments in the parent view.",
+    "verify": "An absent child still receives homework. Exemptions suppress reminders. Unreviewed work does not silently become a zero."
+  },
+  "T30": {
+    "name": "Family calendar and notices",
+    "release": "R2",
+    "original_milestone": null,
+    "depends": [
+      "T25",
+      "T29"
+    ],
+    "features": [
+      "TS-039",
+      "TS-045"
+    ],
+    "sections": [
+      "14",
+      "19"
+    ],
+    "deliver": "Add calendar filters, school and class circulars, scheduled digests and versioned acknowledgements. Connect timetable feed when T42 ships.",
+    "verify": "Another campus’s event stays invisible. An edited notice requires new acknowledgement. Cancelled work drops out of reminders."
+  },
+  "T31": {
+    "name": "Parent requests and feedback",
+    "release": "R2",
+    "original_milestone": null,
+    "depends": [
+      "T30"
+    ],
+    "features": [
+      "TS-041",
+      "TS-042"
+    ],
+    "sections": [
+      "14",
+      "17"
+    ],
+    "deliver": "Implement school-managed teacher communication, student leave applications and versioned trip consent. Sync approved absences into the register.",
+    "verify": "Only assigned staff and authorised guardians can read a thread. Approved leave appears once. A superseded form requires renewed consent."
+  },
+  "T32": {
+    "name": "Fee rules and challans",
+    "release": "R2",
+    "original_milestone": null,
+    "depends": [
+      "T25",
+      "T27"
+    ],
+    "features": [
+      "TS-049",
+      "TS-050",
+      "TS-051"
+    ],
+    "sections": [
+      "15",
+      "19"
+    ],
+    "deliver": "Build effective-dated charges, discounts, preview, approval, invoice runs and branded challans. Add the admission charge hook and reminders. Use integer paisa.",
+    "verify": "Run the 6,000 less 500 example. Two identical runs create one set of lines. Reject invalid discounts. Show arrears without charging again."
+  },
+  "T33": {
+    "name": "Payments and family balances",
+    "release": "R2",
+    "original_milestone": null,
+    "depends": [
+      "T32"
+    ],
+    "features": [
+      "TS-040",
+      "TS-052",
+      "TS-054"
+    ],
+    "sections": [
+      "15",
+      "19"
+    ],
+    "deliver": "Allocate verified manual payments under a transaction lock. Add immutable receipts, partial payments and a guardian billing view with category permissions.",
+    "verify": "Apply 4,000 to 6,500 and verify 2,500 remains, including after replay. Reject over-allocation. A restricted guardian cannot download the receipt."
+  },
+  "T34": {
+    "name": "Finance close and reconciliation",
+    "release": "R2",
+    "original_milestone": null,
+    "depends": [
+      "T33"
+    ],
+    "features": [
+      "TS-055",
+      "TS-056",
+      "TS-057",
+      "TS-058"
+    ],
+    "sections": [
+      "15",
+      "21"
+    ],
+    "deliver": "Add cashbook, income, expenses, approval thresholds, settlement matching, reversals and period close. Record opening balances and re-opening authority.",
+    "verify": "Match collections to receipts, identify unmatched items, reverse without deleting and reject unauthorised edits to a closed period."
+  },
+  "T35": {
+    "name": "Templates, cards and certificates",
+    "release": "R2",
+    "original_milestone": null,
+    "depends": [
+      "T28"
+    ],
+    "features": [
+      "TS-068",
+      "TS-069",
+      "TS-070"
+    ],
+    "sections": [
+      "10",
+      "19"
+    ],
+    "deliver": "Create versioned templates for single documents, previews, authorised signatures and private downloads. Reuse them in reports, ID cards and certificates.",
+    "verify": "Changing a logo preserves existing PDFs. A pupil cannot receive a leaving certificate without the required recorded decision."
+  },
+  "T36": {
+    "name": "Assessment setup and marks",
+    "release": "R2",
+    "original_milestone": null,
+    "depends": [
+      "T25",
+      "T29"
+    ],
+    "features": [
+      "TS-029",
+      "TS-030",
+      "TS-031"
+    ],
+    "sections": [
+      "16",
+      "19"
+    ],
+    "deliver": "Build exam schedules, theory and practical entry, grading versions, date sheets, roll slips and mark registers. Keep absent, missing and zero distinct.",
+    "verify": "Reject invalid weights or overlapping grades. Verify the 76.6% fixture, threshold rounding and export of pending marks."
+  },
+  "T37": {
+    "name": "Approved result publication",
+    "release": "R2",
+    "original_milestone": null,
+    "depends": [
+      "T35",
+      "T36"
+    ],
+    "features": [
+      "TS-032",
+      "TS-033"
+    ],
+    "sections": [
+      "16",
+      "17"
+    ],
+    "deliver": "Submit a review snapshot, approve, publish a report card to the correct family and preserve corrected versions. Apply configured signatures and notifications.",
+    "verify": "A stale review cannot publish. Parents see only approved results. A correction creates a second snapshot and leaves the first available for audit."
+  },
+  "T38": {
+    "name": "Progress and academic history",
+    "release": "R2",
+    "original_milestone": null,
+    "depends": [
+      "T37"
+    ],
+    "features": [
+      "TS-034"
+    ],
+    "sections": [
+      "16",
+      "21"
+    ],
+    "deliver": "Show subject and term trends from comparable assessments only. Link published reports and teacher feedback to historic enrolments and family dashboards.",
+    "verify": "A missing assessment is labelled. Unlike grading schemes cannot be compared silently. No topic claim appears without tagged evidence."
+  },
+  "T39": {
+    "name": "Owner and office dashboards",
+    "release": "R2",
+    "original_milestone": null,
+    "depends": [
+      "T31",
+      "T34",
+      "T38"
+    ],
+    "features": [
+      "TS-080",
+      "TS-083"
+    ],
+    "sections": [
+      "03",
+      "07"
+    ],
+    "deliver": "Build authorised management summaries, admissions queue, amounts due, collection and expense reports. Reuse domain calculations and review filters.",
+    "verify": "Tie the owner figures to the source ledger and enrolments. A receptionist sees no private financial widgets, including through a direct API call."
+  },
+  "T40": {
+    "name": "School core gate",
+    "release": "R2",
+    "original_milestone": null,
+    "depends": [
+      "T39"
+    ],
+    "features": [],
+    "sections": [
+      "16",
+      "21",
+      "22"
+    ],
+    "deliver": "Exercise application, enrolment, homework, collection, period close, exam approval, report publication and family visibility in one synthetic term. Update training guides.",
+    "verify": "A complete test term closes with no duplicate debts or unapproved reports. Run the full attendance regression and review a restore."
+  },
+  "T41": {
+    "name": "Staff attendance and leave",
+    "release": "R3",
+    "original_milestone": null,
+    "depends": [
+      "T40"
+    ],
+    "features": [
+      "TS-020",
+      "TS-021"
+    ],
+    "sections": [
+      "03",
+      "17"
+    ],
+    "deliver": "Record staff arrival, absence and corrections. Reserve leave balances once on approval and create cover requests. Separate staff and pupil information.",
+    "verify": "Concurrent leave approvals cannot consume the same dates twice. A correction records who changed it and why."
+  },
+  "T42": {
+    "name": "Timetables and cover",
+    "release": "R3",
+    "original_milestone": null,
+    "depends": [
+      "T41"
+    ],
+    "features": [
+      "TS-022",
+      "TS-024"
+    ],
+    "sections": [
+      "07",
+      "17"
+    ],
+    "deliver": "Define rooms, periods and dated teacher allocations. Block clashes and choose available substitutes. Publish updates in teacher and parent calendars.",
+    "verify": "Revoke substitute access on expiry or cancellation. Reject overlapping room and teacher slots even on concurrent publication."
+  },
+  "T43": {
+    "name": "Planning and support flags",
+    "release": "R3",
+    "original_milestone": null,
+    "depends": [
+      "T40"
+    ],
+    "features": [
+      "TS-027",
+      "TS-028",
+      "TS-035"
+    ],
+    "sections": [
+      "16",
+      "21"
+    ],
+    "deliver": "Version lesson plans and syllabus topics. Compare planned and actual coverage. Present transparent flags for staff review, with no automatic sanctions.",
+    "verify": "Coverage cannot exceed configured topics. A low score creates a review item only. Historical edits keep their earlier versions."
+  },
+  "T44": {
+    "name": "Meetings and private complaints",
+    "release": "R3",
+    "original_milestone": null,
+    "depends": [
+      "T42"
+    ],
+    "features": [
+      "TS-043",
+      "TS-044"
+    ],
+    "sections": [
+      "14",
+      "17"
+    ],
+    "deliver": "Add appointment slots, cancellations, reminders and confidential cases. Separate agreed actions from internal notes and restrict escalation routes.",
+    "verify": "Competing bookings produce one winner. A staff member outside the case cannot read or export private notes."
+  },
+  "T45": {
+    "name": "Payroll processing",
+    "release": "R3",
+    "original_milestone": null,
+    "depends": [
+      "T41"
+    ],
+    "features": [
+      "TS-059",
+      "TS-060"
+    ],
+    "sections": [
+      "10",
+      "15"
+    ],
+    "deliver": "Set effective salary rules, approvals, attendance inputs, deductions and private payslips. Keep payment posting separate from calculation.",
+    "verify": "Re-run a pay period without another posting. A staff user may access only their own payslip. Totals reconcile to approved pay items."
+  },
+  "T46": {
+    "name": "Library, stock and assets",
+    "release": "R3",
+    "original_milestone": null,
+    "depends": [
+      "T40"
+    ],
+    "features": [
+      "TS-061",
+      "TS-062",
+      "TS-063"
+    ],
+    "sections": [
+      "10",
+      "17"
+    ],
+    "deliver": "Model copies, loans, due dates, stock transfers, repairs and responsible staff. Separate issue and return events from inventory adjustments.",
+    "verify": "Two readers cannot borrow the last copy concurrently. Moving an asset preserves stock totals and prior maintenance."
+  },
+  "T47": {
+    "name": "Transport, collection and visits",
+    "release": "R3",
+    "original_milestone": null,
+    "depends": [
+      "T40"
+    ],
+    "features": [
+      "TS-064",
+      "TS-065",
+      "TS-066"
+    ],
+    "sections": [
+      "10",
+      "17"
+    ],
+    "deliver": "Assign routes, riders, stops and drivers by date. Link fee items, send delay notices and build visitor checkout and pickup verification logs.",
+    "verify": "Former riders receive no alert. Reject expired collection authority. Require the school’s physical identity procedure. A visitor leaves once."
+  },
+  "T48": {
+    "name": "Restricted conduct records",
+    "release": "R3",
+    "original_milestone": null,
+    "depends": [
+      "T44"
+    ],
+    "features": [
+      "TS-067"
+    ],
+    "sections": [
+      "03",
+      "20"
+    ],
+    "deliver": "Create separate case permissions, incident timelines and follow-up actions. Use a reviewed guardian-facing summary where authorised.",
+    "verify": "General report cards, search, bulk exports and unrelated operator screens contain no private case narratives."
+  },
+  "T49": {
+    "name": "Bulk documents and campus reports",
+    "release": "R3",
+    "original_milestone": null,
+    "depends": [
+      "T40"
+    ],
+    "features": [
+      "TS-071",
+      "TS-084"
+    ],
+    "sections": [
+      "10",
+      "19"
+    ],
+    "deliver": "Expand school workflows across authorised campuses. Generate documents in resumable batches, freeze input snapshots and reconcile combined reports.",
+    "verify": "Re-run a partial batch without duplicate issue numbers. A campus-limited user cannot export another branch. Combined figures match component totals."
+  },
+  "T50": {
+    "name": "Year-end rollover rehearsal",
+    "release": "R3",
+    "original_milestone": null,
+    "depends": [
+      "T40"
+    ],
+    "features": [
+      "TS-011"
+    ],
+    "sections": [
+      "09",
+      "17"
+    ],
+    "deliver": "Preview destinations, promotion, retention, graduation and withdrawals. Approve a versioned batch, close old placements, open new ones and preserve debts by reference.",
+    "verify": "Running twice creates one new roster. Historical grades and balances stay unchanged. Compare counts and exercise reversal before the school’s first year-end."
+  },
+  "T51": {
+    "name": "Feature request workflow",
+    "release": "R3",
+    "original_milestone": null,
+    "depends": [
+      "T40"
+    ],
+    "features": [
+      "TS-096"
+    ],
+    "sections": [
+      "04",
+      "25"
+    ],
+    "deliver": "Build school feedback, private or shareable proposals, one vote per school and public status updates. Route bespoke work to a separate estimate.",
+    "verify": "Duplicate votes count once. Other schools cannot see internal notes, identifying details or private submissions."
+  },
+  "T52": {
+    "name": "Operations gate",
+    "release": "R3",
+    "original_milestone": null,
+    "depends": [
+      "T43",
+      "T45",
+      "T46",
+      "T47",
+      "T48",
+      "T49",
+      "T50",
+      "T51"
+    ],
+    "features": [],
+    "sections": [
+      "17",
+      "21",
+      "22"
+    ],
+    "deliver": "Rehearse staff absence, cover, payroll, school services, rollover and cross-campus reporting. Update support and recovery procedures.",
+    "verify": "Reconcile the two-campus sample and verify access loss after transfers. If a school disables a service, the API, menus, exports and scheduled jobs respect that choice."
+  },
+  "T53": {
+    "name": "Payment provider onboarding",
+    "release": "R4",
+    "original_milestone": null,
+    "depends": [
+      "T52"
+    ],
+    "features": [],
+    "sections": [
+      "15",
+      "19"
+    ],
+    "deliver": "Select a school-approved provider. In sandbox implement payment intent, verified callbacks, unique event references and settlement matching. Keep production credentials absent.",
+    "verify": "A browser redirect never posts money. Repeated, delayed and unknown events remain safe. Wrong account bindings fail without changing balances."
+  },
+  "T54": {
+    "name": "Online collections",
+    "release": "R4",
+    "original_milestone": null,
+    "depends": [
+      "T53"
+    ],
+    "features": [
+      "TS-053"
+    ],
+    "sections": [
+      "15",
+      "19",
+      "22"
+    ],
+    "deliver": "Expose online payment to eligible guardians. Add pending status, provider reconciliation, refunds and a tenant-specific disable switch. Preserve manual collection.",
+    "verify": "A verified transaction allocates exactly once. An uncertain response remains pending. A verified reversal ties to the original payment."
+  },
+  "T55": {
+    "name": "Scanned register intake",
+    "release": "R4",
+    "original_milestone": null,
+    "depends": [
+      "T52"
+    ],
+    "features": [
+      "TS-087"
+    ],
+    "sections": [
+      "11",
+      "20"
+    ],
+    "deliver": "Add optional text extraction beside scans, confidence warnings, human correction and staging expiry. Use approved synthetic samples and reuse T15 validation.",
+    "verify": "Unreviewed rows cannot enter the student table. Test names in Urdu and English, low-confidence digits and a rejected file."
+  },
+  "T56": {
+    "name": "Reviewed weekly summaries",
+    "release": "R4",
+    "original_milestone": null,
+    "depends": [
+      "T52"
+    ],
+    "features": [
+      "TS-036"
+    ],
+    "sections": [
+      "16",
+      "20",
+      "25"
+    ],
+    "deliver": "Start with deterministic figures. Gate optional AI drafts behind approval, source references, minimised inputs and teacher edits. Record review and delivery status.",
+    "verify": "Staff can compare every figure to a stored record. Unsupported or unreviewed output never reaches a guardian. No live model call in CI."
+  },
+  "T57": {
+    "name": "Scheduling assistant",
+    "release": "R4",
+    "original_milestone": null,
+    "depends": [
+      "T52"
+    ],
+    "features": [
+      "TS-023"
+    ],
+    "sections": [
+      "17",
+      "21"
+    ],
+    "deliver": "Generate draft timetables under staff, room and period constraints. Preserve manual overrides, report infeasible slots and require publication approval.",
+    "verify": "An impossible schedule reports conflicts without assigning an unavailable teacher. Manual edits persist on regeneration."
+  },
+  "T58": {
+    "name": "Advanced forms and reports",
+    "release": "R4",
+    "original_milestone": null,
+    "depends": [
+      "T52"
+    ],
+    "features": [
+      "TS-079"
+    ],
+    "sections": [
+      "04",
+      "10"
+    ],
+    "deliver": "Add a typed field editor and approved report builder. Version definitions, preview impact and restrict permitted dimensions by role. Keep existing historic answers readable.",
+    "verify": "A new required field does not corrupt earlier submissions. A custom report cannot expose a restricted field or execute arbitrary SQL."
+  },
+  "T59": {
+    "name": "Extension rollout gate",
+    "release": "R4",
+    "original_milestone": null,
+    "depends": [
+      "T52",
+      "T54",
+      "T55",
+      "T56",
+      "T57",
+      "T58"
+    ],
+    "features": [],
+    "sections": [
+      "20",
+      "21",
+      "22",
+      "25"
+    ],
+    "deliver": "Assess each extension separately for adoption, cost, data sharing, quality, rollback and support. Run the complete reference suite only for an all-modules release.",
+    "verify": "Demonstrate the off switch and a manual fallback for each chosen integration. Record unselected features as deferred. A single module may ship after its own independent review."
+  },
+  "T60": {
+    "name": "Full product handoff",
+    "release": "R4",
+    "original_milestone": null,
+    "depends": [
+      "T59"
+    ],
+    "features": [],
+    "sections": [
+      "21",
+      "22",
+      "24",
+      "26"
+    ],
+    "deliver": "Reconcile the agreed scope against all TS entries. Archive evidence, known limitations, runbooks, school export instructions and remaining product decisions.",
+    "verify": "A clean maintainer can build, migrate, restore and operate the approved scope. Deferred learning tools remain unimplemented. Never mark unbuilt optional features complete."
+  }
+}

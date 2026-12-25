@@ -1,0 +1,262 @@
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { fetchMe } from "../auth/api";
+import {
+  createCalendarEvent,
+  createCircular,
+  createTripConsentForm,
+  listCalendarEvents,
+  listCirculars,
+  listTripConsentForms,
+  updateCircular,
+} from "./api";
+
+export function CommunicationsPage() {
+  const queryClient = useQueryClient();
+  const meQuery = useQuery({ queryKey: ["auth", "me"], queryFn: fetchMe });
+  const schoolId = meQuery.data?.active_school_id ?? null;
+
+  const [eventTitle, setEventTitle] = useState("");
+  const [eventDate, setEventDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [circTitle, setCircTitle] = useState("");
+  const [circBody, setCircBody] = useState("");
+  const [tripTitle, setTripTitle] = useState("");
+  const [tripDetails, setTripDetails] = useState("");
+  const [feedback, setFeedback] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const eventsQuery = useQuery({
+    queryKey: ["comm", "events", schoolId],
+    queryFn: () => listCalendarEvents(schoolId!),
+    enabled: Boolean(schoolId),
+  });
+
+  const circularsQuery = useQuery({
+    queryKey: ["comm", "circulars", schoolId],
+    queryFn: () => listCirculars(schoolId!),
+    enabled: Boolean(schoolId),
+  });
+
+  const formsQuery = useQuery({
+    queryKey: ["comm", "trip-forms", schoolId],
+    queryFn: () => listTripConsentForms(schoolId!),
+    enabled: Boolean(schoolId),
+  });
+
+  const eventMutation = useMutation({
+    mutationFn: () =>
+      createCalendarEvent(schoolId!, {
+        event_type: "event",
+        title: eventTitle,
+        starts_on: eventDate,
+        ends_on: eventDate,
+      }),
+    onSuccess: () => {
+      setEventTitle("");
+      setError(null);
+      setFeedback("Calendar event published.");
+      void queryClient.invalidateQueries({ queryKey: ["comm", "events", schoolId] });
+    },
+    onError: (err) => setError(err instanceof Error ? err.message : "Failed to create event"),
+  });
+
+  const circularMutation = useMutation({
+    mutationFn: () =>
+      createCircular(schoolId!, {
+        title: circTitle,
+        body: circBody,
+        locale: "en",
+        requires_acknowledgement: true,
+      }),
+    onSuccess: () => {
+      setCircTitle("");
+      setCircBody("");
+      setError(null);
+      setFeedback("Circular published.");
+      void queryClient.invalidateQueries({ queryKey: ["comm", "circulars", schoolId] });
+    },
+    onError: (err) => setError(err instanceof Error ? err.message : "Failed to publish circular"),
+  });
+
+  const bumpCircularMutation = useMutation({
+    mutationFn: (input: { id: string; title: string; body: string }) =>
+      updateCircular(schoolId!, input.id, {
+        title: input.title,
+        body: `${input.body} (Updated)`,
+      }),
+    onSuccess: (c) => {
+      setError(null);
+      setFeedback(`Updated circular to v${c.version}; acknowledgements reset.`);
+      void queryClient.invalidateQueries({ queryKey: ["comm", "circulars", schoolId] });
+    },
+    onError: (err) => setError(err instanceof Error ? err.message : "Update failed"),
+  });
+
+  const tripMutation = useMutation({
+    mutationFn: () =>
+      createTripConsentForm(schoolId!, {
+        title: tripTitle,
+        details: tripDetails,
+        event_date: eventDate,
+      }),
+    onSuccess: () => {
+      setTripTitle("");
+      setTripDetails("");
+      setError(null);
+      setFeedback("Trip consent form issued.");
+      void queryClient.invalidateQueries({ queryKey: ["comm", "trip-forms", schoolId] });
+    },
+    onError: (err) => setError(err instanceof Error ? err.message : "Failed to issue form"),
+  });
+
+  if (!schoolId) {
+    return (
+      <main className="mx-auto max-w-5xl px-4 py-8">
+        <p className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+          Select an active school first to manage calendar and circulars.
+        </p>
+      </main>
+    );
+  }
+
+  return (
+    <main className="mx-auto max-w-6xl space-y-6 px-4 py-8">
+      <header className="space-y-1">
+        <h1 className="text-2xl font-semibold text-slate-900">
+          Family Calendar, Circulars &amp; Trip Consent
+        </h1>
+        <p className="text-sm text-slate-600">
+          Publish campus-isolated calendar events, versioned circulars with acknowledgement tracking, and trip consent forms.
+        </p>
+      </header>
+
+      {error ? (
+        <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
+          {error}
+        </div>
+      ) : null}
+      {feedback ? (
+        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+          {feedback}
+        </div>
+      ) : null}
+
+      <div className="grid gap-6 lg:grid-cols-3">
+        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-3">
+          <h2 className="text-base font-semibold text-slate-900">Calendar Events</h2>
+          <input
+            type="text"
+            placeholder="Event title"
+            value={eventTitle}
+            onChange={(e) => setEventTitle(e.target.value)}
+            className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+          />
+          <input
+            type="date"
+            value={eventDate}
+            onChange={(e) => setEventDate(e.target.value)}
+            className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+          />
+          <button
+            type="button"
+            disabled={!eventTitle.trim()}
+            onClick={() => eventMutation.mutate()}
+            className="rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
+          >
+            Add Event
+          </button>
+          <ul className="space-y-1 text-xs text-slate-700">
+            {(eventsQuery.data ?? []).map((ev) => (
+              <li key={ev.id} className="rounded border border-slate-200 px-2.5 py-1.5">
+                {ev.starts_on} • <strong>{ev.title}</strong> ({ev.event_type})
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-3">
+          <h2 className="text-base font-semibold text-slate-900">Circulars</h2>
+          <input
+            type="text"
+            placeholder="Circular title"
+            value={circTitle}
+            onChange={(e) => setCircTitle(e.target.value)}
+            className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+          />
+          <textarea
+            rows={2}
+            placeholder="Notice body..."
+            value={circBody}
+            onChange={(e) => setCircBody(e.target.value)}
+            className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+          />
+          <button
+            type="button"
+            disabled={!circTitle.trim() || !circBody.trim()}
+            onClick={() => circularMutation.mutate()}
+            className="rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
+          >
+            Publish Circular
+          </button>
+          <ul className="space-y-2 text-xs text-slate-700">
+            {(circularsQuery.data ?? []).map((c) => (
+              <li key={c.id} className="rounded border border-slate-200 px-2.5 py-2 space-y-1">
+                <div className="flex items-center justify-between">
+                  <strong>
+                    {c.title} (v{c.version})
+                  </strong>
+                  <span>Acks: {c.acknowledgement_count}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    bumpCircularMutation.mutate({ id: c.id, title: c.title, body: c.body })
+                  }
+                  className="text-indigo-700 hover:underline"
+                >
+                  Edit &amp; Reset Acks
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-3">
+          <h2 className="text-base font-semibold text-slate-900">Trip Consent Forms</h2>
+          <input
+            type="text"
+            placeholder="Trip / activity title"
+            value={tripTitle}
+            onChange={(e) => setTripTitle(e.target.value)}
+            className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+          />
+          <textarea
+            rows={2}
+            placeholder="Details..."
+            value={tripDetails}
+            onChange={(e) => setTripDetails(e.target.value)}
+            className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+          />
+          <button
+            type="button"
+            disabled={!tripTitle.trim() || !tripDetails.trim()}
+            onClick={() => tripMutation.mutate()}
+            className="rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
+          >
+            Issue Consent Form
+          </button>
+          <ul className="space-y-1 text-xs text-slate-700">
+            {(formsQuery.data ?? []).map((f) => (
+              <li key={f.id} className="rounded border border-slate-200 px-2.5 py-1.5">
+                <strong>
+                  {f.title} (v{f.version})
+                </strong>{" "}
+                • Replies: {f.responded_count} • Pending: {f.pending_count}
+              </li>
+            ))}
+          </ul>
+        </section>
+      </div>
+    </main>
+  );
+}

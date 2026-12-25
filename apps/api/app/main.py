@@ -1,0 +1,105 @@
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.core.config import Settings, get_settings
+from app.core.correlation import RequestCorrelationMiddleware
+from app.core.db import create_db_engine, create_session_factory
+from app.modules.admissions.router import router as admissions_router
+from app.modules.approvals.router import router as approvals_router
+from app.modules.attendance.router import router as attendance_router
+from app.modules.auth.router import router as auth_router
+from app.modules.communications.router import router as communications_router
+from app.modules.conduct.router import router as conduct_router
+from app.modules.dashboards.router import router as dashboards_router
+from app.modules.documents.router import router as documents_router
+from app.modules.exams.router import router as exams_router
+from app.modules.files.router import router as files_router
+from app.modules.finance.router import hooks_router as payment_hooks_router, router as finance_router
+from app.modules.forms.router import router as forms_router
+from app.modules.guardians.router import router as guardians_router
+from app.modules.health.router import router as health_router
+from app.modules.homework.router import router as homework_router
+from app.modules.imports.router import router as imports_router
+from app.modules.notifications.router import router as notifications_router
+from app.modules.operations.router import router as operations_router
+from app.modules.payroll.router import router as payroll_router
+from app.modules.pilot.router import router as pilot_router
+from app.modules.planning.router import router as planning_router
+from app.modules.platform.router import platform_router, school_subscription_router
+from app.modules.rbac.router import router as rbac_router
+from app.modules.rollover.router import router as rollover_router
+from app.modules.setup.router import router as setup_router
+from app.modules.staff.router import router as staff_router
+from app.modules.staff_ops.router import router as staff_ops_router
+from app.modules.students.router import router as students_router
+from app.modules.tenancy.router import router as tenancy_router
+from app.modules.timetable.router import router as timetable_router
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    """Create and configure the TaleemOS FastAPI application."""
+    resolved_settings = settings or get_settings()
+    engine = create_db_engine(resolved_settings, use_runtime_url=True)
+    session_factory = create_session_factory(engine)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        yield
+        await app.state.db_engine.dispose()
+
+    app = FastAPI(
+        title="TaleemOS API",
+        version="0.1.0",
+        lifespan=lifespan,
+    )
+    app.state.settings = resolved_settings
+    app.state.db_engine = engine
+    app.state.db_session_factory = session_factory
+
+    app.add_middleware(RequestCorrelationMiddleware)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=resolved_settings.cors_origin_list,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    app.include_router(admissions_router, prefix="/api/v1")
+    app.include_router(health_router, prefix="/api/v1")
+    app.include_router(auth_router, prefix="/api/v1")
+    app.include_router(platform_router, prefix="/api/v1")
+    app.include_router(school_subscription_router, prefix="/api/v1")
+    app.include_router(rbac_router, prefix="/api/v1")
+    app.include_router(rollover_router, prefix="/api/v1")
+    app.include_router(setup_router, prefix="/api/v1")
+    app.include_router(staff_router, prefix="/api/v1")
+    app.include_router(students_router, prefix="/api/v1")
+    app.include_router(guardians_router, prefix="/api/v1")
+    app.include_router(attendance_router, prefix="/api/v1")
+    app.include_router(homework_router, prefix="/api/v1")
+    app.include_router(communications_router, prefix="/api/v1")
+    app.include_router(conduct_router, prefix="/api/v1")
+    app.include_router(dashboards_router, prefix="/api/v1")
+    app.include_router(documents_router, prefix="/api/v1")
+    app.include_router(exams_router, prefix="/api/v1")
+    app.include_router(imports_router, prefix="/api/v1")
+    app.include_router(notifications_router, prefix="/api/v1")
+    app.include_router(operations_router, prefix="/api/v1")
+    app.include_router(payroll_router, prefix="/api/v1")
+    app.include_router(pilot_router, prefix="/api/v1")
+    app.include_router(planning_router, prefix="/api/v1")
+    app.include_router(approvals_router, prefix="/api/v1")
+    app.include_router(files_router, prefix="/api/v1")
+    app.include_router(finance_router, prefix="/api/v1")
+    app.include_router(payment_hooks_router, prefix="/api/v1")
+    app.include_router(forms_router, prefix="/api/v1")
+    app.include_router(staff_ops_router, prefix="/api/v1")
+    app.include_router(timetable_router, prefix="/api/v1")
+    app.include_router(tenancy_router, prefix="/api/v1")
+    return app
+
+
+app = create_app()

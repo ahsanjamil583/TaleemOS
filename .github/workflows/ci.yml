@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  api:
+    name: Backend Checks
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: pip install -r requirements.lock
+      - name: Check Python syntax and imports
+        run: python -m compileall app
+      - name: Check OpenAPI snapshot drift
+        run: python scripts/export_openapi.py --check
+      - name: Run existing backend tests
+        run: pytest
+
+  web:
+    name: Frontend Checks
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: apps/web/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Check generated TypeScript client drift
+        run: npm run client:check
+      - name: Run existing frontend tests
+        run: npm test
+      - name: Typecheck and build production bundle
+        run: npm run build

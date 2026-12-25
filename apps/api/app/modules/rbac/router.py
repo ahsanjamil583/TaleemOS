@@ -1,0 +1,610 @@
+import uuid
+from datetime import date
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Response, status
+from fastapi.responses import JSONResponse
+from sqlalchemy import delete, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.audit import record_audit_event
+from app.core.entitlements import get_school_entitlements, require_module
+from app.core.idempotency import (
+    check_idempotency_receipt,
+    compute_request_hash,
+    store_idempotency_receipt,
+)
+from app.core.outbox import enqueue_outbox_event
+from app.core.policy import (
+    PERMISSION_CATALOG,
+    VALID_PERMISSION_KEYS,
+    assert_can_delegate_permissions,
+    get_actor_permissions_in_scope,
+    has_permission,
+    require_permission,
+)
+from app.core.tenancy import TenantContext, get_tenant_db
+from app.modules.rbac.schemas import (
+    MembershipGrantSummary,
+    MembershipGrantsUpdateRequest,
+    MenuItemSummary,
+    PermissionCatalogItem,
+    RoleCreateRequest,
+    RolePermissionsUpdateRequest,
+    RoleWithPermissions,
+    SchoolBrandingSummary,
+    SchoolContextResponse,
+    StaffMembershipSummary,
+)
+from app.modules.setup.models import SchoolSetting
+from app.modules.tenancy.models import (
+    Campus,
+    Membership,
+    Role,
+    RoleGrant,
+    RolePermission,
+    School,
+    User,
+)
+
+router = APIRouter(prefix="/schools/{school_id}", tags=["rbac"])
+
+
+def _validate_permission_keys(keys: list[str]) -> set[str]:
+    unique = set(keys)
+    unknown = sorted(unique - VALID_PERMISSION_KEYS)
+    if unknown:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"Unknown permission keys: {', '.join(unknown)}",
+        )
+    return unique
+
+
+def _build_menu_items(
+    context_type: str, permissions: set[str], enabled_modules: frozenset[str]
+) -> list[MenuItemSummary]:
+    if context_type == "guardian":
+        return [
+            MenuItemSummary(key="family", label="Family Portal", path="/family"),
+            MenuItemSummary(key="school-context", label="School Context", path="/choose-school"),
+        ]
+
+    items: list[MenuItemSummary] = [
+        MenuItemSummary(key="school-context", label="School Context", path="/choose-school"),
+        MenuItemSummary(key="teach", label="Teaching Today", path="/teach"),
+    ]
+    if "students.read" in permissions or "students.manage" in permissions:
+        items.append(MenuItemSummary(key="students", label="Students", path="/office/students"))
+    if "students.manage" in permissions or "setup.manage" in permissions:
+        items.append(MenuItemSummary(key="admissions", label="Admissions", path="/office/admissions"))
+        items.append(MenuItemSummary(key="imports", label="Roster Import", path="/office/imports"))
+    if "guardians.verify" in permissions:
+        items.append(MenuItemSummary(key="guardians", label="Guardians", path="/office/guardians"))
+    if "setup.manage" in permissions or "guardians.verify" in permissions:
+        items.append(
+            MenuItemSummary(key="notifications", label="Notifications", path="/office/notifications")
+        )
+    if "setup.manage" in permissions or "attendance.correct" in permissions:
+        items.append(MenuItemSummary(key="pilot", label="Pilot & Support", path="/pilot"))
+        items.append(MenuItemSummary(key="approvals", label="Approvals", path="/approvals"))
+        items.append(
+            MenuItemSummary(
+                key="communications", label="Calendar & Circulars", path="/office/communications"
+            )
+        )
+    if "fees.collect" in permissions or "fees.refund" in permissions or "setup.manage" in permissions:
+        items.append(MenuItemSummary(key="finance", label="Fees & Finance", path="/office/finance"))
+    if "students.manage" in permissions or "setup.manage" in permissions:
+        items.append(MenuItemSummary(key="documents", label="Templates & Cards", path="/office/documents"))
+    if "attendance.submit" in permissions or "results.approve" in permissions or "setup.manage" in permissions:
+        items.append(MenuItemSummary(key="exams", label="Exams & Results", path="/office/exams"))
+    if "students.read" in permissions or "fees.collect" in permissions or "setup.manage" in permissions:
+        items.append(MenuItemSummary(key="dashboards", label="Dashboards", path="/office/dashboards"))
+    if "staff.read" in permissions or "staff.manage" in permissions:
+        items.append(MenuItemSummary(key="staff_ops", label="Staff & Timetable", path="/office/staff-ops"))
+    if "attendance.submit" in permissions or "setup.manage" in permissions:
+        items.append(MenuItemSummary(key="planning", label="Planning & Support", path="/office/planning"))
+    if "payroll.read" in permissions or "setup.manage" in permissions:
+        items.append(MenuItemSummary(key="payroll", label="Payroll", path="/office/payroll"))
+    if "setup.manage" in permissions or "students.manage" in permissions:
+        items.append(MenuItemSummary(key="operations", label="Library & Stock", path="/office/operations"))
+    if "students.read_sensitive" in permissions or "setup.manage" in permissions:
+        items.append(MenuItemSummary(key="conduct", label="Conduct & Wellbeing", path="/office/conduct"))
+    if "setup.manage" in permissions:
+        items.append(MenuItemSummary(key="rollover", label="Year-End Rollover", path="/office/rollover"))
+    if "setup.manage" in permissions or "records.export" in permissions:
+        items.append(MenuItemSummary(key="forms_reports", label="Forms & Reports", path="/office/forms-reports"))
+    if "attendance.correct" in permissions or "setup.manage" in permissions:
+        items.append(MenuItemSummary(key="principal", label="Principal Overview", path="/principal"))
+    if "setup.manage" in permissions:
+        items.append(MenuItemSummary(key="setup", label="Guided Setup", path="/setup"))
+    if "rbac" in enabled_modules and (
+        "roles.read" in permissions or "roles.manage" in permissions
+    ):
+        items.append(MenuItemSummary(key="roles", label="Roles & Access", path="/roles"))
+    return items
+
+
+@router.get("/context", response_model=SchoolContextResponse, operation_id="getSchoolContext")
+async def get_school_context(
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(get_tenant_db),
+) -> SchoolContextResponse:
+    session, tenant = tenant_db
+    school = await session.scalar(select(School).where(School.id == tenant.school_id))
+    assert school is not None
+    entitlements = await get_school_entitlements(session, tenant.school_id)
+
+    branding_setting = await session.scalar(
+        select(SchoolSetting).where(
+            SchoolSetting.school_id == tenant.school_id,
+            SchoolSetting.key == "branding_policy",
+        )
+    )
+    branding = (
+        SchoolBrandingSummary.model_validate(branding_setting.value)
+        if branding_setting is not None
+        else SchoolBrandingSummary()
+    )
+
+    if tenant.context_type != "staff":
+        return SchoolContextResponse(
+            school_id=school.id,
+            school_slug=school.slug,
+            school_name=school.name,
+            locale=school.locale,
+            branding=branding,
+            context_type="guardian",
+            subscription_status=entitlements.subscription_status,
+            enabled_modules=sorted(entitlements.enabled_modules),
+            roles=[],
+            permissions=[],
+            menu_items=_build_menu_items("guardian", set(), entitlements.enabled_modules),
+        )
+
+    today = date.today()
+    role_rows = await session.scalars(
+        select(Role.code)
+        .join(RoleGrant, RoleGrant.role_id == Role.id)
+        .where(
+            RoleGrant.school_id == tenant.school_id,
+            RoleGrant.membership_id == tenant.membership_id,
+        )
+        .where((RoleGrant.starts_on.is_(None)) | (RoleGrant.starts_on <= today))
+        .where((RoleGrant.ends_on.is_(None)) | (RoleGrant.ends_on >= today))
+    )
+    roles = sorted(set(role_rows.all()))
+    permissions = await get_actor_permissions_in_scope(session, tenant)
+    school_permissions = await get_actor_permissions_in_scope(session, tenant,require_school_wide=True)
+    menu = _build_menu_items("staff",permissions,entitlements.enabled_modules)
+    if not school_permissions.intersection({"students.manage","setup.manage"}):
+        menu=[item for item in menu if item.key!="admissions"]
+
+    return SchoolContextResponse(
+        school_id=school.id,
+        school_slug=school.slug,
+        school_name=school.name,
+        locale=school.locale,
+        branding=branding,
+        context_type="staff",
+        subscription_status=entitlements.subscription_status,
+        enabled_modules=sorted(entitlements.enabled_modules),
+        roles=roles,
+        permissions=sorted(permissions),
+        menu_items=menu,
+        school_permissions=sorted(school_permissions),
+    )
+
+
+@router.get(
+    "/permissions",
+    response_model=list[PermissionCatalogItem],
+    operation_id="listPermissionCatalog",
+)
+async def list_permission_catalog(
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(get_tenant_db),
+) -> list[PermissionCatalogItem]:
+    return [
+        PermissionCatalogItem(key=p.key, label=p.label, category=p.category)
+        for p in PERMISSION_CATALOG
+    ]
+
+
+@router.get("/roles", response_model=list[RoleWithPermissions], operation_id="listSchoolRoles")
+async def list_school_roles(
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_module("rbac")),
+) -> list[RoleWithPermissions]:
+    session, tenant = tenant_db
+    perms = await get_actor_permissions_in_scope(session, tenant)
+    if "roles.read" not in perms and "roles.manage" not in perms:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Permission denied: roles.read",
+        )
+
+    roles = (
+        await session.scalars(
+            select(Role).where(Role.school_id == tenant.school_id).order_by(Role.code.asc())
+        )
+    ).all()
+    perm_rows = (
+        await session.execute(
+            select(RolePermission.role_id, RolePermission.permission_key).where(
+                RolePermission.school_id == tenant.school_id
+            )
+        )
+    ).all()
+    perms_by_role: dict[uuid.UUID, list[str]] = {r.id: [] for r in roles}
+    for role_id, perm_key in perm_rows:
+        if role_id in perms_by_role:
+            perms_by_role[role_id].append(perm_key)
+
+    return [
+        RoleWithPermissions(
+            id=r.id,
+            school_id=r.school_id,
+            code=r.code,
+            name=r.name,
+            is_system=r.is_system,
+            permission_keys=sorted(perms_by_role.get(r.id, [])),
+        )
+        for r in roles
+    ]
+
+
+@router.post(
+    "/roles",
+    response_model=RoleWithPermissions,
+    status_code=status.HTTP_201_CREATED,
+    operation_id="createCustomRole",
+)
+async def create_custom_role(
+    body: RoleCreateRequest,
+    idempotency_key: str | None = Header(
+        default=None, alias="Idempotency-Key", min_length=1, max_length=128
+    ),
+    _module: tuple[AsyncSession, TenantContext] = Depends(require_module("rbac")),
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("roles.manage")),
+) -> Response:
+    session, tenant = tenant_db
+    req_hash = compute_request_hash(body)
+    if idempotency_key is not None:
+        prior = await check_idempotency_receipt(
+            session,
+            school_id=tenant.school_id,
+            actor_user_id=tenant.user_id,
+            operation="createCustomRole",
+            idempotency_key=idempotency_key,
+            request_hash=req_hash,
+        )
+        if prior is not None:
+            return JSONResponse(status_code=prior.response_status, content=prior.response_body)
+
+    requested_perms = _validate_permission_keys(body.permission_keys)
+    actor_perms = await get_actor_permissions_in_scope(session, tenant)
+    assert_can_delegate_permissions(
+        actor_permissions=actor_perms,
+        requested_permissions=requested_perms,
+    )
+
+    existing = await session.scalar(
+        select(Role.id).where(Role.school_id == tenant.school_id, Role.code == body.code)
+    )
+    if existing is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Role code already exists in this school",
+        )
+
+    role = Role(
+        school_id=tenant.school_id,
+        code=body.code,
+        name=body.name.strip(),
+        is_system=False,
+    )
+    session.add(role)
+    await session.flush()
+
+    for perm_key in sorted(requested_perms):
+        session.add(
+            RolePermission(
+                school_id=tenant.school_id,
+                role_id=role.id,
+                permission_key=perm_key,
+            )
+        )
+
+    await record_audit_event(
+        session,
+        school_id=tenant.school_id,
+        actor_user_id=tenant.user_id,
+        actor_context=tenant.context_type,
+        action="role.created",
+        target_type="role",
+        target_id=str(role.id),
+        metadata={"code": role.code, "permission_keys": sorted(requested_perms)},
+    )
+    await enqueue_outbox_event(
+        session,
+        school_id=tenant.school_id,
+        event_type="role.created",
+        aggregate_type="role",
+        aggregate_id=str(role.id),
+        payload={"role_id": str(role.id), "code": role.code},
+    )
+
+    response_obj = RoleWithPermissions(
+        id=role.id,
+        school_id=role.school_id,
+        code=role.code,
+        name=role.name,
+        is_system=role.is_system,
+        permission_keys=sorted(requested_perms),
+    )
+    response_payload = response_obj.model_dump(mode="json")
+    if idempotency_key is not None:
+        await store_idempotency_receipt(
+            session,
+            school_id=tenant.school_id,
+            actor_user_id=tenant.user_id,
+            operation="createCustomRole",
+            idempotency_key=idempotency_key,
+            request_hash=req_hash,
+            response_status=status.HTTP_201_CREATED,
+            response_body=response_payload,
+        )
+    return JSONResponse(status_code=status.HTTP_201_CREATED, content=response_payload)
+
+
+@router.put(
+    "/roles/{role_id}/permissions",
+    response_model=RoleWithPermissions,
+    operation_id="updateRolePermissions",
+)
+async def update_role_permissions(
+    role_id: uuid.UUID,
+    body: RolePermissionsUpdateRequest,
+    _module: tuple[AsyncSession, TenantContext] = Depends(require_module("rbac")),
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("roles.manage")),
+) -> RoleWithPermissions:
+    session, tenant = tenant_db
+    role = await session.scalar(
+        select(Role).where(Role.school_id == tenant.school_id, Role.id == role_id)
+    )
+    if role is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Role not found")
+    if role.code == "owner":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Owner system role permissions cannot be modified",
+        )
+
+    requested_perms = _validate_permission_keys(body.permission_keys)
+    actor_perms = await get_actor_permissions_in_scope(session, tenant)
+    assert_can_delegate_permissions(
+        actor_permissions=actor_perms,
+        requested_permissions=requested_perms,
+    )
+
+    await session.execute(
+        delete(RolePermission).where(
+            RolePermission.school_id == tenant.school_id,
+            RolePermission.role_id == role.id,
+        )
+    )
+    for perm_key in sorted(requested_perms):
+        session.add(
+            RolePermission(
+                school_id=tenant.school_id,
+                role_id=role.id,
+                permission_key=perm_key,
+            )
+        )
+
+    await record_audit_event(
+        session,
+        school_id=tenant.school_id,
+        actor_user_id=tenant.user_id,
+        actor_context=tenant.context_type,
+        action="role.permissions_updated",
+        target_type="role",
+        target_id=str(role.id),
+        metadata={"code": role.code, "permission_keys": sorted(requested_perms)},
+    )
+
+    return RoleWithPermissions(
+        id=role.id,
+        school_id=role.school_id,
+        code=role.code,
+        name=role.name,
+        is_system=role.is_system,
+        permission_keys=sorted(requested_perms),
+    )
+
+
+@router.get(
+    "/memberships",
+    response_model=list[StaffMembershipSummary],
+    operation_id="listSchoolMemberships",
+)
+async def list_school_memberships(
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(get_tenant_db),
+) -> list[StaffMembershipSummary]:
+    session, tenant = tenant_db
+    if not (
+        await has_permission(session, tenant, "roles.read")
+        or await has_permission(session, tenant, "roles.manage")
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Permission denied: roles.read",
+        )
+
+    rows = (
+        await session.execute(
+            select(Membership, User)
+            .join(User, User.id == Membership.user_id)
+            .where(Membership.school_id == tenant.school_id)
+            .order_by(User.full_name.asc())
+        )
+    ).all()
+
+    grant_rows = (
+        await session.execute(
+            select(RoleGrant, Role)
+            .join(Role, Role.id == RoleGrant.role_id)
+            .where(RoleGrant.school_id == tenant.school_id)
+        )
+    ).all()
+    grants_by_membership: dict[uuid.UUID, list[MembershipGrantSummary]] = {}
+    for grant, role in grant_rows:
+        grants_by_membership.setdefault(grant.membership_id, []).append(
+            MembershipGrantSummary(
+                id=grant.id,
+                role_id=role.id,
+                role_code=role.code,
+                role_name=role.name,
+                campus_id=grant.campus_id,
+                starts_on=grant.starts_on,
+                ends_on=grant.ends_on,
+            )
+        )
+
+    return [
+        StaffMembershipSummary(
+            membership_id=membership.id,
+            user_id=user.id,
+            full_name=user.full_name,
+            email=user.email,
+            context_type=membership.context_type,  # type: ignore[arg-type]
+            status=membership.status,
+            grants=grants_by_membership.get(membership.id, []),
+        )
+        for membership, user in rows
+    ]
+
+
+@router.put(
+    "/memberships/{membership_id}/grants",
+    response_model=list[MembershipGrantSummary],
+    operation_id="replaceMembershipGrants",
+)
+async def replace_membership_grants(
+    membership_id: uuid.UUID,
+    body: MembershipGrantsUpdateRequest,
+    _module: tuple[AsyncSession, TenantContext] = Depends(require_module("rbac")),
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("roles.manage")),
+) -> list[MembershipGrantSummary]:
+    session, tenant = tenant_db
+    target_membership = await session.scalar(
+        select(Membership).where(
+            Membership.school_id == tenant.school_id,
+            Membership.id == membership_id,
+        )
+    )
+    if target_membership is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Membership not found")
+    if target_membership.context_type != "staff":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Staff role grants cannot be assigned to a guardian membership",
+        )
+
+    role_ids = {g.role_id for g in body.grants}
+    roles_by_id: dict[uuid.UUID, Role] = {}
+    role_perms_by_id: dict[uuid.UUID, set[str]] = {}
+    if role_ids:
+        role_rows = (
+            await session.scalars(
+                select(Role).where(Role.school_id == tenant.school_id, Role.id.in_(role_ids))
+            )
+        ).all()
+        roles_by_id = {r.id: r for r in role_rows}
+        if len(roles_by_id) != len(role_ids):
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="One or more roles were not found in this school",
+            )
+        perm_rows = (
+            await session.execute(
+                select(RolePermission.role_id, RolePermission.permission_key).where(
+                    RolePermission.school_id == tenant.school_id,
+                    RolePermission.role_id.in_(role_ids),
+                )
+            )
+        ).all()
+        for rid, pkey in perm_rows:
+            role_perms_by_id.setdefault(rid, set()).add(pkey)
+
+    campus_ids = {g.campus_id for g in body.grants if g.campus_id is not None}
+    if campus_ids:
+        found_campuses = set(
+            (
+                await session.scalars(
+                    select(Campus.id).where(
+                        Campus.school_id == tenant.school_id,
+                        Campus.id.in_(campus_ids),
+                    )
+                )
+            ).all()
+        )
+        if found_campuses != campus_ids:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="One or more campuses were not found in this school",
+            )
+
+    # Verify delegation authority independently for each requested grant scope
+    for grant in body.grants:
+        actor_perms_in_scope = await get_actor_permissions_in_scope(
+            session,
+            tenant,
+            campus_id=grant.campus_id,
+            require_school_wide=grant.campus_id is None,
+        )
+        assert_can_delegate_permissions(
+            actor_permissions=actor_perms_in_scope,
+            requested_permissions=role_perms_by_id.get(grant.role_id, set()),
+        )
+
+    await session.execute(
+        delete(RoleGrant).where(
+            RoleGrant.school_id == tenant.school_id,
+            RoleGrant.membership_id == target_membership.id,
+        )
+    )
+
+    created: list[MembershipGrantSummary] = []
+    for grant in body.grants:
+        row = RoleGrant(
+            school_id=tenant.school_id,
+            membership_id=target_membership.id,
+            role_id=grant.role_id,
+            campus_id=grant.campus_id,
+            starts_on=grant.starts_on,
+            ends_on=grant.ends_on,
+        )
+        session.add(row)
+        await session.flush()
+        role = roles_by_id[grant.role_id]
+        created.append(
+            MembershipGrantSummary(
+                id=row.id,
+                role_id=role.id,
+                role_code=role.code,
+                role_name=role.name,
+                campus_id=row.campus_id,
+                starts_on=row.starts_on,
+                ends_on=row.ends_on,
+            )
+        )
+    await record_audit_event(
+        session,
+        school_id=tenant.school_id,
+        actor_user_id=tenant.user_id,
+        actor_context=tenant.context_type,
+        action="membership.grants_replaced",
+        target_type="membership",
+        target_id=str(target_membership.id),
+        metadata={"grant_count": len(created), "role_codes": [c.role_code for c in created]},
+    )
+    return created

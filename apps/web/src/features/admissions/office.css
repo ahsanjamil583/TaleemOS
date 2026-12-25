@@ -1,0 +1,18 @@
+.intake {max-width: 64rem; margin:auto; padding:1rem; overflow-wrap:anywhere; color:#172c36}
+.intake :is(form,details,article){background:white;border:1px solid #d7e2e5;border-radius:1rem;padding:1rem;margin-block:1rem;min-width:0}
+.intake h1 {font-size:1.7rem;font-weight:700}
+.intake :is(h2,summary){font-size:1.15rem;font-weight:650}
+.intake h3 {font-weight:600;margin-top:.75rem}
+.intake label {display:block;margin-block:.65rem;font-size:.94rem}
+.intake :is(input:not([type=checkbox]),textarea,select){display:block;width:100%;padding:.55rem;border:1px solid #99adb6;border-radius:.5rem}
+.intake :is(button,summary){cursor:pointer}
+.intake button {padding:.55rem .9rem;background:#066553;color:white;border-radius:.5rem;margin:.25rem .35rem .25rem 0}
+.intake button:disabled {opacity:.5;cursor:default}
+.intake a {color:#066553;text-decoration:underline}
+.intake [role=status] {font-weight:600;margin-block:.4rem}
+
+@media print {
+  body:has(.register-print) *:not(:has(.register-print),.register-print,.register-print *) {display:none!important}
+  .register-print {overflow:visible}
+  .register-print tr {break-inside:avoid}
+}

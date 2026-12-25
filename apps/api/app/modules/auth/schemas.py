@@ -1,0 +1,79 @@
+import uuid
+from datetime import datetime
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+
+class SessionCreateRequest(BaseModel):
+    identifier: str = Field(min_length=3, max_length=255)
+    password: str = Field(min_length=1, max_length=255)
+    mfa_code: str | None = Field(default=None, max_length=32)
+
+
+class MfaVerifyRequest(BaseModel):
+    code: str = Field(min_length=4, max_length=32)
+
+
+class ContextSwitchRequest(BaseModel):
+    school_id: uuid.UUID
+    context_type: Literal["staff", "guardian"]
+
+
+class VerificationRequestInput(BaseModel):
+    channel: Literal["email", "phone"]
+
+
+class VerificationConfirmInput(BaseModel):
+    channel: Literal["email", "phone"]
+    code: str = Field(min_length=4, max_length=16)
+
+
+class VerificationChallengeResponse(BaseModel):
+    channel: Literal["email", "phone"]
+    target: str
+    expires_at: datetime
+    dev_code: str | None = None
+
+
+class SessionResponse(BaseModel):
+    session_id: uuid.UUID
+    mfa_required: bool
+    mfa_verified: bool
+    active_school_id: uuid.UUID | None
+    active_context_type: Literal["staff", "guardian"] | None
+    expires_at: datetime
+
+
+class SessionSummary(BaseModel):
+    id: uuid.UUID
+    active_school_id: uuid.UUID | None
+    active_context_type: Literal["staff", "guardian"] | None
+    mfa_verified: bool
+    expires_at: datetime
+    revoked_at: datetime | None
+    created_at: datetime
+    is_current: bool
+
+
+class SchoolMembershipSummary(BaseModel):
+    school_id: uuid.UUID
+    school_slug: str
+    school_name: str
+    locale: str
+    context_type: Literal["staff", "guardian"]
+    roles: list[str]
+
+
+class MeResponse(BaseModel):
+    user_id: uuid.UUID
+    email: str | None
+    phone: str | None
+    full_name: str
+    email_verified: bool
+    phone_verified: bool
+    mfa_required: bool
+    mfa_verified: bool
+    active_school_id: uuid.UUID | None
+    active_context_type: Literal["staff", "guardian"] | None
+    memberships: list[SchoolMembershipSummary]

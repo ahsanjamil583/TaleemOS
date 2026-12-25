@@ -1,0 +1,140 @@
+import uuid
+
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.policy import require_permission
+from app.core.tenancy import TenantContext
+from app.modules.timetable import schemas as s
+from app.modules.timetable import service
+from app.modules.timetable.models import CoverAssignment
+
+router = APIRouter(prefix="/schools/{school_id}/timetable", tags=["timetable"])
+
+
+@router.post("/rooms", response_model=s.RoomOut)
+async def create_room(
+    body: s.RoomCreate,
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("setup.manage")),
+):
+    db, actor = tenant_db
+    row = await service.create_room(db, actor, body)
+    await db.commit()
+    return row
+
+
+@router.get("/rooms", response_model=list[s.RoomOut])
+async def list_rooms(
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("staff.read")),
+):
+    db, actor = tenant_db
+    return await service.list_rooms(db, actor.school_id)
+
+
+@router.post("/periods", response_model=s.PeriodOut)
+async def create_period(
+    body: s.PeriodCreate,
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("setup.manage")),
+):
+    db, actor = tenant_db
+    row = await service.create_period(db, actor, body)
+    await db.commit()
+    return row
+
+
+@router.get("/periods", response_model=list[s.PeriodOut])
+async def list_periods(
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("staff.read")),
+):
+    db, actor = tenant_db
+    return await service.list_periods(db, actor.school_id)
+
+
+@router.post("/slots", response_model=s.TimetableSlotOut)
+async def publish_timetable_slot(
+    body: s.TimetableSlotCreate,
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("setup.manage")),
+):
+    db, actor = tenant_db
+    row = await service.publish_timetable_slot(db, actor, body)
+    await db.commit()
+    return row
+
+
+@router.get("/slots", response_model=list[s.TimetableSlotOut])
+async def list_timetable_slots(
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("staff.read")),
+):
+    db, actor = tenant_db
+    return await service.list_timetable_slots(db, actor.school_id)
+
+
+@router.post("/covers", response_model=s.CoverAssignmentOut)
+async def assign_cover(
+    body: s.CoverAssignRequest,
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("staff.manage")),
+):
+    db, actor = tenant_db
+    row = await service.assign_cover(db, actor, body)
+    await db.commit()
+    return row
+
+
+@router.get("/covers", response_model=list[s.CoverAssignmentOut])
+async def list_covers(
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("staff.read")),
+):
+    db, actor = tenant_db
+    return await service.list_covers(db, actor.school_id)
+
+
+@router.post("/covers/{cover_id}/cancel", response_model=s.CoverAssignmentOut)
+async def cancel_cover(
+    cover_id: uuid.UUID,
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("staff.manage")),
+):
+    db, actor = tenant_db
+    row = await service.cancel_cover(db, actor, cover_id)
+    await db.commit()
+    return row
+
+
+@router.get("/covers/{cover_id}/access")
+async def check_cover_access(
+    cover_id: uuid.UUID,
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("staff.read")),
+):
+    db, actor = tenant_db
+    cover = await db.scalar(
+        select(CoverAssignment).where(
+            CoverAssignment.school_id == actor.school_id, CoverAssignment.id == cover_id
+        )
+    )
+    if cover is None:
+        raise HTTPException(status_code=404, detail="Cover assignment not found")
+    if not service.has_active_cover_access(cover):
+        raise HTTPException(status_code=403, detail="Substitute cover access has ended or been revoked")
+    return {"active": True, "cover_id": str(cover.id)}
+
+
+@router.post("/drafts/generate", response_model=s.ScheduleDraftOut)
+async def generate_schedule_draft(
+    body: s.ScheduleGenerateRequest,
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("setup.manage")),
+):
+    db, actor = tenant_db
+    out = await service.generate_schedule_draft(db, actor, body)
+    await db.commit()
+    return out
+
+
+@router.post("/drafts/{draft_run_id}/publish", response_model=s.ScheduleDraftOut)
+async def publish_schedule_draft(
+    draft_run_id: uuid.UUID,
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("setup.manage")),
+):
+    db, actor = tenant_db
+    out = await service.publish_schedule_draft(db, actor, draft_run_id)
+    await db.commit()
+    return out

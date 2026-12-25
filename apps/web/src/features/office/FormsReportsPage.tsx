@@ -1,0 +1,140 @@
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { fetchMe } from "../auth/api";
+import {
+  createCustomFormVersion,
+  listCustomForms,
+  runSafeCustomReport,
+  type SafeReportOutSummary,
+} from "./api";
+
+export function FormsReportsPage() {
+  const queryClient = useQueryClient();
+  const meQuery = useQuery({ queryKey: ["auth", "me"], queryFn: fetchMe });
+  const schoolId = meQuery.data?.active_school_id ?? null;
+
+  const [formKey, setFormKey] = useState("transport_survey");
+  const [formTitle, setFormTitle] = useState("");
+  const [dataset, setDataset] = useState<"students" | "fee_invoices" | "exam_results">("students");
+  const [reportResult, setReportResult] = useState<SafeReportOutSummary | null>(null);
+  const [banner, setBanner] = useState<string | null>(null);
+
+  const formsQuery = useQuery({
+    queryKey: ["forms", "definitions", schoolId],
+    queryFn: () => listCustomForms(schoolId!),
+    enabled: Boolean(schoolId),
+  });
+
+  const createFormMut = useMutation({
+    mutationFn: () =>
+      createCustomFormVersion(schoolId!, {
+        form_key: formKey,
+        title: formTitle || "Custom School Form",
+        fields: [{ key: "notes", label: "Notes", field_type: "text", required: false }],
+      }),
+    onSuccess: (f) => {
+      setFormTitle("");
+      setBanner(`Saved form "${f.title}" v${f.version}.`);
+      void queryClient.invalidateQueries({ queryKey: ["forms", "definitions", schoolId] });
+    },
+  });
+
+  const reportMut = useMutation({
+    mutationFn: () => {
+      const columns =
+        dataset === "students"
+          ? ["admission_no", "full_name", "status"]
+          : dataset === "fee_invoices"
+            ? ["invoice_number", "period_key", "net_amount_paisa", "status"]
+            : ["snapshot_version", "percentage_text", "grade_label"];
+      return runSafeCustomReport(schoolId!, { dataset, columns });
+    },
+    onSuccess: (res) => setReportResult(res),
+    onError: (err) => setBanner(err instanceof Error ? err.message : "Report failed"),
+  });
+
+  if (!schoolId) {
+    return (
+      <main className="mx-auto max-w-6xl px-4 py-8">
+        <p className="text-sm text-slate-600">Select an active school context to manage Forms &amp; Reports.</p>
+      </main>
+    );
+  }
+
+  return (
+    <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:py-8">
+      <header className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <h1 className="text-xl font-semibold text-slate-900">Custom Forms &amp; Safe Report Builder</h1>
+        <p className="text-sm text-slate-600">
+          Versioned form schemas preserving historic submissions, plus role-restricted allowlisted reports.
+        </p>
+      </header>
+
+      {banner ? (
+        <div className="rounded-lg border border-sky-200 bg-sky-50 px-4 py-2.5 text-sm text-sky-900">
+          {banner}
+        </div>
+      ) : null}
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+          <h2 className="text-base font-semibold text-slate-900">Versioned Form Definitions</h2>
+          <div className="flex flex-wrap gap-2">
+            <input
+              value={formKey}
+              onChange={(e) => setFormKey(e.target.value)}
+              placeholder="Form key"
+              className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+            />
+            <input
+              value={formTitle}
+              onChange={(e) => setFormTitle(e.target.value)}
+              placeholder="Form title"
+              className="flex-1 rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+            />
+            <button
+              type="button"
+              onClick={() => createFormMut.mutate()}
+              className="rounded-lg bg-slate-900 px-3 py-1.5 text-sm font-medium text-white"
+            >
+              Save Form Version
+            </button>
+          </div>
+          {(formsQuery.data ?? []).map((f) => (
+            <div key={f.id} className="flex justify-between rounded bg-slate-50 px-3 py-1.5 text-xs">
+              <span><strong>{f.title}</strong> ({f.form_key}) • v{f.version}</span>
+              <span>{f.is_active ? "Active" : "Archived"}</span>
+            </div>
+          ))}
+        </section>
+
+        <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+          <h2 className="text-base font-semibold text-slate-900">Allowlisted Report Builder</h2>
+          <div className="flex gap-2">
+            <select
+              value={dataset}
+              onChange={(e) => setDataset(e.target.value as typeof dataset)}
+              className="flex-1 rounded-lg border border-slate-300 px-2 py-1.5 text-sm"
+            >
+              <option value="students">Students (Safe Fields)</option>
+              <option value="fee_invoices">Fee Invoices</option>
+              <option value="exam_results">Published Exam Results</option>
+            </select>
+            <button
+              type="button"
+              onClick={() => reportMut.mutate()}
+              className="rounded-lg bg-slate-900 px-3 py-1.5 text-sm font-medium text-white"
+            >
+              Run Report
+            </button>
+          </div>
+          {reportResult ? (
+            <p className="text-xs text-slate-700">
+              Returned {reportResult.rows.length} row(s) for <strong>{reportResult.dataset}</strong> ({reportResult.columns.join(", ")}).
+            </p>
+          ) : null}
+        </section>
+      </div>
+    </main>
+  );
+}

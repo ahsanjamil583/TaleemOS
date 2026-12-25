@@ -1,0 +1,4 @@
+admission_no,student_name,year,section,roll_no,guardian_ref,phone,gender,date_of_birth
+F701,Amina Tariq,2026-27,7-A,101,G701,03001234567,female,2013-04-12
+F702,Bilal Ahmed,2026-27,7-A,102,G702,03219876543,male,2013-08-22
+F703,Sample Pupil,2026-27,7-A,103,G01,TEST_CONTACT_01,female,2013-01-15

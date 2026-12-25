@@ -1,0 +1,346 @@
+import { useState, type FormEvent } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { fetchMe, fetchSchoolCampuses } from "../auth/api";
+import {
+  createCustomRole,
+  fetchPermissionCatalog,
+  fetchSchoolMemberships,
+  fetchSchoolRoles,
+  replaceMembershipGrants,
+  updateRolePermissions,
+} from "./api";
+
+export function RolesPage() {
+  const queryClient = useQueryClient();
+  const [roleCode, setRoleCode] = useState("");
+  const [roleName, setRoleName] = useState("");
+  const [selectedPerms, setSelectedPerms] = useState<string[]>([]);
+  const [grantMembershipId, setGrantMembershipId] = useState("");
+  const [grantRoleId, setGrantRoleId] = useState("");
+  const [grantCampusId, setGrantCampusId] = useState("");
+  const [feedback, setFeedback] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const meQuery = useQuery({ queryKey: ["auth", "me"], queryFn: fetchMe });
+  const schoolId = meQuery.data?.active_school_id ?? null;
+
+  const catalogQuery = useQuery({
+    queryKey: ["school", schoolId, "permissions"],
+    queryFn: () => fetchPermissionCatalog(schoolId!),
+    enabled: Boolean(schoolId),
+  });
+
+  const rolesQuery = useQuery({
+    queryKey: ["school", schoolId, "roles"],
+    queryFn: () => fetchSchoolRoles(schoolId!),
+    enabled: Boolean(schoolId),
+  });
+
+  const membershipsQuery = useQuery({
+    queryKey: ["school", schoolId, "memberships"],
+    queryFn: () => fetchSchoolMemberships(schoolId!),
+    enabled: Boolean(schoolId),
+  });
+
+  const campusesQuery = useQuery({
+    queryKey: ["school", schoolId, "campuses"],
+    queryFn: () => fetchSchoolCampuses(schoolId!),
+    enabled: Boolean(schoolId),
+  });
+
+  function togglePerm(key: string) {
+    setSelectedPerms((prev) =>
+      prev.includes(key) ? prev.filter((item) => item !== key) : [...prev, key]
+    );
+  }
+
+  async function handleCreateRole(event: FormEvent) {
+    event.preventDefault();
+    if (!schoolId) return;
+    setError(null);
+    setFeedback(null);
+    try {
+      await createCustomRole(schoolId, {
+        code: roleCode,
+        name: roleName,
+        permission_keys: selectedPerms,
+      });
+      setRoleCode("");
+      setRoleName("");
+      setSelectedPerms([]);
+      setFeedback("Custom role created.");
+      await queryClient.invalidateQueries({ queryKey: ["school", schoolId, "roles"] });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to create role");
+    }
+  }
+
+  async function handleToggleRolePerm(
+    roleId: string,
+    currentPerms: string[],
+    permKey: string
+  ) {
+    if (!schoolId) return;
+    setError(null);
+    setFeedback(null);
+    const next = currentPerms.includes(permKey)
+      ? currentPerms.filter((k) => k !== permKey)
+      : [...currentPerms, permKey];
+    try {
+      await updateRolePermissions(schoolId, roleId, { permission_keys: next });
+      setFeedback("Role permissions updated.");
+      await queryClient.invalidateQueries({ queryKey: ["school", schoolId, "roles"] });
+      await queryClient.invalidateQueries({ queryKey: ["school", schoolId, "context"] });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to update permissions");
+    }
+  }
+
+  async function handleAssignGrant(event: FormEvent) {
+    event.preventDefault();
+    if (!schoolId || !grantMembershipId || !grantRoleId) return;
+    setError(null);
+    setFeedback(null);
+    try {
+      const target = membershipsQuery.data?.find(
+        (m) => m.membership_id === grantMembershipId
+      );
+      const existingGrants = (target?.grants ?? []).map((g) => ({
+        role_id: g.role_id,
+        campus_id: g.campus_id,
+        starts_on: g.starts_on,
+        ends_on: g.ends_on,
+      }));
+      await replaceMembershipGrants(schoolId, grantMembershipId, {
+        grants: [
+          ...existingGrants,
+          {
+            role_id: grantRoleId,
+            campus_id: grantCampusId || null,
+          },
+        ],
+      });
+      setFeedback("Scoped role grant assigned.");
+      await queryClient.invalidateQueries({ queryKey: ["school", schoolId, "memberships"] });
+      await queryClient.invalidateQueries({ queryKey: ["school", schoolId, "context"] });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to assign grant");
+    }
+  }
+
+  if (!schoolId) {
+    return (
+      <main className="mx-auto max-w-4xl px-4 py-8">
+        <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-600">
+          Select an active school in School Context first.
+        </div>
+      </main>
+    );
+  }
+
+  if (rolesQuery.error) {
+    return (
+      <main className="mx-auto max-w-4xl px-4 py-8">
+        <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-6 text-sm text-red-900">
+          <p className="font-semibold">Access Denied</p>
+          <p className="mt-1">
+            {rolesQuery.error instanceof Error ? rolesQuery.error.message : "Cannot view roles."}
+          </p>
+        </div>
+      </main>
+    );
+  }
+
+  const catalog = catalogQuery.data ?? [];
+  const roles = rolesQuery.data ?? [];
+  const staffMemberships = (membershipsQuery.data ?? []).filter(
+    (m) => m.context_type === "staff"
+  );
+
+  return (
+    <main className="mx-auto max-w-4xl space-y-6 px-4 py-8">
+      <header>
+        <p className="text-xs font-semibold uppercase tracking-wider text-emerald-700">
+          RBAC & Delegation
+        </p>
+        <h1 className="mt-1 text-2xl font-bold text-slate-900">Roles & Scoped Grants</h1>
+        <p className="mt-1 text-sm text-slate-600">
+          Create custom roles and assign campus-scoped grants. Delegation is capped by your own permissions.
+        </p>
+      </header>
+
+      {error ? (
+        <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-900">
+          {error}
+        </div>
+      ) : null}
+      {feedback ? (
+        <div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">
+          {feedback}
+        </div>
+      ) : null}
+
+      <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+        <h2 className="text-lg font-semibold text-slate-900">Create Custom Role</h2>
+        <form onSubmit={(e) => void handleCreateRole(e)} className="mt-4 space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label htmlFor="role-code" className="block text-xs font-medium text-slate-700">
+                Role Code (lowercase)
+              </label>
+              <input
+                id="role-code"
+                type="text"
+                required
+                pattern="[a-z][a-z0-9_-]*"
+                value={roleCode}
+                onChange={(e) => setRoleCode(e.target.value)}
+                placeholder="coordinator"
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label htmlFor="role-name" className="block text-xs font-medium text-slate-700">
+                Display Name
+              </label>
+              <input
+                id="role-name"
+                type="text"
+                required
+                value={roleName}
+                onChange={(e) => setRoleName(e.target.value)}
+                placeholder="Academic Coordinator"
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+          </div>
+
+          <div className="grid gap-2 sm:grid-cols-2">
+            {catalog.map((perm) => (
+              <label
+                key={perm.key}
+                className="flex items-start gap-2 rounded-lg border border-slate-200 p-2 text-xs"
+              >
+                <input
+                  type="checkbox"
+                  checked={selectedPerms.includes(perm.key)}
+                  onChange={() => togglePerm(perm.key)}
+                  className="mt-0.5"
+                />
+                <span>
+                  <span className="font-mono font-semibold text-slate-900">{perm.key}</span>
+                  <span className="block text-slate-600">{perm.label}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+
+          <button
+            type="submit"
+            className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800"
+          >
+            Create Role
+          </button>
+        </form>
+      </section>
+
+      <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+        <h2 className="text-lg font-semibold text-slate-900">School Roles</h2>
+        <div className="mt-4 space-y-4">
+          {roles.map((role) => (
+            <div key={role.id} className="rounded-lg border border-slate-200 p-4">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <span className="font-semibold text-slate-900">{role.name}</span>{" "}
+                  <span className="font-mono text-xs text-slate-500">({role.code})</span>
+                </div>
+                {role.is_system ? (
+                  <span className="rounded bg-slate-100 px-2 py-0.5 text-xs text-slate-600">
+                    system
+                  </span>
+                ) : null}
+              </div>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {catalog.map((perm) => {
+                  const active = role.permission_keys.includes(perm.key);
+                  return (
+                    <button
+                      key={perm.key}
+                      type="button"
+                      disabled={role.code === "owner"}
+                      onClick={() =>
+                        void handleToggleRolePerm(role.id, role.permission_keys, perm.key)
+                      }
+                      className={`rounded-md border px-2 py-1 font-mono text-xs transition ${
+                        active
+                          ? "border-emerald-600 bg-emerald-50 text-emerald-900"
+                          : "border-slate-200 bg-white text-slate-500 hover:bg-slate-50"
+                      } disabled:opacity-60`}
+                    >
+                      {perm.key}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+        <h2 className="text-lg font-semibold text-slate-900">Assign Scoped Staff Grant</h2>
+        <form onSubmit={(e) => void handleAssignGrant(e)} className="mt-4 grid gap-3 sm:grid-cols-3">
+          <select
+            required
+            value={grantMembershipId}
+            onChange={(e) => setGrantMembershipId(e.target.value)}
+            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+          >
+            <option value="">Select staff member...</option>
+            {staffMemberships.map((m) => (
+              <option key={m.membership_id} value={m.membership_id}>
+                {m.full_name} ({m.email ?? m.user_id})
+              </option>
+            ))}
+          </select>
+
+          <select
+            required
+            value={grantRoleId}
+            onChange={(e) => setGrantRoleId(e.target.value)}
+            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+          >
+            <option value="">Select role...</option>
+            {roles.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name} ({r.code})
+              </option>
+            ))}
+          </select>
+
+          <select
+            value={grantCampusId}
+            onChange={(e) => setGrantCampusId(e.target.value)}
+            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+          >
+            <option value="">All Campuses (School-wide)</option>
+            {(campusesQuery.data ?? []).map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name} ({c.code})
+              </option>
+            ))}
+          </select>
+
+          <div className="sm:col-span-3">
+            <button
+              type="submit"
+              className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800"
+            >
+              Add Grant
+            </button>
+          </div>
+        </form>
+      </section>
+    </main>
+  );
+}

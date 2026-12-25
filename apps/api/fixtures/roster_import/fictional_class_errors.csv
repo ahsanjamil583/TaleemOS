@@ -1,0 +1,5 @@
+admission_no,student_name,year,section,roll_no,guardian_ref,phone,gender,date_of_birth
+F701,Amina Tariq,2026-27,7-A,101,G701,03001234567,female,2013-04-12
+F701,Duplicate Admission,2026-27,7-A,104,G704,03001112233,male,2013-05-01
+F705,,2026-27,7-A,105,G705,invalid-phone,female,2013-06-10
+F706,=CMD("calc"),2026-27,99-Z,106,G706,+923009998877,male,2013-07-11
