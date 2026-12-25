@@ -17,8 +17,8 @@ const Admissions = lazy(() =>
 const PublicPage = lazy(() =>
   import("../features/admissions/Website").then((m) => ({ default: m.PublicPage }))
 );
-const HealthPage = lazy(() =>
-  import("../features/health/HealthPage").then((m) => ({ default: m.HealthPage }))
+const LandingPage = lazy(() =>
+  import("../features/marketing/LandingPage").then((m) => ({ default: m.LandingPage }))
 );
 const ApprovalsPage = lazy(() =>
   import("../features/office/ApprovalsPage").then((m) => ({ default: m.ApprovalsPage }))
@@ -208,6 +208,11 @@ function AppShell() {
       window.history.pushState({}, "", target);
     }
     setRoute(target);
+    // "/" is owned by the marketing page, which lives above this component.
+    // Without this the URL would change but AppShell would stay mounted.
+    if (target === "/") {
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    }
   }
 
   const serverMenuItems = contextQuery.data?.menu_items ?? [];
@@ -269,7 +274,6 @@ function AppShell() {
           </Card>
         ) : (
           <>
-            {route === "/" ? <HealthPage /> : null}
             {route === "/login" ? (
               <LoginPage onSuccess={() => navigate("/choose-school")} />
             ) : null}
@@ -313,12 +317,43 @@ function AppShell() {
   );
 }
 
+/**
+ * Tracks the current pathname at the top level.
+ *
+ * AppShell keeps its own route state, but the choice between the marketing
+ * page, the public school site and the application shell is made here — so
+ * this level has to re-render on history changes too, or navigating away from
+ * the landing page would leave it mounted.
+ */
+function usePathname(): string {
+  const [pathname, setPathname] = useState(() => window.location.pathname);
+  useEffect(() => {
+    const sync = () => setPathname(window.location.pathname);
+    window.addEventListener("popstate", sync);
+    return () => window.removeEventListener("popstate", sync);
+  }, []);
+  return pathname;
+}
+
+function navigateTop(path: string) {
+  if (window.location.pathname !== path) {
+    window.history.pushState({}, "", path);
+  }
+  window.dispatchEvent(new PopStateEvent("popstate"));
+}
+
 export function App() {
+  const pathname = usePathname();
+
   return (
     <QueryClientProvider client={queryClient}>
       <Suspense fallback={<LoadingSkeleton rows={5} />}>
-        {window.location.pathname.startsWith("/public/") ? (
-          <PublicPage slug={window.location.pathname.slice(8)} />
+        {pathname.startsWith("/public/") ? (
+          <PublicPage slug={pathname.slice(8)} />
+        ) : pathname === "/" ? (
+          // Marketing page: full-bleed, deliberately outside AppLayout so it
+          // renders without the application sidebar or a session lookup.
+          <LandingPage onNavigate={navigateTop} />
         ) : (
           <AppShell />
         )}
