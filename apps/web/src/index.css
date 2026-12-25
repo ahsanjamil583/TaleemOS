@@ -1,1 +1,65 @@
+@import "./styles/tokens.css";
 @import "tailwindcss";
+@import "./styles/utilities.css";
+
+@theme {
+  --color-canvas: var(--background);
+  --color-surface: var(--card-background);
+  --color-surface-secondary: var(--secondary-surface);
+  --color-surface-hover: var(--hover-background);
+
+  --color-sidebar: var(--sidebar-background);
+  --color-sidebar-secondary: var(--sidebar-secondary);
+  --color-sidebar-text: var(--sidebar-text);
+  --color-sidebar-muted: var(--sidebar-muted);
+
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-forest: var(--forest-green);
+  --color-sage: var(--sage-green);
+  --color-light-sage: var(--light-sage);
+  --color-soft-accent: var(--soft-accent);
+
+  --color-ink: var(--text-primary);
+  --color-ink-secondary: var(--text-secondary);
+  --color-ink-muted: var(--text-muted);
+
+  --color-edge: var(--border);
+
+  --color-status-success: var(--success);
+  --color-status-warning: var(--warning);
+  --color-status-error: var(--error);
+  --color-status-info: var(--info);
+
+  --font-sans: var(--font-sans);
+
+  --radius-card: var(--radius-card);
+  --radius-modal: var(--radius-modal);
+  --radius-button: var(--radius-button);
+  --radius-input: var(--radius-input);
+
+  --shadow-card-sm: var(--shadow-sm);
+  --shadow-card-md: var(--shadow-md);
+  --shadow-card-lg: var(--shadow-lg);
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--background);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow-x: hidden;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid var(--sage-green);
+    outline-offset: 2px;
+  }
+}

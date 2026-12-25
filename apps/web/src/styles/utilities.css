@@ -1,0 +1,189 @@
+/* ==========================================================================
+   TaleemOS Reusable Design System Utilities (UI01)
+   ========================================================================== */
+
+.t-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.t-page-heading {
+  font-size: clamp(1.75rem, 2.2vw, 2.125rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  color: var(--text-primary);
+}
+
+.t-section-heading {
+  font-size: clamp(1.125rem, 1.5vw, 1.375rem);
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text-primary);
+}
+
+.t-card-heading {
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--text-primary);
+}
+
+.t-stat-value {
+  font-size: clamp(1.75rem, 2.4vw, 2.25rem);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.t-card {
+  background-color: var(--card-background);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-sm);
+  padding: var(--space-6);
+  transition: box-shadow var(--transition-fast), border-color var(--transition-fast);
+}
+
+.t-card-featured {
+  background: var(--featured-gradient);
+  color: #ffffff;
+  border: none;
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-md);
+  padding: var(--space-6);
+}
+
+.t-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  background-color: var(--primary);
+  color: #ffffff;
+  border-radius: var(--radius-button);
+  padding: 10px 18px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  box-shadow: var(--shadow-sm);
+  transition: background-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.t-btn-primary:hover:not(:disabled) {
+  background-color: var(--primary-hover);
+  box-shadow: var(--shadow-md);
+}
+
+.t-btn-primary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.t-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  background-color: var(--card-background);
+  color: var(--primary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-button);
+  padding: 10px 18px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.t-btn-secondary:hover:not(:disabled) {
+  background-color: var(--soft-accent);
+  border-color: var(--light-sage);
+}
+
+.t-btn-destructive {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  background-color: var(--error);
+  color: #ffffff;
+  border-radius: var(--radius-button);
+  padding: 10px 18px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  transition: opacity var(--transition-fast);
+}
+
+.t-btn-destructive:hover:not(:disabled) {
+  opacity: 0.92;
+}
+
+.t-input {
+  width: 100%;
+  background-color: var(--secondary-surface);
+  color: var(--text-primary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-input);
+  padding: 10px 14px;
+  font-size: 0.875rem;
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast),
+    background-color var(--transition-fast);
+}
+
+.t-input:focus {
+  outline: none;
+  background-color: var(--card-background);
+  border-color: var(--sage-green);
+  box-shadow: 0 0 0 3px rgba(105, 140, 119, 0.22);
+}
+
+.t-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: var(--radius-pill);
+  padding: 3px 10px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.t-badge-success {
+  background-color: var(--success-bg);
+  color: var(--success-text);
+}
+
+.t-badge-warning {
+  background-color: var(--warning-bg);
+  color: var(--warning-text);
+}
+
+.t-badge-error {
+  background-color: var(--error-bg);
+  color: var(--error-text);
+}
+
+.t-badge-info {
+  background-color: var(--info-bg);
+  color: var(--info-text);
+}
+
+.t-badge-neutral {
+  background-color: var(--secondary-surface);
+  color: var(--text-secondary);
+}
+
+.t-focus-ring:focus-visible {
+  outline: 2px solid var(--sage-green);
+  outline-offset: 2px;
+}
+
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  .t-no-print {
+    display: none !important;
+  }
+}
