@@ -2,17 +2,18 @@ import calendar
 import csv
 import io
 import uuid
-from dataclasses import dataclass
-from datetime import date
+from dataclasses import dataclass, field
+from datetime import date, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.attendance.models import AttendanceMark, AttendanceRegister
+from app.modules.communications.models import CalendarEvent
 from app.modules.imports.parser import sanitize_csv_cell
 from app.modules.setup.models import ClassLevel, SchoolCalendar, SchoolSetting, Section
-from app.modules.students.models import Enrolment, Student
-from app.modules.tenancy.models import School
+from app.modules.students.models import Enrolment, Student, school_day
+from app.modules.tenancy.models import School, SchoolYear
 
 
 @dataclass(frozen=True)
@@ -48,24 +49,54 @@ class MonthlyRegisterReport:
     pupils: list[MonthlyPupilStats]
 
 
-def _count_expected_school_days(
-    year: int,
-    month_num: int,
-    working_days: list[str] | None,
-    holidays: list[dict] | None,
-) -> int:
-    allowed_weekdays = set(working_days or ["mon", "tue", "wed", "thu", "fri"])
-    holiday_dates = {
-        str(h.get("date")) for h in (holidays or []) if isinstance(h, dict) and h.get("date")
-    }
-    _, num_days = calendar.monthrange(year, month_num)
-    count = 0
-    for day in range(1, num_days + 1):
-        d = date(year, month_num, day)
-        weekday_code = d.strftime("%a").lower()[:3]
-        if weekday_code in allowed_weekdays and d.isoformat() not in holiday_dates:
-            count += 1
-    return count
+DEFAULT_WORKING_DAYS = ["mon", "tue", "wed", "thu", "fri"]
+
+
+@dataclass(frozen=True)
+class SchoolDays:
+    """The school years and calendars that decide whether a section has school on a day."""
+
+    years: dict[uuid.UUID, SchoolYear]
+    calendars: dict[tuple[uuid.UUID, uuid.UUID | None], SchoolCalendar]
+    # Holidays added on the school calendar, for the school, one campus or some classes.
+    closures: list[CalendarEvent] = field(default_factory=list)
+
+    def is_school_day(self, section: Section, day: date) -> bool:
+        year = self.years.get(section.school_year_id)
+        if year is None or not year.starts_on <= day <= year.ends_on:
+            return False
+        if any(
+            c.starts_on <= day <= c.ends_on
+            and (section.id in c.section_ids if c.section_ids else c.campus_id in (None, section.campus_id))
+            for c in self.closures
+        ):
+            return False
+        # A campus calendar replaces the school-wide one for that year.
+        cal = self.calendars.get((year.id, section.campus_id)) or self.calendars.get(
+            (year.id, None)
+        )
+        working_days = (cal.working_days if cal else None) or DEFAULT_WORKING_DAYS
+        holidays = {str(h.get("date")) for h in (cal.holidays if cal else []) if isinstance(h, dict)}
+        return day.strftime("%a").lower()[:3] in working_days and day.isoformat() not in holidays
+
+
+async def load_school_days(session: AsyncSession, school_id: uuid.UUID) -> SchoolDays:
+    years = await session.scalars(select(SchoolYear).where(SchoolYear.school_id == school_id))
+    calendars = await session.scalars(
+        select(SchoolCalendar).where(SchoolCalendar.school_id == school_id)
+    )
+    closures = await session.scalars(
+        select(CalendarEvent).where(
+            CalendarEvent.school_id == school_id,
+            CalendarEvent.event_type == "holiday",
+            CalendarEvent.status == "scheduled",
+        )
+    )
+    return SchoolDays(
+        years={y.id: y for y in years},
+        calendars={(c.school_year_id, c.campus_id): c for c in calendars},
+        closures=list(closures),
+    )
 
 
 async def build_monthly_register_report(
@@ -114,15 +145,10 @@ async def build_monthly_register_report(
     sec, cls = sec_row
     section_name = f"{cls.name} - {sec.name}"
 
-    cal = await session.scalar(
-        select(SchoolCalendar).where(SchoolCalendar.school_id == school_id)
-    )
-    expected_days = _count_expected_school_days(
-        year,
-        month_num,
-        cal.working_days if cal else None,
-        cal.holidays if cal else None,
-    )
+    calendar_days = await load_school_days(session, school_id)
+    month_days = [month_start + timedelta(days=n) for n in range(last_day)]
+    school_days = [d for d in month_days if calendar_days.is_school_day(sec, d)]
+    expected_days = len(school_days)
 
     registers = (
         await session.scalars(
@@ -138,7 +164,6 @@ async def build_monthly_register_report(
     ).all()
     register_ids = [r.id for r in registers]
     confirmed_sessions = len(registers)
-    missing_days = max(0, expected_days - confirmed_sessions)
 
     enrolments = (
         await session.execute(
@@ -154,6 +179,17 @@ async def build_monthly_register_report(
             .order_by(Enrolment.roll_no.asc(), Student.full_name.asc())
         )
     ).all()
+
+    # A register is missing only once its day has come and there was a pupil to mark.
+    today = await session.scalar(select(school_day(school_id)))
+    confirmed_dates = {r.register_date for r in registers}
+    missing_days = sum(
+        1
+        for d in school_days
+        if d <= today
+        and d not in confirmed_dates
+        and any(e.starts_on <= d and (e.ends_on is None or e.ends_on >= d) for e, _ in enrolments)
+    )
 
     marks_by_enr: dict[uuid.UUID, dict[str, int]] = {}
     totals: dict[str, int] = {"P": 0, "A": 0, "L": 0, "LV": 0, "H": 0}

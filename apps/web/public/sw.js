@@ -1,4 +1,5 @@
-const STATIC_CACHE = "taleemos-static-v1";
+// Bump the version to discard everything an earlier worker saved.
+const STATIC_CACHE = "taleemos-static-v2";
 
 self.addEventListener("install", (event) => {
   self.skipWaiting();
@@ -16,29 +17,42 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+async function save(key, response) {
+  if (response.ok) {
+    const copy = response.clone();
+    const cache = await caches.open(STATIC_CACHE);
+    await cache.put(key, copy);
+  }
+  return response;
+}
+
+// Pages: always the current version when online, the saved shell when offline.
+// Serving a saved page first would pair it with files from a different build.
+async function pageResponse(request) {
+  try {
+    return await save("/", await fetch(request));
+  } catch (error) {
+    const cached = await caches.match("/");
+    if (cached) return cached;
+    throw error;
+  }
+}
+
+// Built files carry a content hash in their name, so a saved copy is never stale.
+async function assetResponse(request) {
+  return (await caches.match(request)) ?? save(request, await fetch(request));
+}
+
 self.addEventListener("fetch", (event) => {
   const { request } = event;
-  if (request.method !== "GET") {
-    return;
-  }
   const url = new URL(request.url);
-  // Never cache API responses or cross-origin requests; static assets only.
-  if (url.origin !== self.location.origin || url.pathname.startsWith("/api/")) {
-    return;
-  }
+  if (request.method !== "GET" || url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith("/api/")) return; // Never cache API responses.
 
-  event.respondWith(
-    caches.match(request).then((cached) => {
-      const networkFetch = fetch(request)
-        .then((response) => {
-          if (response.ok) {
-            const copy = response.clone();
-            caches.open(STATIC_CACHE).then((cache) => cache.put(request, copy));
-          }
-          return response;
-        })
-        .catch(() => cached);
-      return cached || networkFetch;
-    })
-  );
+  if (request.mode === "navigate") {
+    event.respondWith(pageResponse(request));
+  } else if (url.pathname.startsWith("/assets/")) {
+    event.respondWith(assetResponse(request));
+  }
+  // Anything else goes straight to the network.
 });

@@ -4,6 +4,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from app.modules.registration.schemas import OwnerActivationResult
+
 
 class PlanSummary(BaseModel):
     id: uuid.UUID
@@ -24,7 +26,9 @@ class PlatformSchoolCreateRequest(BaseModel):
     subscription_status: Literal["trial", "active"] = "trial"
     owner_email: str = Field(min_length=5, max_length=255)
     owner_name: str = Field(min_length=2, max_length=200)
-    owner_password: str = Field(min_length=8, max_length=255)
+    # Leave unset: the owner then chooses a password through an activation link.
+    # Still accepted so existing API clients keep working.
+    owner_password: str | None = Field(default=None, min_length=8, max_length=255)
     reuse_existing_user: bool = False
 
 
@@ -38,6 +42,13 @@ class PlatformSchoolSummary(BaseModel):
     subscription_status: str | None
     trial_ends_on: date | None
     current_period_end: date | None
+    # The owner has not set a password yet, so a new link can be issued.
+    owner_activation_pending: bool = False
+
+
+class PlatformSchoolCreateResponse(PlatformSchoolSummary):
+    # Null when the owner can already sign in, so nothing needs activating.
+    owner_activation: OwnerActivationResult | None = None
 
 
 class PlatformSubscriptionUpdateRequest(BaseModel):

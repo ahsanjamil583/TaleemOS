@@ -3,7 +3,7 @@ from datetime import date, datetime, timezone
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, status
 from fastapi.responses import JSONResponse, PlainTextResponse, Response as FastAPIResponse
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import record_audit_event
@@ -15,6 +15,9 @@ from app.core.idempotency import (
 from app.core.outbox import enqueue_outbox_event
 from app.core.policy import has_permission, require_permission
 from app.core.tenancy import TenantContext, get_tenant_db
+from app.modules.approvals.decisions import decide_record
+from app.modules.approvals.service import active_policy, ask_approval
+from app.modules.attendance.leave import decide_student_leave, request_student_leave
 from app.modules.attendance.models import (
     AttendanceMark,
     AttendanceRegister,
@@ -24,6 +27,7 @@ from app.modules.attendance.models import (
 )
 from app.modules.attendance.reporting import (
     build_monthly_register_report,
+    load_school_days,
     render_monthly_csv,
     render_monthly_pdf,
 )
@@ -50,7 +54,7 @@ from app.modules.attendance.schemas import (
     UnsubmittedClassSummary,
 )
 from app.modules.guardians.models import Guardian, StudentGuardianLink
-from app.modules.setup.models import ClassLevel, SchoolCalendar, SchoolSetting, Section
+from app.modules.setup.models import ClassLevel, SchoolSetting, Section
 from app.modules.setup.schemas import AttendancePolicyValue
 from app.modules.staff.models import StaffProfile, TeachingAssignment
 from app.modules.students.models import Enrolment, Student
@@ -491,24 +495,9 @@ async def create_student_leave_request(
     ):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Permission denied")
 
-    student = await session.scalar(
-        select(Student).where(
-            Student.school_id == tenant.school_id, Student.id == body.student_id
-        )
+    leave = await request_student_leave(
+        session, tenant, body.student_id, body.starts_on, body.ends_on, body.reason
     )
-    if student is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Student not found")
-
-    leave = StudentLeaveRequest(
-        school_id=tenant.school_id,
-        student_id=student.id,
-        starts_on=body.starts_on,
-        ends_on=body.ends_on,
-        reason=body.reason.strip(),
-        status="pending",
-    )
-    session.add(leave)
-    await session.flush()
     return StudentLeaveSummary.model_validate(leave)
 
 
@@ -528,28 +517,12 @@ async def approve_student_leave_request(
     ):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Permission denied")
 
+    if not await decide_record(session, tenant, "student_leave_request", leave_id, True):
+        await decide_student_leave(session, tenant, leave_id, True)
     leave = await session.scalar(
-        select(StudentLeaveRequest).where(
-            StudentLeaveRequest.school_id == tenant.school_id,
-            StudentLeaveRequest.id == leave_id,
-        )
-    )
-    if leave is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Leave request not found")
-
-    leave.status = "approved"
-    leave.approved_by_user_id = tenant.user_id
-    leave.approved_at = datetime.now(timezone.utc)
-    await session.flush()
-
-    await record_audit_event(
-        session,
-        school_id=tenant.school_id,
-        actor_user_id=tenant.user_id,
-        actor_context=tenant.context_type,
-        action="student_leave.approved",
-        target_type="student_leave_request",
-        target_id=str(leave.id),
+        select(StudentLeaveRequest)
+        .where(StudentLeaveRequest.school_id == tenant.school_id, StudentLeaveRequest.id == leave_id)
+        .execution_options(populate_existing=True)
     )
     return StudentLeaveSummary.model_validate(leave)
 
@@ -819,7 +792,26 @@ async def submit_register_correction(
     policy = await _load_attendance_policy(session, tenant.school_id)
     can_approve = await has_permission(session, tenant, "attendance.correct")
 
-    if policy.require_correction_approval and not can_approve:
+    needs_approval = await active_policy(session, tenant.school_id, "attendance_change") is not None
+
+    if needs_approval or (policy.require_correction_approval and not can_approve):
+        # The lock makes a double click wait, so the second one finds the first.
+        await session.execute(
+            select(AttendanceRegister.id).where(AttendanceRegister.id == register.id).with_for_update()
+        )
+        changing = {record["enrolment_id"] for record in change_records}
+        for waiting in await session.scalars(
+            select(AttendanceRevision).where(
+                AttendanceRevision.school_id == tenant.school_id,
+                AttendanceRevision.register_id == register.id,
+                AttendanceRevision.action == "pending_approval",
+            )
+        ):
+            if changing & {change["enrolment_id"] for change in waiting.changes}:
+                raise HTTPException(
+                    status.HTTP_409_CONFLICT,
+                    "A correction for one of these students is already waiting for approval",
+                )
         revision = AttendanceRevision(
             school_id=tenant.school_id,
             register_id=register.id,
@@ -842,6 +834,7 @@ async def submit_register_correction(
             target_id=str(register.id),
             reason=body.reason.strip(),
         )
+        await ask_approval(session, tenant, "attendance_change", "attendance_revision", revision.id)
         counts_now: dict[str, int] = {}
         for m in marks:
             counts_now[m.status] = counts_now.get(m.status, 0) + 1
@@ -924,25 +917,89 @@ async def approve_register_correction(
     ),
 ) -> RegisterCorrectionResponse:
     session, tenant = tenant_db
-    register = await session.scalar(
-        select(AttendanceRegister).where(
-            AttendanceRegister.school_id == tenant.school_id,
-            AttendanceRegister.id == register_id,
-        )
-    )
-    if register is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Register not found")
-
     revision = await session.scalar(
-        select(AttendanceRevision).where(
+        select(AttendanceRevision.id).where(
             AttendanceRevision.school_id == tenant.school_id,
-            AttendanceRevision.register_id == register.id,
+            AttendanceRevision.register_id == register_id,
             AttendanceRevision.id == revision_id,
+            AttendanceRevision.action == "pending_approval",
         )
     )
-    if revision is None or revision.action != "pending_approval":
+    if revision is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Pending correction not found"
+        )
+    if not await decide_record(session, tenant, "attendance_revision", revision_id, True):
+        return await apply_correction(session, tenant, revision_id)
+
+    register = await session.scalar(
+        select(AttendanceRegister)
+        .where(AttendanceRegister.school_id == tenant.school_id, AttendanceRegister.id == register_id)
+        .execution_options(populate_existing=True)
+    )
+    revision = await session.scalar(
+        select(AttendanceRevision)
+        .where(AttendanceRevision.school_id == tenant.school_id, AttendanceRevision.id == revision_id)
+        .execution_options(populate_existing=True)
+    )
+    counts = {
+        mark: count
+        for mark, count in await session.execute(
+            select(AttendanceMark.status, func.count())
+            .where(AttendanceMark.school_id == tenant.school_id, AttendanceMark.register_id == register_id)
+            .group_by(AttendanceMark.status)
+        )
+    }
+    moved = [(c["old_status"] == "A", c["new_status"] == "A") for c in revision.changes]
+    waiting = revision.action == "pending_approval"
+    return RegisterCorrectionResponse(
+        id=register.id,
+        register_id=register.id,
+        state=register.state,
+        version=register.version,
+        pending_approval=waiting,
+        revision_id=revision.id,
+        counts=counts,
+        absence_events_created=0 if waiting else moved.count((False, True)),
+        absence_events_cancelled=0 if waiting else moved.count((True, False)),
+    )
+
+
+async def _waiting_correction(
+    session: AsyncSession, tenant: TenantContext, revision_id: uuid.UUID
+) -> tuple[AttendanceRegister, AttendanceRevision]:
+    revision = await session.scalar(
+        select(AttendanceRevision)
+        .where(AttendanceRevision.school_id == tenant.school_id, AttendanceRevision.id == revision_id)
+        .with_for_update()
+    )
+    if revision is None or revision.action != "pending_approval":
+        raise HTTPException(status.HTTP_409_CONFLICT, "This correction is no longer waiting for approval")
+    register = await session.scalar(
+        select(AttendanceRegister)
+        .where(AttendanceRegister.school_id == tenant.school_id, AttendanceRegister.id == revision.register_id)
+        .with_for_update()
+    )
+    return register, revision
+
+
+async def apply_correction(
+    session: AsyncSession, tenant: TenantContext, revision_id: uuid.UUID
+) -> RegisterCorrectionResponse:
+    """Put an approved correction into the register."""
+    register, revision = await _waiting_correction(session, tenant, revision_id)
+    current = {
+        str(enrolment_id): mark
+        for enrolment_id, mark in await session.execute(
+            select(AttendanceMark.enrolment_id, AttendanceMark.status).where(
+                AttendanceMark.school_id == tenant.school_id, AttendanceMark.register_id == register.id
+            )
+        )
+    }
+    if any(current.get(c["enrolment_id"]) != c["old_status"] for c in revision.changes):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Attendance was changed after this was sent. Reject it, and have the correction sent again",
         )
 
     counts_after, created_abs, cancelled_abs = await _apply_correction_changes(
@@ -973,6 +1030,23 @@ async def approve_register_correction(
         counts=counts_after,
         absence_events_created=created_abs,
         absence_events_cancelled=cancelled_abs,
+    )
+
+
+async def reject_correction(session: AsyncSession, tenant: TenantContext, revision_id: uuid.UUID) -> None:
+    """The register stays as it was."""
+    register, revision = await _waiting_correction(session, tenant, revision_id)
+    revision.action = "rejected"
+    await session.flush()
+    await record_audit_event(
+        session,
+        school_id=tenant.school_id,
+        actor_user_id=tenant.user_id,
+        actor_context=tenant.context_type,
+        action="attendance.correction_rejected",
+        target_type="attendance_register",
+        target_id=str(register.id),
+        metadata={"revision_id": str(revision.id)},
     )
 
 
@@ -1022,18 +1096,6 @@ async def get_principal_overview(
     ):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Permission denied")
 
-    weekday_code = target_date.strftime("%a").lower()[:3]
-    calendar = await session.scalar(
-        select(SchoolCalendar).where(SchoolCalendar.school_id == tenant.school_id)
-    )
-    is_school_day = True
-    if calendar is not None:
-        if weekday_code not in (calendar.working_days or []):
-            is_school_day = False
-        holiday_dates = {str(h.get("date")) for h in (calendar.holidays or []) if isinstance(h, dict)}
-        if target_date.isoformat() in holiday_dates:
-            is_school_day = False
-
     sections = (
         await session.execute(
             select(Section, ClassLevel)
@@ -1042,6 +1104,13 @@ async def get_principal_overview(
             .order_by(ClassLevel.sort_order.asc(), Section.name.asc())
         )
     ).all()
+
+    # Campuses and years can keep different calendars, so ask for each section.
+    calendar_days = await load_school_days(session, tenant.school_id)
+    open_sections = {
+        sec.id for sec, _ in sections if calendar_days.is_school_day(sec, target_date)
+    }
+    is_school_day = bool(open_sections) or not sections
 
     registers = (
         await session.scalars(
@@ -1061,6 +1130,8 @@ async def get_principal_overview(
         sec_name = f"{cls.name} - {sec.name}"
         reg = reg_by_section.get(sec.id)
         if reg is None:
+            if sec.id not in open_sections:
+                continue
             enr_rows = (
                 await session.scalars(
                     select(Enrolment.id).where(

@@ -13,6 +13,11 @@ class ConductCaseCreate(BaseModel):
     share_with_guardian: bool = False
 
 
+class ConductGuardianMessage(BaseModel):
+    guardian_summary: str = Field(max_length=2000)
+    share_with_guardian: bool
+
+
 class ConductActionCreate(BaseModel):
     action_taken: str = Field(min_length=3, max_length=300)
     follow_up_date: date | None = None
@@ -29,6 +34,7 @@ class ConductActionOut(BaseModel):
 class ConductCaseRestrictedOut(BaseModel):
     id: uuid.UUID
     student_id: uuid.UUID
+    student_name: str
     incident_date: date
     category: str
     private_narrative: str

@@ -93,7 +93,7 @@ class HttpWebhookDeliveryAdapter:
 
         body = {
             "event_id": str(event.id),
-            "school_id": str(event.school_id),
+            "school_id": str(event.school_id) if event.school_id else None,
             "event_type": event.event_type,
             "payload": event.payload or {},
         }

@@ -7,18 +7,21 @@ import {
   requestPasswordReset,
   verifySessionMfa,
 } from "./api";
+import { MfaEnrollment } from "./MfaEnrollment";
 
 interface LoginPageProps {
   onSuccess: () => void;
   onBackHome?: () => void;
+  onNavigate?: (path: string) => void;
 }
 
-export function LoginPage({ onSuccess, onBackHome }: LoginPageProps) {
+export function LoginPage({ onSuccess, onBackHome, onNavigate }: LoginPageProps) {
   const queryClient = useQueryClient();
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [mfaCode, setMfaCode] = useState("");
   const [needsMfa, setNeedsMfa] = useState(false);
+  const [needsEnrollment, setNeedsEnrollment] = useState(false);
   const [mode, setMode] = useState<"signin" | "invite" | "reset">("signin");
   const [inviteToken, setInviteToken] = useState("");
   const [invitePassword, setInvitePassword] = useState("");
@@ -29,6 +32,12 @@ export function LoginPage({ onSuccess, onBackHome }: LoginPageProps) {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  async function finish() {
+    await queryClient.cancelQueries();
+    queryClient.clear();
+    onSuccess();
+  }
+
   async function handleLoginSubmit(event: FormEvent) {
     event.preventDefault();
     setError(null);
@@ -36,12 +45,11 @@ export function LoginPage({ onSuccess, onBackHome }: LoginPageProps) {
     try {
       const session = await loginSession({ identifier, password });
       if (session.mfa_required && !session.mfa_verified) {
+        setNeedsEnrollment(Boolean(session.mfa_enrollment_required));
         setNeedsMfa(true);
         return;
       }
-      await queryClient.cancelQueries();
-      queryClient.clear();
-      onSuccess();
+      await finish();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Sign-in failed");
     } finally {
@@ -55,9 +63,7 @@ export function LoginPage({ onSuccess, onBackHome }: LoginPageProps) {
     setSubmitting(true);
     try {
       await verifySessionMfa({ code: mfaCode });
-      await queryClient.cancelQueries();
-      queryClient.clear();
-      onSuccess();
+      await finish();
     } catch (err) {
       setError(err instanceof Error ? err.message : "MFA verification failed");
     } finally {
@@ -69,6 +75,11 @@ export function LoginPage({ onSuccess, onBackHome }: LoginPageProps) {
     event.preventDefault();
     setError(null);
     setInfo(null);
+    // A parent's token was pasted here: open the form that accepts it.
+    if (onNavigate && inviteToken.trim().startsWith("tlm_ginv_")) {
+      onNavigate(`/parent-invite#token=${encodeURIComponent(inviteToken.trim())}`);
+      return;
+    }
     setSubmitting(true);
     try {
       const res = await redeemStaffInvitation(inviteToken, invitePassword);
@@ -93,7 +104,11 @@ export function LoginPage({ onSuccess, onBackHome }: LoginPageProps) {
       if (res.dev_reset_token) {
         setResetToken(res.dev_reset_token);
       }
-      setInfo("If an active account matches, a reset token has been issued.");
+      setInfo(
+        res.dev_reset_token
+          ? "Development mode: no message was sent. The reset token is filled in below."
+          : "If an active account matches, a reset token has been issued."
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Reset request failed");
     } finally {
@@ -213,7 +228,7 @@ export function LoginPage({ onSuccess, onBackHome }: LoginPageProps) {
         ) : null}
 
         {!needsMfa ? (
-          <div className="mt-4 flex gap-2 text-xs">
+          <div className="mt-4 flex flex-wrap gap-2 text-xs">
             <button
               type="button"
               onClick={() => setMode("signin")}
@@ -228,6 +243,15 @@ export function LoginPage({ onSuccess, onBackHome }: LoginPageProps) {
             >
               Accept Staff Invite
             </button>
+            {onNavigate ? (
+              <button
+                type="button"
+                onClick={() => onNavigate("/parent-invite")}
+                className="rounded-[var(--radius-button)] bg-surface-hover px-2.5 py-1 font-medium text-ink-secondary"
+              >
+                Accept Parent Invite
+              </button>
+            ) : null}
             <button
               type="button"
               onClick={() => setMode("reset")}
@@ -360,6 +384,8 @@ export function LoginPage({ onSuccess, onBackHome }: LoginPageProps) {
               {submitting ? "Signing in..." : "Sign In"}
             </button>
           </form>
+        ) : needsEnrollment ? (
+          <MfaEnrollment onVerified={finish} />
         ) : (
           <form onSubmit={(e) => void handleMfaSubmit(e)} className="mt-6 space-y-4">
             <div>
@@ -369,11 +395,11 @@ export function LoginPage({ onSuccess, onBackHome }: LoginPageProps) {
               <input
                 id="mfa-code"
                 type="text"
-                inputMode="numeric"
+                autoComplete="one-time-code"
                 required
                 value={mfaCode}
                 onChange={(e) => setMfaCode(e.target.value)}
-                placeholder="123456"
+                placeholder="6-digit or recovery code"
                 className="mt-1 w-full rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm focus:border-sage focus:outline-none focus:ring-2 focus:ring-sage/20"
               />
             </div>
@@ -387,12 +413,36 @@ export function LoginPage({ onSuccess, onBackHome }: LoginPageProps) {
           </form>
         )}
 
-        <aside className="mt-6 rounded-[var(--radius-button)] border border-edge bg-surface-secondary p-3 text-xs text-ink-secondary">
-          <p className="font-semibold text-ink-secondary">Local Dev Fixtures (Seeded):</p>
-          <p className="mt-1">Multi-school teacher: <code>multi.staff@example.test</code></p>
-          <p>Privileged owner (MFA): <code>owner.a@example.test</code> (code: <code>123456</code>)</p>
-          <p>Password: <code>TaleemOS!Dev123</code></p>
-        </aside>
+        {onNavigate && !needsMfa ? (
+          <nav
+            aria-label="Other options"
+            className="mt-6 flex flex-wrap gap-x-5 gap-y-2 border-t border-edge pt-4 text-xs font-medium text-primary"
+          >
+            {[
+              ["/register-school", "Register your school"],
+              ["/registration-status", "Track an application"],
+              ["/admin/login", "Platform operator sign-in"],
+            ].map(([path, label]) => (
+              <button
+                key={path}
+                type="button"
+                onClick={() => onNavigate(path)}
+                className="hover:underline"
+              >
+                {label}
+              </button>
+            ))}
+          </nav>
+        ) : null}
+
+        {import.meta.env.DEV ? (
+          <aside className="mt-6 rounded-[var(--radius-button)] border border-edge bg-surface-secondary p-3 text-xs text-ink-secondary">
+            <p className="font-semibold text-ink-secondary">Local Dev Fixtures (Seeded):</p>
+            <p className="mt-1">Multi-school teacher: <code>multi.staff@example.test</code></p>
+            <p>Owner (two-factor): <code>owner.a@example.test</code></p>
+            <p>Password: <code>TaleemOS!Dev123</code></p>
+          </aside>
+        ) : null}
         </div>
       </section>
     </main>

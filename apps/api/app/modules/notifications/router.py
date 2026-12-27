@@ -10,6 +10,7 @@ from app.core.audit import record_audit_event
 from app.core.policy import has_permission
 from app.core.tenancy import TenantContext, get_tenant_db
 from app.modules.guardians.models import Guardian
+from app.modules.notifications.messages import MESSAGE_PURPOSES
 from app.modules.notifications.models import (
     ConsentHistory,
     GuardianPreference,
@@ -33,11 +34,9 @@ from app.modules.notifications.schemas import (
 )
 from app.modules.notifications.service import (
     dispatch_pending_attendance_events,
-    extract_placeholders,
     is_within_quiet_hours,
     render_safe_text,
     resolve_eligible_channel,
-    validate_template_placeholders,
     verify_callback_signature,
 )
 from app.modules.setup.models import SchoolSetting
@@ -161,6 +160,7 @@ async def upsert_message_template(
         tpl.updated_by_user_id = tenant.user_id
 
     await session.flush()
+    await session.refresh(tpl)  # an update leaves updated_at to be read back from the database
     return MessageTemplateSummary.model_validate(tpl)
 
 
@@ -185,16 +185,10 @@ async def publish_message_template(
     if tpl is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Template not found")
 
-    errors = validate_template_placeholders(tpl.subject, tpl.body, list(tpl.required_placeholders))
-    if errors:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="; ".join(errors),
-        )
-
     tpl.status = "published"
     tpl.updated_by_user_id = tenant.user_id
     await session.flush()
+    await session.refresh(tpl)
 
     await record_audit_event(
         session,
@@ -230,21 +224,6 @@ async def preview_message_template(
     )
     if tpl is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Template not found")
-
-    errors = validate_template_placeholders(tpl.subject, tpl.body, list(tpl.required_placeholders))
-    if errors:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="; ".join(errors),
-        )
-
-    used_vars = extract_placeholders(tpl.subject) | extract_placeholders(tpl.body)
-    missing_values = sorted(used_vars - set(body.variables.keys()))
-    if missing_values:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail=f"Missing preview variable values: {', '.join(missing_values)}",
-        )
 
     school = await session.scalar(select(School).where(School.id == tenant.school_id))
     assert school is not None
@@ -394,6 +373,7 @@ async def update_guardian_preferences(
 
     prefs.updated_by_user_id = tenant.user_id
     await session.flush()
+    await session.refresh(prefs)
 
     await record_audit_event(
         session,
@@ -463,7 +443,10 @@ async def list_notification_deliveries(
 ) -> list[NotificationDeliverySummary]:
     session, tenant = tenant_db
     await _require_template_manage(session, tenant)
-    stmt = select(NotificationDelivery).where(NotificationDelivery.school_id == tenant.school_id)
+    stmt = select(NotificationDelivery).where(
+        NotificationDelivery.school_id == tenant.school_id,
+        NotificationDelivery.purpose.not_in(MESSAGE_PURPOSES),  # written messages have their own list
+    )
     if status_filter:
         stmt = stmt.where(NotificationDelivery.status == status_filter)
     rows = (await session.scalars(stmt.order_by(NotificationDelivery.created_at.desc()).limit(100))).all()
@@ -486,6 +469,7 @@ async def reconcile_notification_delivery(
         select(NotificationDelivery).where(
             NotificationDelivery.school_id == tenant.school_id,
             NotificationDelivery.id == delivery_id,
+            NotificationDelivery.purpose.not_in(MESSAGE_PURPOSES),
         )
     )
     if delivery is None:
@@ -528,6 +512,7 @@ async def retry_notification_delivery(
         select(NotificationDelivery).where(
             NotificationDelivery.school_id == tenant.school_id,
             NotificationDelivery.id == delivery_id,
+            NotificationDelivery.purpose.not_in(MESSAGE_PURPOSES),
         )
     )
     if delivery is None:

@@ -144,7 +144,7 @@ export function FilesGovernancePage() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <label className="cursor-pointer rounded-lg border border-edge bg-white px-3 py-2 text-xs font-semibold text-ink hover:bg-surface-secondary">
+          <label className="cursor-pointer rounded-[var(--radius-input)] border border-edge bg-white px-3 py-2 text-xs font-semibold text-ink hover:bg-surface-secondary">
             Upload File
             <input type="file" onChange={handleFilePick} className="hidden" />
           </label>
@@ -152,7 +152,7 @@ export function FilesGovernancePage() {
             type="button"
             disabled={exportMut.isPending}
             onClick={() => exportMut.mutate()}
-            className="rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white"
+            className="rounded-[var(--radius-button)] bg-primary px-3 py-2 text-xs font-semibold text-white"
           >
             Create Portability Export
           </button>
@@ -160,12 +160,12 @@ export function FilesGovernancePage() {
       </header>
 
       {error ? (
-        <div role="alert" className="rounded-lg border border-rose-200 bg-[var(--error-bg)] px-4 py-2.5 text-sm text-[var(--error-text)]">
+        <div role="alert" className="rounded-[var(--radius-button)] border border-status-error bg-[var(--error-bg)] px-4 py-2.5 text-sm text-[var(--error-text)]">
           {error}
         </div>
       ) : null}
       {banner ? (
-        <div role="status" className="rounded-lg border border-emerald-200 bg-[var(--success-bg)] px-4 py-2.5 text-sm text-[var(--success-text)]">
+        <div role="status" className="rounded-[var(--radius-button)] border border-light-sage bg-[var(--success-bg)] px-4 py-2.5 text-sm text-[var(--success-text)]">
           {banner}
         </div>
       ) : null}
@@ -212,14 +212,14 @@ export function FilesGovernancePage() {
                       <button
                         type="button"
                         onClick={() => void handleDownloadExport(job.id)}
-                        className="rounded bg-slate-900 px-2.5 py-1 text-white"
+                        className="rounded bg-primary px-2.5 py-1 text-white"
                       >
                         Download ZIP
                       </button>
                       <button
                         type="button"
                         onClick={() => revokeMut.mutate(job.id)}
-                        className="rounded border border-rose-300 px-2.5 py-1 text-rose-700"
+                        className="rounded border border-status-error px-2.5 py-1 text-status-error-text"
                       >
                         Revoke
                       </button>
@@ -260,7 +260,7 @@ export function FilesGovernancePage() {
                       days: Number(retentionDays[pol.category] ?? pol.retention_days),
                     })
                   }
-                  className="rounded bg-slate-900 px-2 py-1 text-white"
+                  className="rounded bg-primary px-2 py-1 text-white"
                 >
                   Save
                 </button>

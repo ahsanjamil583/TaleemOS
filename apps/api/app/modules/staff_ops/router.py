@@ -1,11 +1,13 @@
 import uuid
 from datetime import date
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.policy import require_permission
-from app.core.tenancy import TenantContext
+from app.core.policy import require_permission, writable
+from app.core.tenancy import TenantContext, get_tenant_db
+from app.modules.approvals.decisions import decide_record
+from app.modules.payroll.service import own_staff_ids
 from app.modules.staff_ops import schemas as s
 from app.modules.staff_ops import service
 
@@ -65,10 +67,35 @@ async def get_leave_balance(
     )
 
 
+@router.get("/my-leave", response_model=s.MyLeaveOut, operation_id="getMyLeave")
+async def get_my_leave(year: int | None = None, tenant_db: tuple[AsyncSession, TenantContext] = Depends(get_tenant_db)):
+    db, actor = tenant_db
+    return await service.my_leave(db, actor, year or date.today().year)
+
+
+@router.post("/my-leave", response_model=s.StaffLeaveRequestOut, status_code=201, operation_id="requestMyLeave")
+async def request_my_leave(
+    body: s.MyLeaveCreate, tenant_db: tuple[AsyncSession, TenantContext] = Depends(get_tenant_db)
+):
+    db, actor = tenant_db
+    await writable(db, actor.school_id)
+    return await service.ask_my_leave(db, actor, body)
+
+
+@router.post("/my-leave/{request_id}/withdraw", response_model=s.StaffLeaveRequestOut, operation_id="withdrawMyLeave")
+async def withdraw_my_leave(
+    request_id: uuid.UUID, tenant_db: tuple[AsyncSession, TenantContext] = Depends(get_tenant_db)
+):
+    db, actor = tenant_db
+    await writable(db, actor.school_id)
+    return await service.withdraw_my_leave(db, actor, request_id)
+
+
 @router.post("/leave-requests", response_model=s.StaffLeaveRequestOut)
 async def submit_leave_request(
     body: s.StaffLeaveRequestCreate,
-    tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("staff.read")),
+    # For someone else. Everyone asks for their own through /my-leave.
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("staff.manage")),
 ):
     db, actor = tenant_db
     row = await service.submit_leave_request(db, actor, body)
@@ -90,7 +117,13 @@ async def approve_leave_request(
     tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("staff.manage")),
 ):
     db, actor = tenant_db
-    row = await service.approve_leave_request(db, actor, request_id)
+    if not await decide_record(db, actor, "staff_leave_request", request_id, True):
+        # No approval rule: the school's managers decide, but never on their own leave.
+        leave = await service.get_leave_request(db, actor.school_id, request_id)
+        if leave.staff_id in await own_staff_ids(db, actor):
+            raise HTTPException(403, "This is your own leave, so someone else must approve it")
+        await service.approve_leave_request(db, actor, request_id)
+    row = await service.get_leave_request(db, actor.school_id, request_id)
     await db.commit()
     return row
 

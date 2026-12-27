@@ -5,7 +5,6 @@ import uuid
 import zipfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse
@@ -21,6 +20,7 @@ from app.core.idempotency import (
 from app.core.outbox import enqueue_outbox_event
 from app.core.policy import has_permission, require_permission
 from app.core.tenancy import TenantContext, get_tenant_db
+from app.modules.files.download import file_response
 from app.modules.files.models import AuditEvent, ExportJob, RetentionPolicy, StoredFile
 from app.modules.platform.schemas import DeadLetterEventSummary
 from app.workers.models import OutboxEvent
@@ -177,12 +177,7 @@ async def download_school_file(
             detail="File is quarantined or rejected and cannot be downloaded",
         )
 
-    settings = request.app.state.settings
-    approved_path = Path(settings.local_storage_root) / "approved" / record.storage_key
-    if not approved_path.is_file():
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Stored object missing")
-
-    content = approved_path.read_bytes()
+    response = file_response(record, request.app.state.settings)
     await record_audit_event(
         session,
         school_id=tenant.school_id,
@@ -194,19 +189,7 @@ async def download_school_file(
         metadata={"filename": record.original_filename},
     )
 
-    ascii_name = (
-        record.original_filename.encode("ascii", errors="ignore").decode("ascii").replace('"', "_")
-        or "download"
-    )
-    utf8_name = quote(record.original_filename, safe="")
-    return Response(
-        content=content,
-        media_type=record.detected_content_type,
-        headers={
-            "Content-Disposition": f'attachment; filename="{ascii_name}"; filename*=UTF-8\'\'{utf8_name}',
-            "X-Content-Type-Options": "nosniff",
-        },
-    )
+    return response
 
 
 @router.get(
@@ -553,6 +536,7 @@ async def upsert_retention_policy(
         row.retention_days = body.retention_days
         row.updated_by_user_id = tenant.user_id
     await session.flush()
+    await session.refresh(row)
 
     await record_audit_event(
         session,

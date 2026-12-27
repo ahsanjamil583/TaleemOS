@@ -73,7 +73,7 @@ export function RolloverPage() {
       </header>
 
       {banner ? (
-        <div className="rounded-lg border border-sky-200 bg-sky-50 px-4 py-2.5 text-sm text-sky-900">
+        <div className="rounded-[var(--radius-button)] border border-status-info bg-status-info-bg px-4 py-2.5 text-sm text-status-info-text">
           {banner}
         </div>
       ) : null}
@@ -85,12 +85,12 @@ export function RolloverPage() {
             value={batchKey}
             onChange={(e) => setBatchKey(e.target.value)}
             placeholder="Batch key"
-            className="rounded-lg border border-edge px-3 py-1.5 text-xs"
+            className="rounded-[var(--radius-input)] border border-edge px-3 py-1.5 text-xs"
           />
           <select
             value={sourceYearId}
             onChange={(e) => setSourceYearId(e.target.value)}
-            className="rounded-lg border border-edge px-2 py-1.5 text-xs"
+            className="rounded-[var(--radius-input)] border border-edge px-2 py-1.5 text-xs"
           >
             <option value="">Source year...</option>
             {(yearsQuery.data ?? []).map((y) => (
@@ -100,7 +100,7 @@ export function RolloverPage() {
           <select
             value={targetYearId}
             onChange={(e) => setTargetYearId(e.target.value)}
-            className="rounded-lg border border-edge px-2 py-1.5 text-xs"
+            className="rounded-[var(--radius-input)] border border-edge px-2 py-1.5 text-xs"
           >
             <option value="">Target year...</option>
             {(yearsQuery.data ?? []).map((y) => (
@@ -111,7 +111,7 @@ export function RolloverPage() {
             type="button"
             disabled={!batchKey || !sourceYearId || !targetYearId || previewMut.isPending}
             onClick={() => previewMut.mutate()}
-            className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
+            className="rounded-[var(--radius-button)] bg-primary px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
           >
             Preview Batch
           </button>
@@ -132,7 +132,7 @@ export function RolloverPage() {
                 <button
                   type="button"
                   onClick={() => commitMut.mutate(b.id)}
-                  className="rounded bg-slate-900 px-2.5 py-1 text-white"
+                  className="rounded bg-primary px-2.5 py-1 text-white"
                 >
                   Commit Batch
                 </button>
@@ -141,7 +141,7 @@ export function RolloverPage() {
                 <button
                   type="button"
                   onClick={() => reverseMut.mutate(b.id)}
-                  className="rounded border border-rose-300 bg-[var(--error-bg)] px-2.5 py-1 text-rose-700"
+                  className="rounded border border-status-error bg-[var(--error-bg)] px-2.5 py-1 text-status-error-text"
                 >
                   Reverse Rollover
                 </button>

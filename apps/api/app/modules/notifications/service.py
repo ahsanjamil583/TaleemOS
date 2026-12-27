@@ -1,6 +1,5 @@
 import hashlib
 import hmac
-import string
 import uuid
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
@@ -9,63 +8,13 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.guardians.models import Guardian, StudentGuardianLink
+from app.modules.notifications.messages import fill_in
 from app.modules.notifications.models import GuardianPreference, NotificationDelivery
 from app.modules.setup.schemas import NotificationPolicyValue
 from app.modules.students.models import Student
 from app.workers.models import OutboxEvent
 
 SENSITIVE_FIELDS = frozenset({"student_name", "marks", "balance", "medical_notes"})
-ALLOWED_PLACEHOLDERS = frozenset(
-    {
-        "school_name",
-        "student_name",
-        "section_name",
-        "date",
-        "due_date",
-        "amount",
-        "balance",
-        "marks",
-        "status",
-        "portal_url",
-        "medical_notes",
-    }
-)
-
-
-def extract_placeholders(text: str | None) -> set[str]:
-    if not text:
-        return set()
-    fields: set[str] = set()
-    try:
-        for _, field_name, _, _ in string.Formatter().parse(text):
-            if field_name is not None:
-                cleaned = field_name.strip()
-                if not cleaned or not cleaned.isidentifier():
-                    raise ValueError(f"Invalid placeholder syntax: {{{field_name}}}")
-                fields.add(cleaned)
-    except ValueError:
-        raise
-    return fields
-
-
-def validate_template_placeholders(
-    subject: str | None, body: str, required_placeholders: list[str]
-) -> list[str]:
-    """Return list of validation errors; empty list means valid."""
-    errors: list[str] = []
-    try:
-        used = extract_placeholders(subject) | extract_placeholders(body)
-    except ValueError as exc:
-        return [str(exc)]
-
-    unknown = sorted(used - ALLOWED_PLACEHOLDERS)
-    if unknown:
-        errors.append(f"Unsupported placeholders: {', '.join(unknown)}")
-
-    missing_required = sorted(set(required_placeholders) - used)
-    if missing_required:
-        errors.append(f"Missing required placeholders: {', '.join(missing_required)}")
-    return errors
 
 
 def is_channel_consented(prefs: GuardianPreference, channel: str) -> bool:
@@ -135,7 +84,7 @@ def render_safe_text(
                     safe_vars[field] = (
                         "[پورٹل میں دیکھیں]" if locale == "ur" else "[view in portal]"
                     )
-    return text.format_map(safe_vars)
+    return fill_in(text, safe_vars)
 
 
 def compute_callback_signature(

@@ -36,12 +36,12 @@ export function AuditLogPage() {
           value={actionFilter}
           onChange={(e) => setActionFilter(e.target.value)}
           placeholder="Filter by action (e.g. student.created)"
-          className="rounded-lg border border-edge px-3 py-1.5 text-sm"
+          className="rounded-[var(--radius-input)] border border-edge px-3 py-1.5 text-sm"
         />
       </header>
 
       {auditQuery.isError ? (
-        <div role="alert" className="rounded-lg border border-rose-200 bg-[var(--error-bg)] p-4 text-sm text-[var(--error-text)]">
+        <div role="alert" className="rounded-[var(--radius-button)] border border-status-error bg-[var(--error-bg)] p-4 text-sm text-[var(--error-text)]">
           Failed to load audit events: {auditQuery.error instanceof Error ? auditQuery.error.message : "Error"}
         </div>
       ) : null}
@@ -57,7 +57,7 @@ export function AuditLogPage() {
               <th className="px-4 py-3 font-medium">Metadata</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-edge">
             {(auditQuery.data ?? []).map((ev) => (
               <tr key={ev.id}>
                 <td className="whitespace-nowrap px-4 py-2.5 text-ink-secondary">

@@ -74,16 +74,16 @@ export function FeaturedCard({
       <div className="flex items-start justify-between gap-2">
         <div>
           {eyebrow ? (
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-white/80">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-white">
               {eyebrow}
             </p>
           ) : null}
-          <h3 className="text-sm font-medium text-white/95">{title}</h3>
+          <h3 className="text-sm font-medium text-white">{title}</h3>
         </div>
         {action}
       </div>
       <div className="text-3xl font-semibold tracking-tight tabular-nums">{value}</div>
-      {subtitle ? <p className="text-xs text-white/85">{subtitle}</p> : null}
+      {subtitle ? <p className="text-xs text-white">{subtitle}</p> : null}
     </div>
   );
 }

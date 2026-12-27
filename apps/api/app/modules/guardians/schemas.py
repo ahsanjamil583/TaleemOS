@@ -44,13 +44,34 @@ class LinkRevokeRequest(BaseModel):
 
 
 class GuardianInvitationCreateRequest(BaseModel):
-    channel: Literal["phone", "email"] = "phone"
-    target_contact: str = Field(min_length=3, max_length=255)
+    # The contact always comes from the guardian's own record.
     expires_in_hours: int = Field(default=72, ge=1, le=720)
 
 
 class GuardianInvitationRedeemRequest(BaseModel):
     token: str = Field(min_length=10, max_length=256)
+
+
+class GuardianInvitationPreview(BaseModel):
+    """What a parent sees before choosing a password."""
+
+    school_name: str
+    guardian_name: str
+    login_identifier: str
+    # True: the parent proves the account is theirs with its current password.
+    has_account: bool
+
+
+class GuardianInvitationAcceptRequest(BaseModel):
+    token: str = Field(min_length=10, max_length=256)
+    password: str = Field(min_length=8, max_length=255)
+
+
+class GuardianInvitationAcceptResponse(BaseModel):
+    school_id: uuid.UUID
+    school_name: str
+    login_identifier: str
+    account_created: bool
 
 
 class StudentGuardianLinkSummary(BaseModel):

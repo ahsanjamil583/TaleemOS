@@ -10,8 +10,7 @@ from starlette.concurrency import run_in_threadpool
 from app.core.idempotency import compute_request_hash
 from app.core.outbox import enqueue_outbox_event
 from app.modules.approvals.models import ApprovalRequest
-from app.modules.approvals.schemas import ApprovalRequestCreateRequest
-from app.modules.approvals.service import open_request
+from app.modules.approvals.service import ask_approval
 from app.modules.files.scanner import quarantine_and_scan_file
 from app.modules.setup.models import Section, ClassLevel
 from app.modules.students.schemas import StudentCreateRequest, EnrolmentCreateRequest
@@ -227,8 +226,9 @@ async def review(db,actor,uid,body):
             raise HTTPException(409,"Required documents missing")
         if row.assessment_at and (row.assessment_at>datetime.now(timezone.utc) or not row.assessment_note):
             raise HTTPException(409,"Complete the scheduled assessment first")
-        req = await open_request(db,actor,ApprovalRequestCreateRequest(domain="admissions",
-            target_type="application",target_id=str(uid)),row.version)
+        req = await ask_approval(db,actor,"admissions","application",uid,version=row.version)
+        if req is None:
+            raise HTTPException(404,"No active approval policy for domain 'admissions'")
         row.request_id = req.id
         await audit(db,sid,actor,"application.review",uid)
 

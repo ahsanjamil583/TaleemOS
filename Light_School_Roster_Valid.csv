@@ -1,0 +1,6 @@
+admission_no,student_name,year,section,roll_no,phone,gender,date_of_birth
+TEST-001,Ali Hamza,Academic Year 2026-27,Grade 7 Section A,101,TEST_CONTACT_001,Male,2014-05-12
+TEST-002,Ayesha Noor,Academic Year 2026-27,Grade 7 Section A,102,TEST_CONTACT_002,Female,2014-08-23
+TEST-003,Hassan Raza,Academic Year 2026-27,Grade 7 Section A,103,TEST_CONTACT_003,Male,2014-11-04
+TEST-004,Fatima Zahra,Academic Year 2026-27,Grade 7 Section B,101,TEST_CONTACT_004,Female,2014-02-17
+TEST-005,Zain Ahmed,Academic Year 2026-27,Grade 7 Section B,102,TEST_CONTACT_005,Male,2014-09-30

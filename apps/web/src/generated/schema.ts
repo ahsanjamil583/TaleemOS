@@ -9,6 +9,17 @@ export interface AccountsQueueOut {
   unmatched_bank_settlements: number;
 }
 
+export interface ActivationRequest {
+  password: string;
+  token: string;
+}
+
+export interface ActivationResponse {
+  activated: boolean;
+  login_identifier: string;
+  school_slug: string;
+}
+
 export interface Admission {
   admission_no: string;
   expected_version: number;
@@ -28,6 +39,11 @@ export interface ApprovalDecisionInput {
   decision: "approved" | "rejected" | "returned";
   expected_step?: number | null;
   expected_target_version: number;
+}
+
+export interface ApprovalFact {
+  label: string;
+  value: string;
 }
 
 export interface ApprovalPolicyCreateRequest {
@@ -53,39 +69,56 @@ export interface ApprovalPolicySummary {
   version: number;
 }
 
-export interface ApprovalRequestCreateRequest {
-  domain: "results" | "admissions" | "leave" | "attendance_change" | "discount" | "expense" | "announcement";
-  payload?: Record<string, unknown>;
-  target_id: string;
-  target_type: string;
-}
-
-export interface ApprovalRequestResubmitInput {
-  payload?: Record<string, unknown>;
-}
-
 export interface ApprovalRequestSummary {
+  can_decide: boolean;
+  can_resubmit: boolean;
+  can_return: boolean;
+  cannot_decide_reason: string | null;
   created_at: string;
   current_step: number;
   domain: string;
   expires_at: string;
+  facts: Array<ApprovalFact>;
   id: string;
-  payload: Record<string, unknown>;
-  policy_id: string;
-  policy_version: number;
-  requester_user_id: string;
-  school_id: string;
+  nobody_can_decide: boolean;
+  policy_name: string;
+  requester_name: string;
+  sent_by_me: boolean;
+  stages: Array<ApprovalStage>;
   status: string;
   target_id: string;
   target_type: string;
   target_version: number;
+  title: string;
   total_steps: number;
+}
+
+export interface ApprovalSetupOut {
+  roles: Array<ApproverRole>;
+  waiting_without_rule: Record<string, unknown>;
+}
+
+export interface ApprovalStage {
+  approver_names: Array<string>;
+  comment: string | null;
+  decided_at: string | null;
+  decided_by: string | null;
+  role_name: string;
+  state: "current" | "later" | "not_needed" | "approved" | "rejected" | "returned";
+  step_order: number;
 }
 
 export interface ApprovalStepSpec {
   permission_key: string;
   role_code: string;
   step_order: number;
+}
+
+export interface ApproverRole {
+  people: Array<string>;
+  permission_key: string;
+  role_code: string;
+  role_name: string;
 }
 
 export interface Assessment {
@@ -132,6 +165,15 @@ export interface AssessmentOut {
   weight_percent: string;
 }
 
+export interface AssessmentWeight {
+  assessment_id: string;
+  weight_percent: number | string;
+}
+
+export interface AssessmentWeightsUpdate {
+  weights: Array<AssessmentWeight>;
+}
+
 export interface AssetMaintenanceCreate {
   cost_paisa?: number;
   issue: string;
@@ -151,6 +193,13 @@ export interface Assignment {
   expected_version: number;
   follow_up: string | null;
   owner_id: string | null;
+}
+
+export interface AttachmentOut {
+  content_type: string;
+  id: string;
+  name: string;
+  size_bytes: number;
 }
 
 export interface AttendanceHistory {
@@ -248,25 +297,35 @@ export interface BulkDocumentBatchRequest {
 }
 
 export interface CalendarEventCreateRequest {
+  audience?: "everyone" | "parents" | "staff" | "teachers";
   campus_id?: string | null;
   description?: string | null;
+  ends_at?: string | null;
   ends_on: string;
   event_type: "holiday" | "exam" | "event" | "trip" | "meeting" | "fee_deadline";
-  section_id?: string | null;
+  notify?: boolean;
+  section_ids?: Array<string>;
+  starts_at?: string | null;
   starts_on: string;
   title: string;
 }
 
 export interface CalendarEventSummary {
-  campus_id: string | null;
-  description: string | null;
+  audience?: "everyone" | "parents" | "staff" | "teachers";
+  campus_id?: string | null;
+  can_manage?: boolean;
+  description?: string | null;
+  ends_at?: string | null;
   ends_on: string;
   event_type: string;
+  goes_to: string;
   id: string;
   school_id: string;
-  section_id: string | null;
+  section_ids?: Array<string>;
+  source?: "event" | "school_holiday" | "homework" | "trip" | "meeting";
+  starts_at?: string | null;
   starts_on: string;
-  status: string;
+  status?: string;
   title: string;
 }
 
@@ -368,39 +427,80 @@ export interface CertificateIssueRequest {
 }
 
 export interface CircularCreateRequest {
+  attachment_ids?: Array<string>;
+  audience?: "everyone" | "parents" | "staff" | "teachers";
   body: string;
   campus_id?: string | null;
+  draft?: boolean;
   locale?: "en" | "ur";
+  priority?: "normal" | "important" | "urgent";
+  publish_at?: string | null;
   requires_acknowledgement?: boolean;
-  section_id?: string | null;
+  section_ids?: Array<string>;
   title: string;
+}
+
+export interface CircularRecipientOut {
+  acknowledged_at: string | null;
+  detail: string;
+  has_login: boolean;
+  kind: "parent" | "staff";
+  name: string;
 }
 
 export interface CircularSummary {
   acknowledged_by_me?: boolean;
-  acknowledgement_count: number;
+  acknowledgement_count?: number;
+  attachments: Array<AttachmentOut>;
+  audience: "everyone" | "parents" | "staff" | "teachers";
   body: string;
   campus_id: string | null;
+  can_manage?: boolean;
+  change_waiting?: boolean;
   created_at: string;
+  for_me?: boolean;
+  goes_to: string;
   id: string;
   locale: string;
+  priority: "normal" | "important" | "urgent";
+  published_at: string | null;
+  recipient_count?: number;
   requires_acknowledgement: boolean;
+  scheduled: boolean;
   school_id: string;
-  section_id: string | null;
+  section_ids: Array<string>;
   status: string;
   title: string;
   version: number;
 }
 
 export interface CircularUpdateRequest {
-  body: string;
-  title: string;
+  attachment_ids?: Array<string> | null;
+  audience?: "everyone" | "parents" | "staff" | "teachers" | null;
+  body?: string | null;
+  campus_id?: string | null;
+  draft?: boolean;
+  locale?: "en" | "ur" | null;
+  priority?: "normal" | "important" | "urgent" | null;
+  publish_at?: string | null;
+  requires_acknowledgement?: boolean | null;
+  section_ids?: Array<string> | null;
+  title?: string | null;
 }
 
 export interface ClassCreateRequest {
   code: string;
   name: string;
   sort_order?: number;
+}
+
+export interface ClassResultsOut {
+  assessments: Array<AssessmentOut>;
+  exam_session_id: string;
+  require_approval: boolean;
+  section_id: string;
+  students: Array<StudentResultRow>;
+  total_weight: string;
 }
 
 export interface ClassSummary {
@@ -465,6 +565,12 @@ export interface ConductCaseRestrictedOut {
   share_with_guardian: boolean;
   status: string;
   student_id: string;
+  student_name: string;
+}
+
+export interface ConductGuardianMessage {
+  guardian_summary: string;
+  share_with_guardian: boolean;
 }
 
 export interface ConsentHistoryItem {
@@ -531,7 +637,9 @@ export interface DailyCashbookSummaryOut {
   closing_balance_paisa: number;
   entries: Array<CashbookEntryOut>;
   opening_balance_paisa: number;
+  pending_expenses_paisa?: number;
   period_key: string;
+  status?: string;
   total_expenses_paisa: number;
   total_other_income_paisa: number;
   total_receipts_paisa: number;
@@ -586,6 +694,15 @@ export interface Document {
   id: string;
   label: string;
   status: string;
+}
+
+export interface DocumentDesignPreviewRequest {
+  authorized_signer_name?: string | null;
+  body_wording?: string | null;
+  doc_type: "id_card" | "admission_letter" | "leaving_certificate" | "character_certificate" | "achievement_award" | "staff_experience" | "report_card" | "exam_slip" | "challan";
+  header_text?: string;
+  logo_url?: string | null;
+  signature_label?: string;
 }
 
 export interface Draft {
@@ -786,6 +903,7 @@ export interface FamilyHomeworkItem {
   instructions: string;
   locale: string;
   marks_awarded: number | null;
+  starts_on: string | null;
   status: string;
   teacher_comment: string | null;
   title: string;
@@ -796,6 +914,41 @@ export interface FamilyLeaveApplyRequest {
   ends_on: string;
   reason: string;
   starts_on: string;
+}
+
+export interface FamilyMeetingOut {
+  book_by: string | null;
+  id: string;
+  location: string | null;
+  meeting_date: string;
+  notes: string | null;
+  open: boolean;
+  status: string;
+  teachers: Array<FamilyMeetingTeacherOut>;
+  title: string;
+}
+
+export interface FamilyMeetingTeacherOut {
+  agreed_actions?: string;
+  follow_up_date?: string | null;
+  full_name: string;
+  slots: Array<FamilySlotOut>;
+  staff_id: string;
+  subjects: Array<string>;
+}
+
+export interface FamilyMessageOut {
+  body: string;
+  id: string;
+  sent_at: string;
+  subject: string | null;
+}
+
+export interface FamilySlotOut {
+  ends_at: string;
+  id: string;
+  starts_at: string;
+  state: "free" | "taken" | "mine";
 }
 
 export interface FeatureRequestCreate {
@@ -1057,10 +1210,20 @@ export interface GuardianCreateRequest {
   preferred_language?: "en" | "ur";
 }
 
+export interface GuardianInvitationAcceptRequest {
+  password: string;
+  token: string;
+}
+
+export interface GuardianInvitationAcceptResponse {
+  account_created: boolean;
+  login_identifier: string;
+  school_id: string;
+  school_name: string;
+}
+
 export interface GuardianInvitationCreateRequest {
-  channel?: "phone" | "email";
   expires_in_hours?: number;
-  target_contact: string;
 }
 
 export interface GuardianInvitationCreatedResponse {
@@ -1071,6 +1234,13 @@ export interface GuardianInvitationCreatedResponse {
   invite_token: string;
   school_id: string;
   target_contact: string;
+}
+
+export interface GuardianInvitationPreview {
+  guardian_name: string;
+  has_account: boolean;
+  login_identifier: string;
+  school_name: string;
 }
 
 export interface GuardianInvitationRedeemRequest {
@@ -1186,6 +1356,7 @@ export interface HomeworkCreateRequest {
   locale?: "en" | "ur";
   publish_now?: boolean;
   section_id: string;
+  starts_on?: string | null;
   subject_id?: string | null;
   title: string;
 }
@@ -1201,6 +1372,7 @@ export interface HomeworkSummary {
   published_at: string | null;
   school_id: string;
   section_id: string;
+  starts_on: string | null;
   status: string;
   subject_id: string | null;
   title: string;
@@ -1294,31 +1466,60 @@ export interface Lead {
   version: number;
 }
 
-export interface LessonPlanCreate {
-  actual_covered?: string;
-  planned_content: string;
-  section_id: string;
-  subject_id: string;
-  submit_for_review?: boolean;
-  week_start: string;
-}
-
 export interface LessonPlanOut {
-  actual_covered: string;
+  activities: string;
+  assessment: string;
   created_at: string;
+  created_by: string | null;
+  homework: string;
   id: string;
-  planned_content: string;
+  objectives: string;
+  resources: string;
   review_comment: string | null;
-  school_id: string;
+  reviewed_by: string | null;
   section_id: string;
   status: string;
   subject_id: string;
+  term_id: string | null;
+  topics: Array<SyllabusTopicRef>;
   version: number;
+  week_end: string | null;
+  week_key: string;
+  week_number: number | null;
   week_start: string;
 }
 
 export interface LessonPlanReviewRequest {
-  comment: string;
+  comment?: string;
+  decision?: "reviewed" | "returned";
+}
+
+export interface LessonPlanSave {
+  removed_weeks?: Array<string>;
+  section_id: string;
+  subject_id: string;
+  submit_for_review?: boolean;
+  term_id: string;
+  weeks?: Array<LessonWeek>;
+}
+
+export interface LessonTopic {
+  id?: string | null;
+  title?: string;
+}
+
+export interface LessonWeek {
+  activities?: string;
+  assessment?: string;
+  base_version?: number | null;
+  homework?: string;
+  objectives?: string;
+  resources?: string;
+  topics?: Array<LessonTopic>;
+  week_end: string;
+  week_key?: string | null;
+  week_number: number;
+  week_start: string;
 }
 
 export interface LibraryCopyCreate {
@@ -1384,9 +1585,11 @@ export interface MarkSubmitInput {
 export interface MeResponse {
   active_context_type: "staff" | "guardian" | null;
   active_school_id: string | null;
+  audience?: "school" | "platform";
   email: string | null;
   email_verified: boolean;
   full_name: string;
+  is_platform_operator?: boolean;
   memberships: Array<SchoolMembershipSummary>;
   mfa_required: boolean;
   mfa_verified: boolean;
@@ -1414,14 +1617,25 @@ export interface MeetingSlotCreateRequest {
 
 export interface MeetingSlotSummary {
   agreed_actions: string;
+  booked_by: string | null;
   ends_at: string;
   follow_up_date: string | null;
   id: string;
+  internal_notes: string;
+  meeting_id: string | null;
   slot_date: string;
   staff_id: string;
   starts_at: string;
   status: string;
   student_id: string | null;
+  student_name: string | null;
+  teacher_name: string;
+}
+
+export interface MeetingTeacherOut {
+  full_name: string;
+  staff_id: string;
+  subjects: Array<string>;
 }
 
 export interface MembershipGrantSummary {
@@ -1449,6 +1663,14 @@ export interface Message {
   message: string;
   name: string;
   phone: string;
+}
+
+export interface MessageRecipientsOut {
+  email_available: boolean;
+  parents: number;
+  staff: number;
+  with_email: number;
+  with_login: number;
 }
 
 export interface MessageTemplateSummary {
@@ -1550,6 +1772,64 @@ export interface MovementRecord {
   to_id: string | null;
 }
 
+export interface MyLeaveBalance {
+  allocated_days: number;
+  leave_type: string;
+  remaining_days: number;
+  used_days: number;
+  year: number;
+}
+
+export interface MyLeaveCreate {
+  end_date: string;
+  leave_type?: "casual" | "sick" | "earned" | "unpaid";
+  reason: string;
+  start_date: string;
+}
+
+export interface MyLeaveOut {
+  approver_chosen: boolean;
+  balances: Array<MyLeaveBalance>;
+  requests: Array<MyLeaveRequestOut>;
+}
+
+export interface MyLeaveRequestOut {
+  approval: ApprovalRequestSummary | null;
+  created_at: string;
+  days_count: number;
+  end_date: string;
+  id: string;
+  leave_type: string;
+  reason: string;
+  school_id: string;
+  staff_id: string;
+  start_date: string;
+  status: string;
+}
+
+export interface MyMessageOut {
+  body: string;
+  id: string;
+  is_new: boolean;
+  sent_at: string;
+  subject: string | null;
+}
+
+export interface MyPayslipOut {
+  allowances_paisa: number;
+  base_salary_paisa: number;
+  deductions_paisa: number;
+  id: string;
+  leave_deduction_paisa: number;
+  net_pay_paisa: number;
+  payroll_run_id: string;
+  period_key: string;
+  posted_at: string | null;
+  school_id: string;
+  staff_id: string;
+  unpaid_leave_days: number;
+}
+
 export interface Note {
   message: string;
   reference: string;
@@ -1578,40 +1858,80 @@ export interface NotificationDeliverySummary {
 }
 
 export interface OcrBatchCreateRequest {
-  batch_type?: "students" | "fees";
-  rows: Array<OcrRowInput>;
-  source_filename: string;
+  files: Array<OcrUploadFile>;
 }
 
 export interface OcrBatchOut {
-  batch_type: string;
+  committed_rows: number;
+  created_at: string;
   expires_at: string;
   id: string;
-  rows?: Array<OcrRowOut>;
+  page_count: number;
+  pages: Array<OcrPageOut>;
+  rows: Array<OcrRowOut>;
+  section_options: Array<string>;
+  skipped_rows: number;
+  source_filename: string;
+  status: string;
+  year_options: Array<string>;
+}
+
+export interface OcrBatchSummary {
+  created_at: string;
+  expires_at: string;
+  id: string;
+  page_count: number;
   source_filename: string;
   status: string;
 }
 
-export interface OcrRowInput {
-  confidence_score: number;
-  parsed_json: Record<string, unknown>;
-  raw_text: string;
+export interface OcrOverview {
+  batches: Array<OcrBatchSummary>;
+  engine_notice: string;
+  engine_ready: boolean;
+  max_pages: number;
+  max_upload_bytes: number;
+}
+
+export interface OcrPageOut {
+  content_type: string;
+  error: string | null;
+  page_number: number;
+  source_filename: string;
+  status: "pending" | "reading" | "done" | "failed";
+}
+
+export interface OcrRecord {
+  admission_no?: string;
+  date_of_birth?: string;
+  gender?: string;
+  guardian_ref?: string;
+  phone?: string;
+  roll_no?: string;
+  section?: string;
+  student_name?: string;
+  year?: string;
 }
 
 export interface OcrRowOut {
-  confidence_score: number;
-  corrected_json: Record<string, unknown>;
+  corrected_json: OcrRecord;
+  errors: Array<string>;
   human_verified: boolean;
   id: string;
-  needs_review: boolean;
-  parsed_json: Record<string, unknown>;
-  raw_text: string;
+  page_number: number;
+  read_json: OcrRecord;
   row_number: number;
+  unsure_fields: Array<string>;
 }
 
 export interface OcrRowVerifyRequest {
-  corrected_json: Record<string, unknown>;
+  corrected_json: OcrRecord;
   human_verified?: boolean;
+}
+
+export interface OcrUploadFile {
+  content_base64: string;
+  filename: string;
 }
 
 export interface OfficeMessage {
@@ -1646,6 +1966,14 @@ export interface OnlineIntentOut {
   student_id: string;
 }
 
+export interface OwnerActivationResult {
+  channel: "email" | "phone";
+  delivery: "sent" | "development" | "failed" | "unavailable";
+  destination: string;
+  dev_activation_url?: string | null;
+  expires_at: string;
+}
+
 export interface OwnerOverviewOut {
   active_enrolments: number;
   attendance_present_today: number;
@@ -1668,6 +1996,41 @@ export interface PageContent {
   fees: string;
   information: string;
   notices: string;
+}
+
+export interface ParentMeetingCreateRequest {
+  book_by?: string | null;
+  break_ends_at?: string | null;
+  break_starts_at?: string | null;
+  ends_at: string;
+  gap_minutes?: number;
+  location?: string | null;
+  meeting_date: string;
+  notes?: string | null;
+  section_ids: Array<string>;
+  slot_minutes: number;
+  staff_ids?: Array<string>;
+  starts_at: string;
+  title: string;
+}
+
+export interface ParentMeetingSummary {
+  book_by: string | null;
+  booked: number;
+  can_manage: boolean;
+  ends_at: string;
+  goes_to: string;
+  id: string;
+  location: string | null;
+  meeting_date: string;
+  notes: string | null;
+  section_ids: Array<string>;
+  slot_minutes: number;
+  slots: number;
+  starts_at: string;
+  status: string;
+  teachers: Array<string>;
+  title: string;
 }
 
 export interface PasswordChangeRequest {
@@ -1704,6 +2067,7 @@ export interface PayrollPrepareRequest {
 }
 
 export interface PayrollRunOut {
+  cashbook_paisa?: number;
   created_at: string;
   id: string;
   payslips?: Array<PayslipOut>;
@@ -1856,16 +2220,31 @@ export interface PlatformSchoolCreateRequest {
   name: string;
   owner_email: string;
   owner_name: string;
-  owner_password: string;
+  owner_password?: string | null;
   plan_code: string;
   reuse_existing_user?: boolean;
   slug: string;
   subscription_status?: "trial" | "active";
 }
 
+export interface PlatformSchoolCreateResponse {
+  current_period_end: string | null;
+  name: string;
+  owner_activation?: OwnerActivationResult | null;
+  owner_activation_pending?: boolean;
+  plan_code: string | null;
+  school_id: string;
+  slug: string;
+  status: string;
+  subscription_id: string | null;
+  subscription_status: string | null;
+  trial_ends_on: string | null;
+}
+
 export interface PlatformSchoolSummary {
   current_period_end: string | null;
   name: string;
+  owner_activation_pending?: boolean;
   plan_code: string | null;
   school_id: string;
   slug: string;
@@ -1978,6 +2357,10 @@ export interface Queue {
   total: number;
 }
 
+export interface ReadMessagesRequest {
+  ids: Array<string>;
+}
+
 export interface ReadinessResponse {
   database: "connected" | "unavailable";
   detail?: string | null;
@@ -2080,12 +2463,142 @@ export interface RegisterSubmitResponse {
   version: number;
 }
 
+export interface RegistrationApproveRequest {
+  note?: string | null;
+  plan_code?: string | null;
+  reuse_existing_user?: boolean;
+  slug?: string | null;
+  subscription_status?: "trial" | "active";
+}
+
+export interface RegistrationApproveResponse {
+  owner_activation?: OwnerActivationResult | null;
+  request_id: string;
+  school_id: string;
+  slug: string;
+  subscription_status: string;
+}
+
+export interface RegistrationChannelOption {
+  channel: "email" | "phone";
+  mode: "external" | "development";
+}
+
+export interface RegistrationOptions {
+  channels: Array<RegistrationChannelOption>;
+  plans: Array<RegistrationPublicPlan>;
+}
+
+export interface RegistrationPublicPlan {
+  code: string;
+  currency: string;
+  monthly_price_paisa: number;
+  name: string;
+}
+
+export interface RegistrationRequestSummary {
+  activated_at: string | null;
+  applicant_responded_at: string | null;
+  applicant_response: string | null;
+  city: string | null;
+  contact_channel: "email" | "phone";
+  contact_verified_at: string | null;
+  created_at: string;
+  estimated_students: number | null;
+  existing_account?: boolean;
+  id: string;
+  locale: string;
+  owner_email: string;
+  owner_full_name: string;
+  owner_phone: string | null;
+  plan_code: string;
+  provisioned_school_id: string | null;
+  requested_slug: string;
+  review_note: string | null;
+  reviewed_at: string | null;
+  school_name: string;
+  status: "pending_verification" | "pending_review" | "info_requested" | "approved" | "rejected";
+}
+
+export interface RegistrationRespondRequest {
+  message: string;
+  tracking_ref: string;
+  tracking_token: string;
+}
+
+export interface RegistrationReviewRequest {
+  note: string;
+}
+
+export interface RegistrationSendCodeResponse {
+  contact_channel: "email" | "phone";
+  delivery: "sent" | "development";
+  dev_verification_code?: string | null;
+  expires_in_seconds: number;
+  resend_after_seconds: number;
+}
+
+export interface RegistrationStatusResponse {
+  activation_pending: boolean;
+  applicant_response: string | null;
+  contact_channel: "email" | "phone";
+  contact_verified: boolean;
+  email_verified: boolean;
+  email_verified_at: string | null;
+  owner_email: string;
+  owner_full_name: string;
+  plan_code: string;
+  requested_slug: string;
+  review_note: string | null;
+  reviewed_at: string | null;
+  school_name: string;
+  status: "pending_verification" | "pending_review" | "info_requested" | "approved" | "rejected";
+  submitted_at: string;
+  tracking_ref: string;
+}
+
+export interface RegistrationSubmitRequest {
+  city?: string | null;
+  contact_channel?: "email" | "phone";
+  estimated_students?: number | null;
+  locale?: "en" | "ur";
+  owner_email: string;
+  owner_full_name: string;
+  owner_phone?: string | null;
+  plan_code: string;
+  requested_slug: string;
+  school_name: string;
+}
+
+export interface RegistrationSubmitResponse {
+  contact_channel: "email" | "phone";
+  request_id: string;
+  status: "pending_verification" | "pending_review" | "info_requested" | "approved" | "rejected";
+  tracking_ref: string;
+  tracking_token: string;
+}
+
+export interface RegistrationTrackingRequest {
+  tracking_ref: string;
+  tracking_token: string;
+}
+
+export interface RegistrationVerifyRequest {
+  code: string;
+  tracking_ref: string;
+  tracking_token: string;
+}
+
 export interface RehearsalActionResponse {
   removed_students?: number;
   section_code?: string;
   seeded_guardians?: number;
   seeded_students?: number;
   training_only?: boolean;
+}
+
+export interface RemindedOut {
+  reminded: number;
 }
 
 export interface ResultReviewDecisionRequest {
@@ -2208,6 +2721,10 @@ export interface SafeReportOut {
 export interface SafeReportRequest {
   columns: Array<string>;
   dataset: "students" | "fee_invoices" | "exam_results";
+}
+
+export interface SalariesPaidRequest {
+  paid_on?: string | null;
 }
 
 export interface SalaryStructureCreate {
@@ -2406,6 +2923,32 @@ export interface SectionSummary {
   school_year_id: string;
 }
 
+export interface SendMessageRequest {
+  audience: "everyone" | "all" | "section" | "student" | "staff" | "teachers" | "staff_member";
+  body: string;
+  by_email?: boolean;
+  membership_id?: string | null;
+  section_id?: string | null;
+  student_id?: string | null;
+  subject?: string | null;
+}
+
+export interface SentMessageOut {
+  body: string;
+  by_email: boolean;
+  emails_can_retry: boolean;
+  emails_failed: number;
+  emails_sent: number;
+  emails_waiting: number;
+  id: string;
+  parents: number;
+  sent_at: string;
+  sent_to: string;
+  staff: number;
+  staff_read: number;
+  subject: string | null;
+}
+
 export interface ServiceNoticeCreateRequest {
   body: string;
   severity?: "info" | "maintenance" | "warning";
@@ -2422,6 +2965,7 @@ export interface ServiceNoticeSummary {
 }
 
 export interface SessionCreateRequest {
+  audience?: "school" | "platform";
   identifier: string;
   mfa_code?: string | null;
   password: string;
@@ -2430,7 +2974,9 @@ export interface SessionCreateRequest {
 export interface SessionResponse {
   active_context_type: "staff" | "guardian" | null;
   active_school_id: string | null;
+  audience?: "school" | "platform";
   expires_at: string;
+  mfa_enrollment_required?: boolean;
   mfa_required: boolean;
   mfa_verified: boolean;
   session_id: string;
@@ -2597,6 +3143,12 @@ export interface StaffProfileCreateRequest {
   qualification?: string | null;
 }
 
+export interface StaffRecipientOut {
+  full_name: string;
+  job: string | null;
+  membership_id: string;
+}
+
 export interface StockItemCreate {
   category: string;
   initial_quantity: number;
@@ -2746,6 +3298,22 @@ export interface StudentRegister {
   total: number;
 }
 
+export interface StudentResultRow {
+  admission_no: string;
+  components: Array<Record<string, unknown>>;
+  full_name: string;
+  grade_label: string | null;
+  missing: Array<string>;
+  out_of_date: boolean;
+  parents_with_access: number;
+  percentage: string | null;
+  roll_no: string;
+  snapshot: ResultSnapshotOut | null;
+  student_id: string;
+  submitted_by: string | null;
+  submitted_by_me: boolean;
+}
+
 export interface StudentSearchResponse {
   items: Array<StudentSummary>;
   next_cursor?: string | null;
@@ -2822,25 +3390,29 @@ export interface SupportCaseSummary {
 }
 
 export interface SyllabusProgressUpdate {
-  covered_topics: number;
+  coverage_percent: number;
 }
 
 export interface SyllabusTopicCreate {
   section_id: string;
   subject_id: string;
-  term: string;
+  term_id: string;
   title: string;
-  total_topics: number;
 }
 
 export interface SyllabusTopicOut {
-  covered_topics: number;
+  coverage_percent: number;
   id: string;
   section_id: string;
   subject_id: string;
   term: string;
+  term_id: string | null;
   title: string;
-  total_topics: number;
+}
+
+export interface SyllabusTopicRef {
+  id: string;
+  title: string;
 }
 
 export interface TeacherDailyClassItem {
@@ -2861,6 +3433,25 @@ export interface TeacherDailyViewResponse {
   assigned_classes: Array<TeacherDailyClassItem>;
   school_date: string;
   staff_profile_id: string | null;
+}
+
+export interface TeacherTimetableEntry {
+  class_name: string;
+  day_of_week: number;
+  effective_from: string;
+  effective_to: string | null;
+  id: string;
+  period_id: string;
+  room_name: string;
+  section_name: string;
+  subject_name: string;
+}
+
+export interface TeacherTimetableOut {
+  entries: Array<TeacherTimetableEntry>;
+  periods: Array<PeriodOut>;
+  staff_profile_id: string | null;
+  today: string;
 }
 
 export interface TeachingAssignmentCreateRequest {
@@ -2953,6 +3544,12 @@ export interface TimetableSlotOut {
   subject_id: string;
 }
 
+export interface TimetableSlotUpdate {
+  room_id: string;
+  staff_id: string;
+  subject_id: string;
+}
+
 export interface TopicTrendOut {
   assessment_count: number;
   average_percent: string;
@@ -3003,29 +3600,62 @@ export interface TrendPointOut {
 }
 
 export interface TripConsentFormCreateRequest {
-  details: string;
+  bring?: string | null;
+  destination?: string | null;
+  details?: string;
+  ends_at?: string | null;
   event_date: string;
-  section_id?: string | null;
+  fee_paisa?: number;
+  in_charge?: string | null;
+  meeting_point?: string | null;
+  respond_by?: string | null;
+  section_ids?: Array<string>;
+  starts_at?: string | null;
   title: string;
+  transport?: string | null;
 }
 
 export interface TripConsentFormSummary {
+  approved_count?: number;
+  bring: string | null;
+  can_manage?: boolean;
+  declined_count?: number;
+  destination: string | null;
   details: string;
+  ends_at: string | null;
   event_date: string;
+  fee_paisa: number;
+  goes_to: string;
   id: string;
+  in_charge: string | null;
+  meeting_point: string | null;
   my_decision?: string | null;
+  my_note?: string | null;
+  open: boolean;
   pending_count?: number;
-  responded_count?: number;
+  respond_by: string | null;
   school_id: string;
-  section_id: string | null;
+  section_ids: Array<string>;
+  starts_at: string | null;
   status: string;
   title: string;
+  transport: string | null;
   version: number;
 }
 
 export interface TripConsentReplyRequest {
   decision: "approved" | "declined";
   note?: string | null;
+  student_id: string;
+}
+
+export interface TripPupilOut {
+  answered_by: string | null;
+  class_name: string;
+  decision: "approved" | "declined" | null;
+  full_name: string;
+  note: string | null;
+  responded_at: string | null;
   student_id: string;
 }
 
@@ -3089,6 +3719,15 @@ export interface VisitorLogOut {
   id: string;
   purpose: string;
   visitor_name: string;
+}
+
+export interface WeeklySlotCreate {
+  days: Array<number>;
+  period_id: string;
+  room_id: string;
+  section_id: string;
+  staff_id: string;
+  subject_id: string;
 }
 
 export interface WeeklySummaryApproveRequest {

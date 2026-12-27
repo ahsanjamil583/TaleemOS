@@ -1,10 +1,13 @@
 import uuid
 
 from fastapi import APIRouter, Depends, Response
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.policy import require_permission
 from app.core.tenancy import TenantContext, get_tenant_db
+from app.modules.documents.kit import picture
+from app.modules.approvals.decisions import decide_record
 from app.modules.exams import schemas as s
 from app.modules.exams import service
 
@@ -70,6 +73,35 @@ async def update_assessment_date(
     row = await service.update_assessment_date(db, actor, assessment_id, body)
     await db.commit()
     return row
+
+
+@router.put(
+    "/exams/sessions/{exam_session_id}/sections/{section_id}/weights",
+    response_model=list[s.AssessmentOut],
+)
+async def update_assessment_weights(
+    exam_session_id: uuid.UUID,
+    section_id: uuid.UUID,
+    body: s.AssessmentWeightsUpdate,
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("setup.manage")),
+):
+    db, actor = tenant_db
+    rows = await service.update_assessment_weights(db, actor, exam_session_id, section_id, body)
+    await db.commit()
+    return rows
+
+
+@router.get(
+    "/exams/sessions/{exam_session_id}/sections/{section_id}/results",
+    response_model=s.ClassResultsOut,
+)
+async def list_class_results(
+    exam_session_id: uuid.UUID,
+    section_id: uuid.UUID,
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("students.read")),
+):
+    db, actor = tenant_db
+    return await service.list_class_results(db, actor, exam_session_id, section_id)
 
 
 @router.get("/exams/assessments", response_model=list[s.AssessmentOut])
@@ -174,7 +206,10 @@ async def approve_result_snapshot(
     tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("results.approve")),
 ):
     db, actor = tenant_db
-    row = await service.approve_result_snapshot(db, actor, snapshot_id, body)
+    # The school's approval rule, when there is one, decides who may approve and in how many stages.
+    if not await decide_record(db, actor, "result_snapshot", snapshot_id, True, body.comment):
+        await service.approve_result_snapshot(db, actor, snapshot_id, body)
+    row = await service.get_result_snapshot(db, actor.school_id, snapshot_id)
     await db.commit()
     return row
 
@@ -186,7 +221,11 @@ async def reject_result_snapshot(
     tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("results.approve")),
 ):
     db, actor = tenant_db
-    row = await service.reject_result_snapshot(db, actor, snapshot_id, body)
+    # Taking back an approval that is not published yet is not a new decision on the request.
+    approved = (await service.get_result_snapshot(db, actor.school_id, snapshot_id)).status == "approved"
+    if approved or not await decide_record(db, actor, "result_snapshot", snapshot_id, False, body.comment):
+        await service.reject_result_snapshot(db, actor, snapshot_id, body)
+    row = await service.get_result_snapshot(db, actor.school_id, snapshot_id)
     await db.commit()
     return row
 
@@ -214,6 +253,16 @@ async def download_report_card_pdf(
         media_type="application/pdf",
         headers={"Content-Disposition": f'attachment; filename="report-card-{snapshot_id}.pdf"'},
     )
+
+
+@router.get("/results/{snapshot_id}/report-card/preview")
+async def preview_report_card(
+    snapshot_id: uuid.UUID,
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(get_tenant_db),
+):
+    db, actor = tenant_db
+    pdf = await service.get_report_card_pdf(db, actor, snapshot_id)
+    return Response(content=await run_in_threadpool(picture, pdf), media_type="image/png")
 
 
 @router.get("/family/children/{student_id}/results", response_model=list[s.ResultSnapshotOut])

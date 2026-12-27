@@ -24,7 +24,9 @@ from app.core.policy import (
     require_permission,
 )
 from app.core.tenancy import TenantContext, get_tenant_db, set_transaction_school_context
+from app.modules.approvals.decisions import takes_part
 from app.modules.auth.service import get_identity_adapter, hash_token
+from app.modules.payroll.service import own_staff_ids
 from app.modules.rbac.schemas import (
     MembershipGrantSummary,
     MembershipGrantsUpdateRequest,
@@ -81,6 +83,10 @@ def _build_menu_items(
         MenuItemSummary(key="school-context", label="School Context", path="/choose-school"),
         MenuItemSummary(key="teach", label="Teaching Today", path="/teach"),
     ]
+    if "setup.manage" in permissions:
+        items.append(MenuItemSummary(key="timetable", label="Timetable", path="/office/timetable"))
+    elif "attendance.submit" in permissions:
+        items.append(MenuItemSummary(key="my_timetable", label="My Timetable", path="/my-timetable"))
     if "students.read" in permissions or "students.manage" in permissions:
         items.append(MenuItemSummary(key="students", label="Students", path="/office/students"))
     if "students.manage" in permissions or "setup.manage" in permissions:
@@ -95,11 +101,8 @@ def _build_menu_items(
     if "setup.manage" in permissions or "attendance.correct" in permissions:
         items.append(MenuItemSummary(key="pilot", label="Pilot & Support", path="/pilot"))
         items.append(MenuItemSummary(key="approvals", label="Approvals", path="/approvals"))
-        items.append(
-            MenuItemSummary(
-                key="communications", label="Calendar & Circulars", path="/office/communications"
-            )
-        )
+    # Every staff member reads the calendar and circulars here; only some may write them.
+    items.append(MenuItemSummary(key="communications", label="Calendar & Circulars", path="/office/communications"))
     if "fees.collect" in permissions or "fees.refund" in permissions:
         items.append(MenuItemSummary(key="finance", label="Fees & Finance", path="/office/finance"))
     if "students.manage" in permissions or "setup.manage" in permissions:
@@ -109,7 +112,7 @@ def _build_menu_items(
     if "students.read" in permissions or "fees.collect" in permissions or "setup.manage" in permissions:
         items.append(MenuItemSummary(key="dashboards", label="Dashboards", path="/office/dashboards"))
     if "staff.read" in permissions or "staff.manage" in permissions:
-        items.append(MenuItemSummary(key="staff_ops", label="Staff & Timetable", path="/office/staff-ops"))
+        items.append(MenuItemSummary(key="staff_ops", label="Staff Attendance & Leave", path="/office/staff-ops"))
     if "attendance.submit" in permissions or "setup.manage" in permissions:
         items.append(MenuItemSummary(key="planning", label="Planning & Support", path="/office/planning"))
     if "payroll.read" in permissions:
@@ -195,6 +198,19 @@ async def get_school_context(
     menu = _build_menu_items("staff",permissions,entitlements.enabled_modules)
     if not school_permissions.intersection({"students.manage","setup.manage"}):
         menu=[item for item in menu if item.key!="admissions"]
+    if await own_staff_ids(session, tenant):
+        # Everyone on the staff list can open their own leave and payslips; no permission is involved.
+        after = next(i for i, item in enumerate(menu) if item.key == "teach") + 1
+        menu[after:after] = [
+            MenuItemSummary(key="my_leave", label="My Leave", path="/my-leave"),
+            MenuItemSummary(key="my_payslips", label="My Payslips", path="/my-payslips"),
+        ]
+    if not any(item.key == "approvals" for item in menu) and await takes_part(session, tenant, roles):
+        menu.append(MenuItemSummary(key="approvals", label="Approvals", path="/approvals"))
+    if "setup.manage" not in permissions:
+        # Whoever sends the school's messages reads their own on the Notifications page.
+        after = next(i for i, item in enumerate(menu) if item.key == "teach") + 1
+        menu.insert(after, MenuItemSummary(key="my_messages", label="My Messages", path="/my-messages"))
 
     return SchoolContextResponse(
         school_id=school.id,

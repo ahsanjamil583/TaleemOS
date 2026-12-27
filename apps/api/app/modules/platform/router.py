@@ -13,6 +13,7 @@ from app.core.tenancy import TenantContext, get_tenant_db, set_transaction_schoo
 from app.modules.auth.adapter import LocalTestIdentityAdapter
 from app.modules.auth.models import UserSession
 from app.modules.auth.router import require_verified_session
+from app.modules.platform.provisioning import provision_school
 from app.modules.platform.models import (
     Plan,
     PlatformInvoice,
@@ -27,12 +28,20 @@ from app.modules.platform.schemas import (
     PlanSummary,
     PlatformInvoiceSummary,
     PlatformSchoolCreateRequest,
+    PlatformSchoolCreateResponse,
     PlatformSchoolSummary,
     PlatformSubscriptionUpdateRequest,
     PlatformUsageSchoolRow,
     SchoolSubscriptionResponse,
     UsageMetricSummary,
 )
+from app.modules.registration.activation import (
+    deliver_owner_activation,
+    find_school_owner,
+    issue_owner_activation,
+)
+from app.modules.registration.models import OwnerActivation
+from app.modules.registration.schemas import OwnerActivationResult
 from app.modules.tenancy.models import (
     Campus,
     Membership,
@@ -51,11 +60,22 @@ school_subscription_router = APIRouter(prefix="/schools/{school_id}", tags=["sub
 async def require_platform_operator(
     verified: tuple[UserSession, User] = Depends(require_verified_session),
 ) -> User:
-    _, user = verified
+    """Platform access needs both the operator flag and an admin-surface session.
+
+    Requiring the audience as well as the flag means a session minted at the
+    ordinary school login can never reach platform endpoints, so an operator's
+    school-side session is not a path into the admin console.
+    """
+    session_row, user = verified
     if not user.is_platform_operator:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Platform operator access required",
+        )
+    if session_row.audience != "platform":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Sign in through the platform administrator page to use this area",
         )
     return user
 
@@ -103,6 +123,15 @@ async def list_platform_schools(
                 .order_by(School.created_at.desc())
             )
         ).all()
+        pending_owner_schools = set(
+            await db.scalars(
+                select(Membership.school_id)
+                .join(User, User.id == Membership.user_id)
+                .join(RoleGrant, RoleGrant.membership_id == Membership.id)
+                .join(Role, Role.id == RoleGrant.role_id)
+                .where(User.account_state == "invited", Role.code == "owner")
+            )
+        )
         return [
             PlatformSchoolSummary(
                 school_id=school.id,
@@ -114,6 +143,7 @@ async def list_platform_schools(
                 subscription_status=sub.status if sub else None,
                 trial_ends_on=sub.trial_ends_on if sub else None,
                 current_period_end=sub.current_period_end if sub else None,
+                owner_activation_pending=school.id in pending_owner_schools,
             )
             for school, sub, plan in rows
         ]
@@ -121,7 +151,7 @@ async def list_platform_schools(
 
 @platform_router.post(
     "/schools",
-    response_model=PlatformSchoolSummary,
+    response_model=PlatformSchoolCreateResponse,
     status_code=status.HTTP_201_CREATED,
     operation_id="createPlatformSchool",
 )
@@ -129,148 +159,107 @@ async def create_platform_school(
     body: PlatformSchoolCreateRequest,
     request: Request,
     operator: User = Depends(require_platform_operator),
-) -> PlatformSchoolSummary:
-    """Manually provision a school, default campus/roles, owner account, and subscription."""
+) -> PlatformSchoolCreateResponse:
+    """Method A: manually provision a school, its owner account and subscription.
+
+    Shares `provision_school` with the self-registration approval path so both
+    routes produce an identical tenant.
+    """
     session_factory = request.app.state.db_session_factory
     adapter = LocalTestIdentityAdapter()
-    today = date.today()
 
+    activation: tuple[OwnerActivation, str] | None = None
     async with session_factory() as db:
         async with db.begin():
-            existing_slug = await db.scalar(select(School.id).where(School.slug == body.slug))
-            if existing_slug is not None:
-                raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="School slug exists")
-
-            plan = await db.scalar(
-                select(Plan).where(Plan.code == body.plan_code, Plan.is_active.is_(True))
-            )
-            if plan is None:
-                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Plan not found")
-
-            school = School(
+            result = await provision_school(
+                db,
                 slug=body.slug,
-                name=body.name.strip(),
-                status="active",
-                timezone="Asia/Karachi",
+                name=body.name,
                 locale=body.locale,
+                owner_email=body.owner_email,
+                owner_name=body.owner_name,
+                owner_password_hash=(
+                    adapter.hash_password(body.owner_password) if body.owner_password else None
+                ),
+                owner_account_state="active" if body.owner_password else "invited",
+                plan_code=body.plan_code,
+                subscription_status=body.subscription_status,
+                actor_user_id=operator.id,
+                actor_context="platform_operator",
+                reuse_existing_user=body.reuse_existing_user,
+                audit_metadata={"route": "manual"},
             )
-            db.add(school)
-            await db.flush()
-
-            campus = Campus(
-                school_id=school.id,
-                code="MAIN",
-                name="Main Campus",
-                is_default=True,
-                status="active",
-            )
-            db.add(campus)
-
-            owner_role_id: uuid.UUID | None = None
-            for role_code, perms in DEFAULT_ROLE_PERMISSIONS.items():
-                role = Role(
-                    school_id=school.id,
-                    code=role_code,
-                    name=role_code.title(),
-                    is_system=True,
+            if result.owner_user.account_state == "invited":
+                activation = await issue_owner_activation(
+                    db, owner=result.owner_user, issued_by_user_id=operator.id
                 )
-                db.add(role)
-                await db.flush()
-                if role_code == "owner":
-                    owner_role_id = role.id
-                for pkey in perms:
-                    db.add(
-                        RolePermission(school_id=school.id, role_id=role.id, permission_key=pkey)
-                    )
+            response = PlatformSchoolCreateResponse(
+                school_id=result.school.id,
+                slug=result.school.slug,
+                name=result.school.name,
+                status=result.school.status,
+                subscription_id=result.subscription.id,
+                plan_code=result.plan.code,
+                subscription_status=result.subscription.status,
+                trial_ends_on=result.subscription.trial_ends_on,
+                current_period_end=result.subscription.current_period_end,
+            )
 
-            owner_email = body.owner_email.strip().lower()
-            owner_user = await db.scalar(select(User).where(User.email == owner_email))
-            if owner_user is not None and not body.reuse_existing_user:
+    # Sent only once the school is committed.
+    if activation is not None:
+        response.owner_activation = await deliver_owner_activation(
+            request.app.state.settings,
+            activation=activation[0],
+            raw_token=activation[1],
+            school_name=response.name,
+        )
+    return response
+
+
+@platform_router.post(
+    "/schools/{school_id}/owner-activation",
+    response_model=OwnerActivationResult,
+    operation_id="reissueOwnerActivation",
+)
+async def reissue_owner_activation(
+    school_id: uuid.UUID,
+    request: Request,
+    operator: User = Depends(require_platform_operator),
+) -> OwnerActivationResult:
+    """Replace a lost or expired activation link. Never applies to an active account."""
+    session_factory = request.app.state.db_session_factory
+    async with session_factory() as db:
+        async with db.begin():
+            school = await db.get(School, school_id)
+            owner = await find_school_owner(db, school_id) if school is not None else None
+            if school is None or owner is None:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND, detail="School owner not found"
+                )
+            if owner.account_state != "invited":
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
-                    detail="Owner email already exists; set reuse_existing_user=true to attach existing account",
+                    detail="This owner has already activated their account",
                 )
-            if owner_user is None:
-                owner_user = User(
-                    email=owner_email,
-                    full_name=body.owner_name.strip(),
-                    account_state="active",
-                    password_hash=adapter.hash_password(body.owner_password),
-                )
-                db.add(owner_user)
-                await db.flush()
-
-            membership = Membership(
-                school_id=school.id,
-                user_id=owner_user.id,
-                context_type="staff",
-                status="active",
+            activation, raw_token = await issue_owner_activation(
+                db, owner=owner, issued_by_user_id=operator.id
             )
-            db.add(membership)
-            await db.flush()
-            assert owner_role_id is not None
-            db.add(
-                RoleGrant(
-                    school_id=school.id,
-                    membership_id=membership.id,
-                    role_id=owner_role_id,
-                    campus_id=None,
-                )
-            )
-
-            trial_end = today + timedelta(days=14) if body.subscription_status == "trial" else None
-            period_end = today + timedelta(days=30) if body.subscription_status == "active" else None
-            sub = Subscription(
-                school_id=school.id,
-                plan_id=plan.id,
-                status=body.subscription_status,
-                trial_ends_on=trial_end,
-                current_period_end=period_end,
-            )
-            db.add(sub)
-            await db.flush()
-
-            if body.subscription_status == "active":
-                inv_num = f"SAAS-{today.strftime('%Y%m')}-{secrets.token_hex(3).upper()}"
-                db.add(
-                    PlatformInvoice(
-                        subscription_id=sub.id,
-                        school_id=school.id,
-                        invoice_number=inv_num,
-                        amount_paisa=plan.monthly_price_paisa,
-                        currency="PKR",
-                        status="issued",
-                        period_start=today,
-                        period_end=today + timedelta(days=30),
-                    )
-                )
-
             await set_transaction_school_context(db, school.id, use_runtime_role=False)
             await record_audit_event(
                 db,
                 school_id=school.id,
                 actor_user_id=operator.id,
                 actor_context="platform_operator",
-                action="school.provisioned",
-                target_type="school",
-                target_id=str(school.id),
-                metadata={
-                    "plan_code": plan.code,
-                    "status": sub.status,
-                },
+                action="school.owner_activation_reissued",
+                target_type="user",
+                target_id=str(owner.id),
             )
-
-            return PlatformSchoolSummary(
-                school_id=school.id,
-                slug=school.slug,
-                name=school.name,
-                status=school.status,
-                subscription_id=sub.id,
-                plan_code=plan.code,
-                subscription_status=sub.status,
-                trial_ends_on=sub.trial_ends_on,
-                current_period_end=sub.current_period_end,
-            )
+    return await deliver_owner_activation(
+        request.app.state.settings,
+        activation=activation,
+        raw_token=raw_token,
+        school_name=school.name,
+    )
 
 
 @platform_router.patch(

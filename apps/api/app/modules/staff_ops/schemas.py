@@ -4,6 +4,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from app.modules.approvals.schemas import ApprovalRequestSummary
+
 
 class StaffAttendanceCreate(BaseModel):
     staff_id: uuid.UUID
@@ -47,6 +49,21 @@ class StaffLeaveRequestCreate(BaseModel):
     reason: str = Field(min_length=3, max_length=300)
 
 
+class MyLeaveCreate(BaseModel):
+    leave_type: Literal["casual", "sick", "earned", "unpaid"] = "casual"
+    start_date: date
+    end_date: date
+    reason: str = Field(min_length=3, max_length=300)
+
+
+class MyLeaveBalance(BaseModel):
+    leave_type: str
+    year: int
+    allocated_days: int
+    used_days: int
+    remaining_days: int
+
+
 class StaffLeaveRequestOut(BaseModel):
     id: uuid.UUID
     school_id: uuid.UUID
@@ -58,3 +75,14 @@ class StaffLeaveRequestOut(BaseModel):
     reason: str
     status: str
     created_at: datetime
+
+
+class MyLeaveRequestOut(StaffLeaveRequestOut):
+    # Who decides, what they said and whether it can be sent again. None without an approval rule.
+    approval: ApprovalRequestSummary | None
+
+
+class MyLeaveOut(BaseModel):
+    approver_chosen: bool
+    balances: list[MyLeaveBalance]
+    requests: list[MyLeaveRequestOut]

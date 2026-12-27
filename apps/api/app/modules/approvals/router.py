@@ -1,8 +1,6 @@
 import uuid
-from datetime import datetime, timezone
-from .service import open_request
 
-from fastapi import Request, APIRouter, Depends, Header, HTTPException, Response, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -13,18 +11,18 @@ from app.core.idempotency import (
     compute_request_hash,
     store_idempotency_receipt,
 )
-from app.core.policy import has_permission, require_permission, school_grants, writable
-from app.modules.tenancy.models import Membership, Role, RoleGrant
+from app.core.policy import require_permission, can_write, school_grants, writable
 from app.core.tenancy import TenantContext, get_tenant_db
-from app.modules.approvals.models import ApprovalDecision, ApprovalPolicy, ApprovalRequest
+from app.modules.approvals import decisions
+from app.modules.approvals.models import ApprovalPolicy, ApprovalRequest
 from app.modules.approvals.schemas import (
     ApprovalDecisionInput,
     ApprovalPolicyCreateRequest,
     ApprovalPolicySummary,
-    ApprovalRequestCreateRequest,
-    ApprovalRequestResubmitInput,
     ApprovalRequestSummary,
+    ApprovalSetupOut,
 )
+from app.modules.tenancy.models import Membership, Role, RolePermission
 
 router = APIRouter(prefix="/schools/{school_id}", tags=["approvals"])
 
@@ -66,6 +64,16 @@ async def create_approval_policy(
                     Membership.id==tenant.membership_id))):
             raise HTTPException(403,"School-wide setup permission required")
         await writable(session,tenant.school_id)
+    held = {
+        (code, permission)
+        for code, permission in await session.execute(
+            select(Role.code, RolePermission.permission_key)
+            .join(RolePermission, RolePermission.role_id == Role.id)
+            .where(Role.school_id == tenant.school_id, RolePermission.school_id == tenant.school_id)
+        )
+    }
+    if any((step.role_code, step.permission_key) not in held for step in body.steps):
+        raise HTTPException(422, "One of the chosen roles cannot approve this. Choose another approver")
     latest = await session.scalar(
         select(ApprovalPolicy)
         .where(
@@ -88,7 +96,8 @@ async def create_approval_policy(
     )
 
     ordered_steps = [
-        s.model_dump(mode="json") for s in sorted(body.steps, key=lambda x: x.step_order)
+        {**step.model_dump(mode="json"), "step_order": number}
+        for number, step in enumerate(sorted(body.steps, key=lambda x: x.step_order), start=1)
     ]
     policy = ApprovalPolicy(
         school_id=tenant.school_id,
@@ -114,7 +123,49 @@ async def create_approval_policy(
         target_id=str(policy.id),
         metadata={"domain": policy.domain, "version": policy.version, "mode": policy.mode},
     )
+    # Anything of this kind that was already waiting now has someone to decide it.
+    await decisions.connect_waiting(session, tenant, policy.domain)
     return ApprovalPolicySummary.model_validate(policy)
+
+
+@router.post(
+    "/approval-policies/{policy_id}/turn-off",
+    response_model=ApprovalPolicySummary,
+    operation_id="turnOffApprovalPolicy",
+)
+async def turn_off_approval_policy(
+    policy_id: uuid.UUID,
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("setup.manage")),
+) -> ApprovalPolicySummary:
+    """New submissions no longer need approval. Requests already waiting are still decided."""
+    session, tenant = tenant_db
+    policy = await session.scalar(
+        select(ApprovalPolicy).where(ApprovalPolicy.school_id == tenant.school_id, ApprovalPolicy.id == policy_id)
+    )
+    if policy is None:
+        raise HTTPException(404, "Approval rule not found")
+    if not policy.is_active:
+        raise HTTPException(409, "This approval rule is already off")
+    policy.is_active = False
+    await session.flush()
+    await record_audit_event(
+        session,
+        school_id=tenant.school_id,
+        actor_user_id=tenant.user_id,
+        actor_context=tenant.context_type,
+        action="approval_policy.turned_off",
+        target_type="approval_policy",
+        target_id=str(policy.id),
+        metadata={"domain": policy.domain, "version": policy.version},
+    )
+    return ApprovalPolicySummary.model_validate(policy)
+
+
+@router.get("/approval-setup", response_model=ApprovalSetupOut, operation_id="getApprovalSetup")
+async def get_approval_setup(
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("setup.manage")),
+) -> ApprovalSetupOut:
+    return await decisions.setup_options(*tenant_db)
 
 
 @router.get(
@@ -127,31 +178,21 @@ async def list_approval_requests(
     tenant_db: tuple[AsyncSession, TenantContext] = Depends(get_tenant_db),
 ) -> list[ApprovalRequestSummary]:
     session, tenant = tenant_db
-    stmt = select(ApprovalRequest).where(ApprovalRequest.school_id == tenant.school_id)
-    if domain:
-        stmt = stmt.where(ApprovalRequest.domain == domain)
-    if tenant.context_type!="staff" or not await session.scalar(school_grants(
-            ("students.manage","setup.manage")).where(Membership.id==tenant.membership_id)):
-        stmt = stmt.where(ApprovalRequest.target_type!="application")
-    rows = (await session.scalars(stmt.order_by(ApprovalRequest.created_at.desc()).limit(100))).all()
-    return [ApprovalRequestSummary.model_validate(r) for r in rows]
+    if tenant.context_type == "staff" and await can_write(session, tenant.school_id):
+        # Records submitted before their area was connected get their missing request here.
+        await decisions.connect_waiting(session, tenant, domain)
+    return await decisions.list_requests(session, tenant, domain)
 
 
-@router.post(
-    "/approval-requests",
-    response_model=ApprovalRequestSummary,
-    status_code=status.HTTP_201_CREATED,
-    operation_id="createApprovalRequest",
-)
-async def create_approval_request(
-    body: ApprovalRequestCreateRequest,
-    tenant_db: tuple[AsyncSession, TenantContext] = Depends(get_tenant_db),
-) -> ApprovalRequestSummary:
-    session, tenant = tenant_db
-    if body.target_type.strip() == "application":
-        raise HTTPException(409, "Use the application review action")
-    req = await open_request(session, tenant, body)
-    return ApprovalRequestSummary.model_validate(req)
+async def _locked(session: AsyncSession, tenant: TenantContext, request_id: uuid.UUID) -> ApprovalRequest:
+    req = await session.scalar(
+        select(ApprovalRequest)
+        .where(ApprovalRequest.school_id == tenant.school_id, ApprovalRequest.id == request_id)
+        .with_for_update()
+    )
+    if req is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Approval request not found")
+    return req
 
 
 @router.post(
@@ -182,96 +223,17 @@ async def decide_approval_request(
         if replay is not None:
             return JSONResponse(status_code=replay.response_status, content=replay.response_body)
 
-    req = await session.scalar(
-        select(ApprovalRequest).with_for_update().where(
-            ApprovalRequest.school_id == tenant.school_id,
-            ApprovalRequest.id == request_id,
-        )
-    )
-    if req is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Approval request not found")
-
-    policy = await session.scalar(
-        select(ApprovalPolicy).where(
-            ApprovalPolicy.school_id == tenant.school_id,
-            ApprovalPolicy.id == req.policy_id,
-        )
-    )
-    assert policy is not None
-
-    now = datetime.now(timezone.utc)
-    if req.expires_at <= now and req.status == "pending":
-        req.status = "expired"
-        await session.flush()
-    if req.status != "pending":
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=f"Approval request is {req.status} and cannot be decided",
-        )
+    req = await _locked(session, tenant, request_id)
+    if request.state.active_school_id != tenant.school_id:
+        raise HTTPException(403, "Select this school first")
     if req.target_version != body.expected_target_version:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Stale approval: target was edited after request was opened",
-        )
-    if not policy.allow_self_approval and req.requester_user_id == tenant.user_id:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Self-approval is not permitted by this policy",
-        )
-
-    step_spec = policy.steps[req.current_step - 1]
-    required_perm = str(step_spec.get("permission_key", "setup.manage"))
-    if req.target_type == "application":
-        if request.state.active_school_id != tenant.school_id:
-            raise HTTPException(403,"Select the application school first")
-        await writable(session, tenant.school_id)
-        allowed = await session.scalar(school_grants((required_perm,)).join(Role, Role.id == RoleGrant.role_id)
-            .where(Membership.id == tenant.membership_id, Membership.school_id == tenant.school_id,
-                   Role.code == step_spec["role_code"]))
-        if not allowed:
-            raise HTTPException(403, "Designated school approver required")
-        if req.total_steps > 1 and body.expected_step != req.current_step:
-            raise HTTPException(409, "Refresh the current approval step")
-    if not await has_permission(session, tenant, required_perm):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail=f"Permission denied for step {req.current_step}: {required_perm}",
-        )
-
-    session.add(
-        ApprovalDecision(
-            school_id=tenant.school_id,
-            request_id=req.id,
-            step_order=req.current_step,
-            actor_user_id=tenant.user_id,
-            decision=body.decision,
-            comment=body.comment.strip() if body.comment else None,
-        )
-    )
-
-    if body.decision == "returned":
-        req.status = "returned"
-    elif body.decision == "rejected":
-        req.status = "rejected"
-    elif req.current_step < req.total_steps:
-        req.current_step += 1
-    else:
-        req.status = "approved"
-
-    await session.flush()
-    await record_audit_event(
-        session,
-        school_id=tenant.school_id,
-        actor_user_id=tenant.user_id,
-        actor_context=tenant.context_type,
-        action=f"approval_request.{body.decision}",
-        target_type="approval_request",
-        target_id=str(req.id),
-        reason=body.comment,
-        metadata={"step": req.current_step, "status": req.status},
-    )
-
-    payload = ApprovalRequestSummary.model_validate(req).model_dump(mode="json")
+        raise HTTPException(409, "This was changed after the request was opened. Refresh the page")
+    if req.total_steps > 1 and body.expected_step != req.current_step:
+        raise HTTPException(409, "Someone has already decided this stage. Refresh the page")
+    await decisions.decide(session, tenant, req, body.decision, body.comment)
+    await session.refresh(req)
+    [summary] = await decisions.present(session, tenant, [req])
+    payload = summary.model_dump(mode="json")
     if idempotency_key is not None:
         await store_idempotency_receipt(
             session,
@@ -293,29 +255,9 @@ async def decide_approval_request(
 )
 async def resubmit_approval_request(
     request_id: uuid.UUID,
-    body: ApprovalRequestResubmitInput,
     tenant_db: tuple[AsyncSession, TenantContext] = Depends(get_tenant_db),
 ) -> ApprovalRequestSummary:
     session, tenant = tenant_db
-    req = await session.scalar(
-        select(ApprovalRequest).with_for_update().where(
-            ApprovalRequest.school_id == tenant.school_id,
-            ApprovalRequest.id == request_id,
-        )
-    )
-    if req is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Approval request not found")
-    if req.target_type == "application":
-        raise HTTPException(409, "Use the application review action")
-    if req.requester_user_id != tenant.user_id:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only the requester can resubmit",
-        )
-
-    req.payload = body.payload
-    req.target_version += 1
-    req.current_step = 1
-    req.status = "pending"
-    await session.flush()
-    return ApprovalRequestSummary.model_validate(req)
+    fresh = await decisions.resubmit(session, tenant, await _locked(session, tenant, request_id))
+    [summary] = await decisions.present(session, tenant, [fresh])
+    return summary

@@ -287,7 +287,7 @@ class CashbookEntry(Base):
             name="ck_cashbook_type",
         ),
         CheckConstraint(
-            "status IN ('posted', 'pending_approval', 'reversed')",
+            "status IN ('posted', 'pending_approval', 'rejected', 'reversed')",
             name="ck_cashbook_status",
         ),
         ForeignKeyConstraint(
@@ -308,6 +308,7 @@ class CashbookEntry(Base):
     category: Mapped[str] = mapped_column(String(64), nullable=False)
     amount_paisa: Mapped[int] = mapped_column(BigInteger, nullable=False)
     description: Mapped[str] = mapped_column(String(300), nullable=False)
+    # The fee payment this came from or, for a salaries expense, the payroll run.
     source_payment_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="posted")
     created_by_user_id: Mapped[uuid.UUID] = mapped_column(

@@ -5,22 +5,24 @@ import {
   listHomeworkCompletions,
   listHomeworkTasks,
   recordHomeworkCompletions,
-  type TeacherDailyViewResponse,
 } from "./api";
+import type { ClassChoice } from "./classChoices";
 
 export function HomeworkPanel({
   schoolId,
-  dailyView,
+  classes,
 }: {
   schoolId: string;
-  dailyView: TeacherDailyViewResponse | undefined;
+  classes: ClassChoice[];
 }) {
   const queryClient = useQueryClient();
-  const classes = dailyView?.assigned_classes ?? [];
   const [sectionId, setSectionId] = useState("");
   const [title, setTitle] = useState("");
   const [instructions, setInstructions] = useState("");
-  const [dueDate, setDueDate] = useState(() => new Date().toISOString().slice(0, 10));
+  // The school's own calendar day; toISOString would give yesterday early in the morning.
+  const [startDate, setStartDate] = useState(() => new Date().toLocaleDateString("en-CA"));
+  const [endDate, setEndDate] = useState(() => new Date().toLocaleDateString("en-CA"));
+  const datesBackwards = Boolean(startDate && endDate && endDate < startDate);
   const [selectedHwId, setSelectedHwId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -50,7 +52,8 @@ export function HomeworkPanel({
           section_id: sectionId,
           title,
           instructions,
-          due_date: dueDate,
+          starts_on: startDate,
+          due_date: endDate,
           locale: "en",
           publish_now: true,
         },
@@ -94,22 +97,23 @@ export function HomeworkPanel({
       </div>
 
       {error ? (
-        <p className="rounded bg-[var(--error-bg)] px-3 py-2 text-xs text-rose-800">{error}</p>
+        <p className="rounded bg-[var(--error-bg)] px-3 py-2 text-xs text-status-error-text">{error}</p>
       ) : null}
       {feedback ? (
         <p className="rounded bg-[var(--success-bg)] px-3 py-2 text-xs text-primary">{feedback}</p>
       ) : null}
 
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <select
+          aria-label="Homework section"
           value={sectionId}
           onChange={(e) => setSectionId(e.target.value)}
-          className="rounded-md border border-edge px-3 py-1.5 text-sm"
+          className="min-w-0 self-end rounded-[var(--radius-input)] border border-edge px-3 py-1.5 text-sm"
         >
           <option value="">Select class...</option>
           {classes.map((c) => (
             <option key={c.section_id} value={c.section_id}>
-              {c.class_name} - {c.section_name}
+              {c.label}
             </option>
           ))}
         </select>
@@ -118,28 +122,58 @@ export function HomeworkPanel({
           placeholder="Homework title"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          className="rounded-md border border-edge px-3 py-1.5 text-sm"
+          className="min-w-0 self-end rounded-[var(--radius-input)] border border-edge px-3 py-1.5 text-sm"
         />
-        <input
-          type="date"
-          value={dueDate}
-          onChange={(e) => setDueDate(e.target.value)}
-          className="rounded-md border border-edge px-3 py-1.5 text-sm"
-        />
+        <label className="space-y-1 text-xs font-medium text-ink-secondary">
+          <span>Start date</span>
+          <input
+            type="date"
+            value={startDate}
+            onChange={(e) => {
+              const next = e.target.value;
+              setStartDate(next);
+              if (next && endDate < next) setEndDate(next);
+            }}
+            className="block w-full rounded-[var(--radius-input)] border border-edge px-3 py-1.5 text-sm text-ink"
+          />
+        </label>
+        <label className="space-y-1 text-xs font-medium text-ink-secondary">
+          <span>End date (due)</span>
+          <input
+            type="date"
+            min={startDate}
+            value={endDate}
+            onChange={(e) => setEndDate(e.target.value)}
+            className="block w-full rounded-[var(--radius-input)] border border-edge px-3 py-1.5 text-sm text-ink"
+          />
+        </label>
       </div>
+      {datesBackwards ? (
+        <p role="alert" className="text-xs text-status-error-text">
+          The end date must be on or after the start date.
+        </p>
+      ) : null}
       <div className="flex flex-col gap-2 sm:flex-row">
         <input
           type="text"
           placeholder="Instructions..."
           value={instructions}
           onChange={(e) => setInstructions(e.target.value)}
-          className="flex-1 rounded-md border border-edge px-3 py-1.5 text-sm"
+          className="flex-1 rounded-[var(--radius-input)] border border-edge px-3 py-1.5 text-sm"
         />
         <button
           type="button"
-          disabled={!sectionId || !title.trim() || !instructions.trim() || publishMutation.isPending}
+          disabled={
+            !sectionId ||
+            !title.trim() ||
+            !instructions.trim() ||
+            !startDate ||
+            !endDate ||
+            datesBackwards ||
+            publishMutation.isPending
+          }
           onClick={() => publishMutation.mutate()}
-          className="rounded-md bg-slate-900 px-4 py-1.5 text-xs font-medium text-white disabled:opacity-50"
+          className="rounded-[var(--radius-button)] bg-primary px-4 py-1.5 text-xs font-medium text-white disabled:opacity-50"
         >
           Publish Homework
         </button>
@@ -152,12 +186,15 @@ export function HomeworkPanel({
               <button
                 type="button"
                 onClick={() => setSelectedHwId(hw.id)}
-                className={`w-full rounded-lg border px-3 py-2 text-left ${
-                  selectedHwId === hw.id ? "border-slate-900 bg-surface-secondary" : "border-edge"
+                className={`w-full rounded-[var(--radius-button)] border px-3 py-2 text-left ${
+                  selectedHwId === hw.id ? "border-primary bg-surface-secondary" : "border-edge"
                 }`}
               >
                 <div className="font-semibold text-ink">
-                  {hw.title} (Due {hw.due_date})
+                  {hw.title}
+                </div>
+                <div className="text-ink-secondary">
+                  {hw.starts_on ? `Starts ${hw.starts_on} • ` : ""}Due {hw.due_date}
                 </div>
                 <div className="text-ink-secondary">
                   {hw.status} • v{hw.version} • {hw.frozen_recipient_count} pupils

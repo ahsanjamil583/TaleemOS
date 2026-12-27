@@ -18,6 +18,8 @@ interface AppLayoutProps {
   menuItems: NavItem[];
   isSignedIn: boolean;
   isGuardian: boolean;
+  /** Signed in through the operator page; only then is Platform reachable. */
+  isPlatformSession?: boolean;
   userEmail?: string | null;
   contextLabel?: string | null;
   onNavigate: (path: string) => void;
@@ -32,6 +34,7 @@ export function AppLayout({
   menuItems,
   isSignedIn,
   isGuardian,
+  isPlatformSession = false,
   userEmail,
   contextLabel,
   onNavigate,
@@ -53,7 +56,7 @@ export function AppLayout({
   // entries below are session-level routes that are not school-scoped.
   const navItems: NavItem[] = [
     ...(!isSignedIn ? [{ key: "login", label: "Sign In", path: "/login" }] : []),
-    ...(isSignedIn && !isGuardian
+    ...(isPlatformSession
       ? [{ key: "platform", label: "Platform", path: "/platform" }]
       : []),
     ...(isSignedIn ? menuItems : []),

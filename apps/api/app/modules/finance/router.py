@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.policy import require_permission
 from app.core.tenancy import TenantContext, get_tenant_db
+from app.modules.approvals.decisions import decide_record
 from app.modules.finance import schemas as s
 from app.modules.finance import service
 
@@ -159,7 +160,9 @@ async def approve_cashbook_expense(
     tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("setup.manage")),
 ):
     db, actor = tenant_db
-    row = await service.approve_cashbook_expense(db, actor, entry_id)
+    if not await decide_record(db, actor, "cashbook_entry", entry_id, True):
+        await service.approve_cashbook_expense(db, actor, entry_id)
+    row = await service.get_cashbook_entry(db, actor.school_id, entry_id)
     await db.commit()
     return row
 

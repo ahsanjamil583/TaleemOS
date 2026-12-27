@@ -40,12 +40,25 @@ class PayslipOut(BaseModel):
     net_pay_paisa: int
 
 
+class MyPayslipOut(PayslipOut):
+    """One posted payslip, as its owner sees it."""
+
+    period_key: str
+    posted_at: datetime | None
+
+
+class SalariesPaidRequest(BaseModel):
+    paid_on: date | None = None
+
+
 class PayrollRunOut(BaseModel):
     id: uuid.UUID
     school_id: uuid.UUID
     period_key: str
     status: str
     total_net_paisa: int
+    # How much of this month is already in the cashbook as an expense.
+    cashbook_paisa: int = 0
     posted_at: datetime | None
     created_at: datetime
     payslips: list[PayslipOut] = []

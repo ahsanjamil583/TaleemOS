@@ -118,6 +118,12 @@ class OcrRegisterBatch(Base):
             "status IN ('staged', 'reviewed', 'committed', 'expired')",
             name="ck_ocr_batch_status",
         ),
+        ForeignKeyConstraint(
+            ["school_id", "import_batch_id"],
+            ["import_batches.school_id", "import_batches.id"],
+            name="fk_ocr_batches_import_school",
+            ondelete="RESTRICT",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -125,6 +131,8 @@ class OcrRegisterBatch(Base):
         UUID(as_uuid=True), ForeignKey("schools.id", ondelete="RESTRICT"), nullable=False, index=True
     )
     batch_type: Mapped[str] = mapped_column(String(24), nullable=False)
+    # The approved roster import made from the verified rows.
+    import_batch_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
     source_filename: Mapped[str] = mapped_column(String(255), nullable=False)
     status: Mapped[str] = mapped_column(String(24), nullable=False, default="staged")
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
@@ -134,6 +142,38 @@ class OcrRegisterBatch(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
+
+
+class OcrRegisterPage(Base):
+    """One page of a scanned register; its image is private and deleted when the batch expires."""
+
+    __tablename__ = "ocr_register_pages"
+    __table_args__ = (
+        UniqueConstraint("school_id", "batch_id", "page_number", name="uq_ocr_pages_batch_page"),
+        CheckConstraint(
+            "status IN ('pending', 'reading', 'done', 'failed')", name="ck_ocr_page_status"
+        ),
+        ForeignKeyConstraint(
+            ["school_id", "batch_id"],
+            ["ocr_register_batches.school_id", "ocr_register_batches.id"],
+            name="fk_ocr_pages_batch_school",
+            ondelete="CASCADE",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    school_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("schools.id", ondelete="RESTRICT"), nullable=False, index=True
+    )
+    batch_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    page_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    source_filename: Mapped[str] = mapped_column(String(255), nullable=False)
+    storage_key: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
+    content_type: Mapped[str] = mapped_column(String(120), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
+    error: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    model: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class OcrRegisterRow(Base):
@@ -155,8 +195,12 @@ class OcrRegisterRow(Base):
     )
     batch_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
     row_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    page_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
     raw_text: Mapped[str] = mapped_column(Text, nullable=False)
     parsed_json: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    unsure_fields: Mapped[list[str]] = mapped_column(
+        JSONB, nullable=False, default=list, server_default="[]"
+    )
     confidence_score: Mapped[Decimal] = mapped_column(Numeric(4, 3), nullable=False)
     needs_review: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     human_verified: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)

@@ -9,6 +9,9 @@ class SessionCreateRequest(BaseModel):
     identifier: str = Field(min_length=3, max_length=255)
     password: str = Field(min_length=1, max_length=255)
     mfa_code: str | None = Field(default=None, max_length=32)
+    # Which login surface this request came from. "platform" is only accepted
+    # for platform operators and always forces MFA.
+    audience: Literal["school", "platform"] = "school"
 
 
 class MfaVerifyRequest(BaseModel):
@@ -38,8 +41,11 @@ class VerificationChallengeResponse(BaseModel):
 
 class SessionResponse(BaseModel):
     session_id: uuid.UUID
+    audience: Literal["school", "platform"] = "school"
     mfa_required: bool
     mfa_verified: bool
+    # True when the account must register an authenticator before it can pass MFA.
+    mfa_enrollment_required: bool = False
     active_school_id: uuid.UUID | None
     active_context_type: Literal["staff", "guardian"] | None
     expires_at: datetime
@@ -77,6 +83,8 @@ class MeResponse(BaseModel):
     active_school_id: uuid.UUID | None
     active_context_type: Literal["staff", "guardian"] | None
     memberships: list[SchoolMembershipSummary]
+    audience: Literal["school", "platform"] = "school"
+    is_platform_operator: bool = False
 
 
 class MfaEnrollResponse(BaseModel):

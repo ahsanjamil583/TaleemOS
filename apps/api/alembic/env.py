@@ -25,6 +25,7 @@ import app.modules.payroll.models  # noqa: F401
 import app.modules.pilot.models  # noqa: F401
 import app.modules.planning.models  # noqa: F401
 import app.modules.platform.models  # noqa: F401
+import app.modules.registration.models  # noqa: F401
 import app.modules.rollover.models  # noqa: F401
 import app.modules.setup.models  # noqa: F401
 import app.modules.staff.models  # noqa: F401

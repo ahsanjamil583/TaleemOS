@@ -3,7 +3,8 @@ import uuid
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from sqlalchemy import select
+from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import record_audit_event
@@ -15,14 +16,23 @@ from app.core.tenancy import (
     get_tenant_db,
     set_transaction_school_context,
 )
-from app.modules.auth.service import hash_token
+from app.modules.auth.service import (
+    check_db_throttle,
+    get_client_ip,
+    get_identity_adapter,
+    hash_token,
+    record_db_attempt,
+)
 from app.modules.guardians.models import Guardian, GuardianInvitation, StudentGuardianLink
 from app.modules.guardians.schemas import (
     FamilyChildDetailResponse,
     FamilyChildSummary,
     GuardianCreateRequest,
+    GuardianInvitationAcceptRequest,
+    GuardianInvitationAcceptResponse,
     GuardianInvitationCreatedResponse,
     GuardianInvitationCreateRequest,
+    GuardianInvitationPreview,
     GuardianInvitationRedeemRequest,
     GuardianInvitationRedeemResponse,
     GuardianSummary,
@@ -564,26 +574,34 @@ async def create_guardian_invitation(
     if guardian is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Guardian not found")
 
-    target_contact = body.target_contact.strip()
-    if body.channel == "phone":
-        norm, err = normalize_phone(target_contact)
-        if err or not norm:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail=err or "Invalid phone number",
-            )
-        target_contact = norm
-    else:
-        target_contact = target_contact.lower()
+    target_contact = guardian.email or guardian.phone
+    if not target_contact:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Add an email or phone number to this guardian first",
+        )
+
+    now = datetime.now(timezone.utc)
+    # Only the newest link works, so a lost or leaked one can be replaced.
+    await session.execute(
+        update(GuardianInvitation)
+        .where(
+            GuardianInvitation.school_id == tenant.school_id,
+            GuardianInvitation.guardian_id == guardian.id,
+            GuardianInvitation.redeemed_at.is_(None),
+            GuardianInvitation.revoked_at.is_(None),
+        )
+        .values(revoked_at=now)
+    )
 
     raw_token = f"tlm_ginv_{secrets.token_urlsafe(24)}"
-    expires_at = datetime.now(timezone.utc) + timedelta(hours=body.expires_in_hours)
+    expires_at = now + timedelta(hours=body.expires_in_hours)
 
     invitation = GuardianInvitation(
         school_id=tenant.school_id,
         guardian_id=guardian.id,
         token_hash=hash_token(raw_token),
-        channel=body.channel,
+        channel="email" if guardian.email else "phone",
         target_contact=target_contact,
         expires_at=expires_at,
         created_by_user_id=tenant.user_id,
@@ -599,7 +617,7 @@ async def create_guardian_invitation(
         action="guardian_invitation.issued",
         target_type="guardian_invitation",
         target_id=str(invitation.id),
-        metadata={"guardian_id": str(guardian.id), "channel": body.channel},
+        metadata={"guardian_id": str(guardian.id), "channel": invitation.channel},
     )
     return GuardianInvitationCreatedResponse(
         invitation_id=invitation.id,
@@ -610,6 +628,191 @@ async def create_guardian_invitation(
         expires_at=invitation.expires_at,
         invite_token=raw_token,
     )
+
+
+async def _link_guardian_account(
+    session: AsyncSession,
+    invite: GuardianInvitation,
+    guardian: Guardian,
+    user: User,
+    now: datetime,
+) -> Membership:
+    """Give the account its guardian membership and use up the invitation."""
+    membership = await session.scalar(
+        select(Membership).where(
+            Membership.school_id == invite.school_id,
+            Membership.user_id == user.id,
+            Membership.context_type == "guardian",
+        )
+    )
+    if membership is None:
+        membership = Membership(
+            school_id=invite.school_id,
+            user_id=user.id,
+            context_type="guardian",
+            status="active",
+        )
+        session.add(membership)
+        await session.flush()
+    elif membership.status != "active":
+        membership.status = "active"
+
+    guardian.user_id = user.id
+    guardian.membership_id = membership.id
+    guardian.contact_verified_at = now
+    if invite.channel == "phone" and not guardian.phone:
+        guardian.phone = invite.target_contact
+    if invite.channel == "email" and not guardian.email:
+        guardian.email = invite.target_contact
+
+    invite.redeemed_at = now
+    invite.redeemed_by_user_id = user.id
+    await session.flush()
+
+    await record_audit_event(
+        session,
+        school_id=invite.school_id,
+        actor_user_id=user.id,
+        actor_context="guardian",
+        action="guardian_invitation.redeemed",
+        target_type="guardian_invitation",
+        target_id=str(invite.id),
+        metadata={"guardian_id": str(guardian.id)},
+    )
+    return membership
+
+
+async def _load_open_invitation(
+    session: AsyncSession, request: Request, token: str
+) -> tuple[GuardianInvitation, Guardian, School, User | None]:
+    """The invitation behind a parent's link, counting wrong guesses."""
+    bucket = f"guardian_invite_ip:{get_client_ip(request)}"
+    await check_db_throttle(session, bucket, max_attempts=20)
+    # Locked, so one link cannot be used twice at the same moment.
+    invite = await session.scalar(
+        select(GuardianInvitation)
+        .where(
+            GuardianInvitation.token_hash == hash_token(token.strip()),
+            GuardianInvitation.redeemed_at.is_(None),
+            GuardianInvitation.revoked_at.is_(None),
+            GuardianInvitation.expires_at > datetime.now(timezone.utc),
+        )
+        .with_for_update()
+    )
+    if invite is None:
+        await record_db_attempt(session, bucket)
+        await session.commit()
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="This invite is wrong, already used or expired. Ask the school for a new one",
+        )
+
+    await set_transaction_school_context(session, invite.school_id, use_runtime_role=False)
+    guardian = await session.scalar(
+        select(Guardian).where(
+            Guardian.school_id == invite.school_id,
+            Guardian.id == invite.guardian_id,
+            Guardian.status == "active",
+        )
+    )
+    school = await session.scalar(
+        select(School).where(School.id == invite.school_id, School.status == "active")
+    )
+    if guardian is None or school is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This invite cannot be used now. Ask the school for help",
+        )
+
+    contact = User.email if invite.channel == "email" else User.phone
+    user = await session.scalar(select(User).where(contact == invite.target_contact))
+    # Setting a first password here would hand over an account made for someone's
+    # other role, and operator accounts must stay separate from school roles.
+    if user is not None and (
+        user.is_platform_operator or user.account_state != "active" or not user.password_hash
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "This contact belongs to an account that cannot accept a parent invite. "
+                "Ask the school to use another email or phone number"
+            ),
+        )
+    return invite, guardian, school, user
+
+
+@router.post(
+    "/guardian-invitations/preview",
+    response_model=GuardianInvitationPreview,
+    operation_id="previewGuardianInvitation",
+)
+async def preview_guardian_invitation(
+    body: GuardianInvitationRedeemRequest, request: Request
+) -> GuardianInvitationPreview:
+    """Tell the holder of a valid link who it is for. Changes nothing."""
+    async with request.app.state.db_session_factory() as session:
+        invite, guardian, school, user = await _load_open_invitation(session, request, body.token)
+        return GuardianInvitationPreview(
+            school_name=school.name,
+            guardian_name=guardian.full_name,
+            login_identifier=invite.target_contact,
+            has_account=user is not None,
+        )
+
+
+@router.post(
+    "/guardian-invitations/accept",
+    response_model=GuardianInvitationAcceptResponse,
+    status_code=status.HTTP_201_CREATED,
+    operation_id="acceptGuardianInvitation",
+)
+async def accept_guardian_invitation(
+    body: GuardianInvitationAcceptRequest, request: Request
+) -> GuardianInvitationAcceptResponse:
+    """Create the parent's account, or join the one they have, and link their children.
+
+    Opens no session: the parent then signs in through the normal sign-in.
+    """
+    adapter = get_identity_adapter(request.app.state.settings)
+    now = datetime.now(timezone.utc)
+    async with request.app.state.db_session_factory() as session:
+        invite, guardian, school, user = await _load_open_invitation(session, request, body.token)
+        created = user is None
+        if user is None:
+            # Left unverified: the school may have passed the link on by any route.
+            user = User(
+                full_name=guardian.full_name,
+                account_state="active",
+                password_hash=adapter.hash_password(body.password),
+                **{invite.channel: invite.target_contact},
+            )
+            session.add(user)
+            try:
+                await session.flush()
+            except IntegrityError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="An account was just created for this contact. Open the invite again",
+                ) from exc
+        else:
+            bucket = f"guardian_invite_user:{user.id}"
+            await check_db_throttle(session, bucket)
+            if not adapter.verify_password(body.password, user.password_hash or ""):
+                await record_db_attempt(session, bucket)
+                await session.commit()
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="That is not the current password of this account",
+                )
+
+        await _link_guardian_account(session, invite, guardian, user, now)
+        await session.commit()
+        return GuardianInvitationAcceptResponse(
+            school_id=school.id,
+            school_name=school.name,
+            login_identifier=invite.target_contact,
+            account_created=created,
+        )
 
 
 @router.post(
@@ -670,47 +873,7 @@ async def redeem_guardian_invitation(
             school = await session.scalar(select(School).where(School.id == invite.school_id))
             assert school is not None
 
-            membership = await session.scalar(
-                select(Membership).where(
-                    Membership.school_id == invite.school_id,
-                    Membership.user_id == user.id,
-                    Membership.context_type == "guardian",
-                )
-            )
-            if membership is None:
-                membership = Membership(
-                    school_id=invite.school_id,
-                    user_id=user.id,
-                    context_type="guardian",
-                    status="active",
-                )
-                session.add(membership)
-                await session.flush()
-            elif membership.status != "active":
-                membership.status = "active"
-
-            guardian.user_id = user.id
-            guardian.membership_id = membership.id
-            guardian.contact_verified_at = now
-            if invite.channel == "phone" and not guardian.phone:
-                guardian.phone = invite.target_contact
-            if invite.channel == "email" and not guardian.email:
-                guardian.email = invite.target_contact
-
-            invite.redeemed_at = now
-            invite.redeemed_by_user_id = user.id
-            await session.flush()
-
-            await record_audit_event(
-                session,
-                school_id=invite.school_id,
-                actor_user_id=user.id,
-                actor_context="guardian",
-                action="guardian_invitation.redeemed",
-                target_type="guardian_invitation",
-                target_id=str(invite.id),
-                metadata={"guardian_id": str(guardian.id)},
-            )
+            membership = await _link_guardian_account(session, invite, guardian, user, now)
 
             return GuardianInvitationRedeemResponse(
                 school_id=invite.school_id,

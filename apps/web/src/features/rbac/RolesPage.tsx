@@ -190,7 +190,7 @@ export function RolesPage() {
   if (rolesQuery.error) {
     return (
       <main className="mx-auto max-w-4xl px-4 py-8">
-        <div role="alert" className="rounded-[var(--radius-card)] border border-red-200 bg-red-50 p-6 text-sm text-red-900">
+        <div role="alert" className="rounded-[var(--radius-card)] border border-status-error bg-status-error-bg p-6 text-sm text-status-error-text">
           <p className="font-semibold">Access Denied</p>
           <p className="mt-1">
             {rolesQuery.error instanceof Error ? rolesQuery.error.message : "Cannot view roles."}
@@ -219,12 +219,12 @@ export function RolesPage() {
       </header>
 
       {error ? (
-        <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-900">
+        <div role="alert" className="rounded-[var(--radius-button)] border border-status-error bg-status-error-bg p-3 text-sm text-status-error-text">
           {error}
         </div>
       ) : null}
       {feedback ? (
-        <div role="status" className="rounded-lg border border-emerald-200 bg-[var(--success-bg)] p-3 text-sm text-[var(--success-text)]">
+        <div role="status" className="rounded-[var(--radius-button)] border border-light-sage bg-[var(--success-bg)] p-3 text-sm text-[var(--success-text)]">
           {feedback}
         </div>
       ) : null}
@@ -245,7 +245,7 @@ export function RolesPage() {
                 value={roleCode}
                 onChange={(e) => setRoleCode(e.target.value)}
                 placeholder="coordinator"
-                className="mt-1 w-full rounded-lg border border-edge px-3 py-2 text-sm"
+                className="mt-1 w-full rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm"
               />
             </div>
             <div>
@@ -259,7 +259,7 @@ export function RolesPage() {
                 value={roleName}
                 onChange={(e) => setRoleName(e.target.value)}
                 placeholder="Academic Coordinator"
-                className="mt-1 w-full rounded-lg border border-edge px-3 py-2 text-sm"
+                className="mt-1 w-full rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm"
               />
             </div>
           </div>
@@ -268,7 +268,7 @@ export function RolesPage() {
             {catalog.map((perm) => (
               <label
                 key={perm.key}
-                className="flex items-start gap-2 rounded-lg border border-edge p-2 text-xs"
+                className="flex items-start gap-2 rounded-[var(--radius-button)] border border-edge p-2 text-xs"
               >
                 <input
                   type="checkbox"
@@ -286,7 +286,7 @@ export function RolesPage() {
 
           <button
             type="submit"
-            className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover"
+            className="rounded-[var(--radius-button)] bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover"
           >
             Create Role
           </button>
@@ -297,7 +297,7 @@ export function RolesPage() {
         <h2 className="text-lg font-semibold text-ink">School Roles</h2>
         <div className="mt-4 space-y-4">
           {roles.map((role) => (
-            <div key={role.id} className="rounded-lg border border-edge p-4">
+            <div key={role.id} className="rounded-[var(--radius-button)] border border-edge p-4">
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <span className="font-semibold text-ink">{role.name}</span>{" "}
@@ -320,9 +320,9 @@ export function RolesPage() {
                       onClick={() =>
                         void handleToggleRolePerm(role.id, role.permission_keys, perm.key)
                       }
-                      className={`rounded-md border px-2 py-1 font-mono text-xs transition ${
+                      className={`rounded-[var(--radius-button)] border px-2 py-1 font-mono text-xs transition ${
                         active
-                          ? "border-emerald-600 bg-[var(--success-bg)] text-[var(--success-text)]"
+                          ? "border-primary bg-[var(--success-bg)] text-[var(--success-text)]"
                           : "border-edge bg-white text-ink-muted hover:bg-surface-secondary"
                       } disabled:opacity-60`}
                     >
@@ -343,7 +343,7 @@ export function RolesPage() {
             required
             value={grantMembershipId}
             onChange={(e) => setGrantMembershipId(e.target.value)}
-            className="rounded-lg border border-edge px-3 py-2 text-sm"
+            className="rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm"
           >
             <option value="">Select staff member...</option>
             {staffMemberships.map((m) => (
@@ -357,7 +357,7 @@ export function RolesPage() {
             required
             value={grantRoleId}
             onChange={(e) => setGrantRoleId(e.target.value)}
-            className="rounded-lg border border-edge px-3 py-2 text-sm"
+            className="rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm"
           >
             <option value="">Select role...</option>
             {roles.map((r) => (
@@ -370,7 +370,7 @@ export function RolesPage() {
           <select
             value={grantCampusId}
             onChange={(e) => setGrantCampusId(e.target.value)}
-            className="rounded-lg border border-edge px-3 py-2 text-sm"
+            className="rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm"
           >
             <option value="">All Campuses (School-wide)</option>
             {(campusesQuery.data ?? []).map((c) => (
@@ -383,7 +383,7 @@ export function RolesPage() {
           <div className="sm:col-span-3">
             <button
               type="submit"
-              className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover"
+              className="rounded-[var(--radius-button)] bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover"
             >
               Add Grant
             </button>
@@ -405,7 +405,7 @@ export function RolesPage() {
             placeholder="staff@school.test"
             value={inviteEmail}
             onChange={(e) => setInviteEmail(e.target.value)}
-            className="rounded-lg border border-edge px-3 py-2 text-sm"
+            className="rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm"
           />
           <input
             type="text"
@@ -413,13 +413,13 @@ export function RolesPage() {
             placeholder="Full name"
             value={inviteName}
             onChange={(e) => setInviteName(e.target.value)}
-            className="rounded-lg border border-edge px-3 py-2 text-sm"
+            className="rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm"
           />
           <select
             required
             value={inviteRoleId}
             onChange={(e) => setInviteRoleId(e.target.value)}
-            className="rounded-lg border border-edge px-3 py-2 text-sm"
+            className="rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm"
           >
             <option value="">Select role...</option>
             {roles.map((r) => (
@@ -431,7 +431,7 @@ export function RolesPage() {
           <select
             value={inviteCampusId}
             onChange={(e) => setInviteCampusId(e.target.value)}
-            className="rounded-lg border border-edge px-3 py-2 text-sm"
+            className="rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm"
           >
             <option value="">All Campuses (School-wide)</option>
             {(campusesQuery.data ?? []).map((c) => (
@@ -443,7 +443,7 @@ export function RolesPage() {
           <div className="sm:col-span-2 lg:col-span-4">
             <button
               type="submit"
-              className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover"
+              className="rounded-[var(--radius-button)] bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover"
             >
               Issue Staff Invitation
             </button>
@@ -451,7 +451,7 @@ export function RolesPage() {
         </form>
 
         {issuedToken ? (
-          <div className="rounded-lg border border-emerald-200 bg-[var(--success-bg)] p-3 text-xs text-[var(--success-text)]">
+          <div className="rounded-[var(--radius-button)] border border-light-sage bg-[var(--success-bg)] p-3 text-xs text-[var(--success-text)]">
             <strong>Single-use Staff Invite Token:</strong>{" "}
             <code className="break-all font-mono">{issuedToken}</code>
           </div>
@@ -467,7 +467,7 @@ export function RolesPage() {
             return (
               <li
                 key={inv.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-edge px-3 py-2"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-input)] border border-edge px-3 py-2"
               >
                 <div>
                   <strong>{inv.full_name}</strong> ({inv.email}) • {inv.role_name} ({inv.role_code}) •{" "}
@@ -477,7 +477,7 @@ export function RolesPage() {
                   <button
                     type="button"
                     onClick={() => void handleRevokeInvite(inv.id)}
-                    className="rounded border border-rose-300 px-2.5 py-1 text-rose-700 hover:bg-[var(--error-bg)]"
+                    className="rounded border border-status-error px-2.5 py-1 text-status-error-text hover:bg-[var(--error-bg)]"
                   >
                     Revoke
                   </button>

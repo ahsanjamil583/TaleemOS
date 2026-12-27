@@ -1,12 +1,18 @@
 import uuid
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime, time, timedelta
 
 from fastapi import HTTPException
-from sqlalchemy import delete, or_, select
+from sqlalchemy import delete, func, or_, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import record_audit_event
+from app.core.policy import has_permission
 from app.core.tenancy import TenantContext
+from app.modules.setup.models import ClassLevel, Section, Subject
+from app.modules.staff.models import StaffProfile
+from app.modules.tenancy.models import SchoolYear
+from app.modules.students.models import school_day
 from app.modules.timetable import schemas as s
 from app.modules.timetable.models import (
     CoverAssignment,
@@ -18,6 +24,27 @@ from app.modules.timetable.models import (
 )
 
 
+DAY_NAMES = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+
+
+async def _lock_timetable(db: AsyncSession, school_id: uuid.UUID) -> None:
+    """Serialise timetable changes per school until the transaction ends.
+
+    Row locks cannot stop two new lessons that do not exist yet from both
+    passing the clash check.
+    """
+    await db.execute(
+        select(func.pg_advisory_xact_lock(func.hashtextextended(f"timetable:{school_id}", 0)))
+    )
+
+
+async def _flush_or_conflict(db: AsyncSession, detail: str) -> None:
+    try:
+        await db.flush()
+    except IntegrityError as exc:
+        raise HTTPException(status_code=409, detail=detail) from exc
+
+
 def _dates_overlap(a_start: date, a_end: date | None, b_start: date, b_end: date | None) -> bool:
     if a_end is not None and b_start > a_end:
         return False
@@ -27,23 +54,78 @@ def _dates_overlap(a_start: date, a_end: date | None, b_start: date, b_end: date
 
 
 async def create_room(db: AsyncSession, actor: TenantContext, body: s.RoomCreate) -> SchoolRoom:
-    row = SchoolRoom(school_id=actor.school_id, name=body.name, capacity=body.capacity)
+    row = SchoolRoom(school_id=actor.school_id, name=body.name.strip(), capacity=body.capacity)
     db.add(row)
-    await db.flush()
+    await _flush_or_conflict(db, "A room with that name already exists")
     return row
+
+
+async def delete_room(db: AsyncSession, actor: TenantContext, room_id: uuid.UUID) -> None:
+    row = await db.scalar(
+        select(SchoolRoom).where(SchoolRoom.school_id == actor.school_id, SchoolRoom.id == room_id)
+    )
+    if row is None:
+        raise HTTPException(status_code=404, detail="Room not found")
+    await db.delete(row)
+    await _flush_or_conflict(db, "This room is in use, so it cannot be deleted")
 
 
 async def list_rooms(db: AsyncSession, school_id: uuid.UUID) -> list[SchoolRoom]:
-    return list(await db.scalars(select(SchoolRoom).where(SchoolRoom.school_id == school_id)))
+    return list(await db.scalars(select(SchoolRoom).where(SchoolRoom.school_id == school_id).order_by(SchoolRoom.name)))
+
+
+async def _check_period_times(
+    db: AsyncSession, school_id: uuid.UUID, body: s.PeriodCreate, exclude: uuid.UUID | None = None
+) -> None:
+    if body.ends_at <= body.starts_at:
+        raise HTTPException(status_code=422, detail="Period end time must be after start time")
+    # Clashes are checked per period, so two periods must never share a minute.
+    for other in await list_periods(db, school_id):
+        if (
+            other.id != exclude
+            and body.starts_at < other.ends_at
+            and other.starts_at < body.ends_at
+        ):
+            raise HTTPException(status_code=409, detail=f"These times overlap {other.label}")
 
 
 async def create_period(db: AsyncSession, actor: TenantContext, body: s.PeriodCreate) -> SchoolPeriod:
-    if body.ends_at <= body.starts_at:
-        raise HTTPException(status_code=422, detail="Period end time must be after start time")
+    await _lock_timetable(db, actor.school_id)
+    await _check_period_times(db, actor.school_id, body)
     row = SchoolPeriod(school_id=actor.school_id, **body.model_dump())
     db.add(row)
-    await db.flush()
+    await _flush_or_conflict(db, "A period with that code already exists")
     return row
+
+
+async def _get_period(
+    db: AsyncSession, actor: TenantContext, period_id: uuid.UUID
+) -> SchoolPeriod:
+    row = await db.scalar(
+        select(SchoolPeriod).where(
+            SchoolPeriod.school_id == actor.school_id, SchoolPeriod.id == period_id
+        )
+    )
+    if row is None:
+        raise HTTPException(status_code=404, detail="Period not found")
+    return row
+
+
+async def update_period(
+    db: AsyncSession, actor: TenantContext, period_id: uuid.UUID, body: s.PeriodCreate
+) -> SchoolPeriod:
+    await _lock_timetable(db, actor.school_id)
+    row = await _get_period(db, actor, period_id)
+    await _check_period_times(db, actor.school_id, body, exclude=row.id)
+    for field, value in body.model_dump().items():
+        setattr(row, field, value)
+    await _flush_or_conflict(db, "A period with that code already exists")
+    return row
+
+
+async def delete_period(db: AsyncSession, actor: TenantContext, period_id: uuid.UUID) -> None:
+    await db.delete(await _get_period(db, actor, period_id))
+    await _flush_or_conflict(db, "This period has lessons, so it cannot be deleted")
 
 
 async def list_periods(db: AsyncSession, school_id: uuid.UUID) -> list[SchoolPeriod]:
@@ -56,49 +138,249 @@ async def list_periods(db: AsyncSession, school_id: uuid.UUID) -> list[SchoolPer
     )
 
 
-async def publish_timetable_slot(
-    db: AsyncSession, actor: TenantContext, body: s.TimetableSlotCreate
-) -> TimetableSlot:
-    sid = actor.school_id
-    candidates = list(
-        await db.scalars(
-            select(TimetableSlot)
-            .where(
-                TimetableSlot.school_id == sid,
-                TimetableSlot.day_of_week == body.day_of_week,
-                TimetableSlot.period_id == body.period_id,
-                TimetableSlot.status == "published",
-                or_(
-                    TimetableSlot.staff_id == body.staff_id,
-                    TimetableSlot.room_id == body.room_id,
-                    TimetableSlot.section_id == body.section_id,
-                ),
-            )
-            .with_for_update()
+async def _refuse_clash(
+    db: AsyncSession, slot: TimetableSlot, *, exclude: uuid.UUID | None = None
+) -> None:
+    """A teacher, room or section can be in only one lesson at a time."""
+    rows = await db.execute(
+        select(TimetableSlot, StaffProfile.full_name, Section.name, SchoolRoom.name, SchoolPeriod.label)
+        .join(StaffProfile, StaffProfile.id == TimetableSlot.staff_id)
+        .join(Section, Section.id == TimetableSlot.section_id)
+        .join(SchoolRoom, SchoolRoom.id == TimetableSlot.room_id)
+        .join(SchoolPeriod, SchoolPeriod.id == TimetableSlot.period_id)
+        .where(
+            TimetableSlot.school_id == slot.school_id,
+            TimetableSlot.day_of_week == slot.day_of_week,
+            TimetableSlot.period_id == slot.period_id,
+            TimetableSlot.status == "published",
+            or_(
+                TimetableSlot.staff_id == slot.staff_id,
+                TimetableSlot.room_id == slot.room_id,
+                TimetableSlot.section_id == slot.section_id,
+            ),
         )
     )
-    for existing in candidates:
-        if _dates_overlap(
-            existing.effective_from, existing.effective_to, body.effective_from, body.effective_to
+    for other, teacher, section, room, period in rows:
+        if other.id == exclude or not _dates_overlap(
+            other.effective_from, other.effective_to, slot.effective_from, slot.effective_to
         ):
-            raise HTTPException(
-                status_code=409,
-                detail="Timetable clash: teacher, room, or section is already booked for this period",
-            )
+            continue
+        if other.section_id == slot.section_id:
+            reason = f"{section} already has a lesson"
+        elif other.staff_id == slot.staff_id:
+            reason = f"{teacher} is already teaching {section}"
+        else:
+            reason = f"{room} is already used by {section}"
+        raise HTTPException(
+            status_code=409,
+            detail=f"Timetable clash: {reason} on {DAY_NAMES[slot.day_of_week - 1]}, {period}",
+        )
 
-    slot = TimetableSlot(school_id=sid, status="published", **body.model_dump())
-    db.add(slot)
-    await db.flush()
+
+async def _audit_slot(
+    db: AsyncSession, actor: TenantContext, action: str, slot: TimetableSlot
+) -> None:
     await record_audit_event(
         db,
-        school_id=sid,
+        school_id=actor.school_id,
         actor_user_id=actor.user_id,
         actor_context=actor.context_type,
-        action="timetable.slot.published",
+        action=f"timetable.slot.{action}",
         target_type="timetable_slot",
         target_id=str(slot.id),
     )
+
+
+async def _require_section(
+    db: AsyncSession, actor: TenantContext, section_id: uuid.UUID
+) -> Section:
+    section = await db.scalar(
+        select(Section).where(Section.school_id == actor.school_id, Section.id == section_id)
+    )
+    if section is None:
+        raise HTTPException(status_code=404, detail="Section not found")
+    # A manager of one campus must not edit another campus's timetable.
+    if not await has_permission(db, actor, "setup.manage", campus_id=section.campus_id):
+        raise HTTPException(status_code=403, detail="You do not manage this section's campus")
+    return section
+
+
+async def _require_active_teacher(
+    db: AsyncSession, actor: TenantContext, staff_id: uuid.UUID
+) -> None:
+    active = await db.scalar(
+        select(StaffProfile.id).where(
+            StaffProfile.school_id == actor.school_id,
+            StaffProfile.id == staff_id,
+            StaffProfile.status == "active",
+        )
+    )
+    if active is None:
+        raise HTTPException(status_code=404, detail="Teacher not found or no longer active")
+
+
+async def publish_timetable_slot(
+    db: AsyncSession, actor: TenantContext, body: s.TimetableSlotCreate
+) -> TimetableSlot:
+    await _lock_timetable(db, actor.school_id)
+    await _require_section(db, actor, body.section_id)
+    slot = TimetableSlot(school_id=actor.school_id, status="published", **body.model_dump())
+    await _refuse_clash(db, slot)
+    db.add(slot)
+    await _flush_or_conflict(db, "Unknown period, section, subject, teacher or room")
+    await _audit_slot(db, actor, "published", slot)
     return slot
+
+
+async def publish_weekly_slots(
+    db: AsyncSession, actor: TenantContext, body: s.WeeklySlotCreate
+) -> list[TimetableSlot]:
+    """Add one lesson on every chosen day, or on none of them if any day clashes."""
+    section = await _require_section(db, actor, body.section_id)
+    await _require_active_teacher(db, actor, body.staff_id)
+    year = await db.scalar(
+        select(SchoolYear).where(
+            SchoolYear.school_id == actor.school_id, SchoolYear.id == section.school_year_id
+        )
+    )
+    today = await db.scalar(select(school_day(actor.school_id)))
+    if year is None or year.ends_on < today:
+        raise HTTPException(status_code=422, detail="This section's school year has ended")
+    lesson = body.model_dump(exclude={"days"})
+    return [
+        await publish_timetable_slot(
+            db,
+            actor,
+            s.TimetableSlotCreate(
+                **lesson,
+                day_of_week=day,
+                effective_from=max(today, year.starts_on),
+                effective_to=year.ends_on,
+            ),
+        )
+        for day in body.days
+    ]
+
+
+async def _editable_slot(
+    db: AsyncSession, actor: TenantContext, slot_id: uuid.UUID, today: date
+) -> TimetableSlot:
+    slot = await db.scalar(
+        select(TimetableSlot).where(
+            TimetableSlot.school_id == actor.school_id,
+            TimetableSlot.id == slot_id,
+            TimetableSlot.status == "published",
+        )
+    )
+    if slot is None or (slot.effective_to is not None and slot.effective_to < today):
+        raise HTTPException(status_code=404, detail="This lesson is no longer on the timetable")
+    await _require_section(db, actor, slot.section_id)
+    return slot
+
+
+async def _end_slot(db: AsyncSession, slot: TimetableSlot, today: date) -> None:
+    """Take a lesson off from today, keeping the record of days already taught."""
+    if slot.effective_from >= today:
+        await db.delete(slot)
+        return
+    slot.effective_to = today - timedelta(days=1)
+    await db.execute(
+        update(CoverAssignment)
+        .where(
+            CoverAssignment.school_id == slot.school_id,
+            CoverAssignment.timetable_slot_id == slot.id,
+            CoverAssignment.cover_date >= today,
+            CoverAssignment.status == "active",
+        )
+        .values(status="cancelled", access_expires_at=datetime.now(UTC))
+    )
+
+
+async def update_timetable_slot(
+    db: AsyncSession, actor: TenantContext, slot_id: uuid.UUID, body: s.TimetableSlotUpdate
+) -> TimetableSlot:
+    await _lock_timetable(db, actor.school_id)
+    today = await db.scalar(select(school_day(actor.school_id)))
+    slot = await _editable_slot(db, actor, slot_id, today)
+    await _require_active_teacher(db, actor, body.staff_id)
+    changed = TimetableSlot(
+        school_id=slot.school_id,
+        day_of_week=slot.day_of_week,
+        period_id=slot.period_id,
+        section_id=slot.section_id,
+        effective_from=max(today, slot.effective_from),
+        effective_to=slot.effective_to,
+        status="published",
+        **body.model_dump(),
+    )
+    await _refuse_clash(db, changed, exclude=slot.id)
+    await _end_slot(db, slot, today)
+    db.add(changed)
+    await _flush_or_conflict(db, "Unknown subject, teacher or room")
+    await _audit_slot(db, actor, "changed", changed)
+    return changed
+
+
+async def remove_timetable_slot(
+    db: AsyncSession, actor: TenantContext, slot_id: uuid.UUID
+) -> None:
+    await _lock_timetable(db, actor.school_id)
+    today = await db.scalar(select(school_day(actor.school_id)))
+    slot = await _editable_slot(db, actor, slot_id, today)
+    await _audit_slot(db, actor, "removed", slot)
+    await _end_slot(db, slot, today)
+    await db.flush()
+
+
+async def get_own_timetable(db: AsyncSession, actor: TenantContext) -> s.TeacherTimetableOut:
+    """The caller's lessons, found from their own membership and nothing they send."""
+    today = await db.scalar(select(school_day(actor.school_id)))
+    staff_id = await db.scalar(
+        select(StaffProfile.id).where(
+            StaffProfile.school_id == actor.school_id,
+            StaffProfile.membership_id == actor.membership_id,
+            StaffProfile.status == "active",
+        )
+    )
+    entries: list[s.TeacherTimetableEntry] = []
+    if staff_id is not None:
+        rows = await db.execute(
+            select(TimetableSlot, ClassLevel.name, Section.name, Subject.name, SchoolRoom.name)
+            .join(Section, Section.id == TimetableSlot.section_id)
+            .join(ClassLevel, ClassLevel.id == Section.class_level_id)
+            .join(Subject, Subject.id == TimetableSlot.subject_id)
+            .join(SchoolRoom, SchoolRoom.id == TimetableSlot.room_id)
+            .where(
+                TimetableSlot.school_id == actor.school_id,
+                TimetableSlot.staff_id == staff_id,
+                TimetableSlot.status == "published",
+                # Lessons that start later are included, so a timetable made
+                # before the school year opens is visible straight away.
+                or_(TimetableSlot.effective_to.is_(None), TimetableSlot.effective_to >= today),
+            )
+            .order_by(TimetableSlot.day_of_week, TimetableSlot.effective_from)
+        )
+        entries = [
+            s.TeacherTimetableEntry(
+                id=slot.id,
+                day_of_week=slot.day_of_week,
+                period_id=slot.period_id,
+                class_name=class_name,
+                section_name=section_name,
+                subject_name=subject_name,
+                room_name=room_name,
+                effective_from=slot.effective_from,
+                effective_to=slot.effective_to,
+            )
+            for slot, class_name, section_name, subject_name, room_name in rows
+        ]
+    periods = await list_periods(db, actor.school_id)
+    return s.TeacherTimetableOut(
+        today=today,
+        staff_profile_id=staff_id,
+        periods=[s.PeriodOut.model_validate(p, from_attributes=True) for p in periods],
+        entries=entries,
+    )
 
 
 async def list_timetable_slots(db: AsyncSession, school_id: uuid.UUID) -> list[TimetableSlot]:

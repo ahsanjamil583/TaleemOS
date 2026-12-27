@@ -27,9 +27,9 @@
   /* Typography Colors */
   --text-primary: #27332B;
   --text-secondary: #536257;
-  --text-muted: #69736B;
+  --text-muted: #636C65; /* a11y: 4.57:1 on canvas; #69736B measured 4.14:1 */
   --sidebar-text: #D2DED5;
-  --sidebar-muted: #9DB5A6;
+  --sidebar-muted: #B0CBBA; /* a11y: 4.65:1 on --sidebar-secondary; #9DB5A6 measured 3.69:1 */
 
   /* Borders */
   --border: #E0E4DD;
@@ -58,9 +58,12 @@
   --chart-purple: #6C5B7B;
 
   /* Featured Gradient */
+  /* a11y: spec's first stop #698C77 gives white text only 3.74:1. Darkened to
+     #5D7D6A (4.56:1) so every stop clears 4.5:1, per "all highlighted text
+     remains clearly visible". Revert this one value for the literal spec. */
   --featured-gradient: linear-gradient(
     145deg,
-    #698C77 0%,
+    #5D7D6A 0%,
     #46594E 45%,
     #294438 100%
   );

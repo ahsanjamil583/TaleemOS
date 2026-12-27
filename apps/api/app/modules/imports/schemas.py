@@ -1,8 +1,8 @@
 import uuid
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 
 ImportType = Literal["students", "staff"]
@@ -64,38 +64,79 @@ class ImportCommitResponse(BaseModel):
     already_committed: bool = False
 
 
-class OcrRowInput(BaseModel):
-    raw_text: str
-    parsed_json: dict
-    confidence_score: float = Field(ge=0.0, le=1.0)
+OcrText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
+
+
+class OcrUploadFile(BaseModel):
+    filename: str = Field(min_length=3, max_length=255)
+    content_base64: str = Field(min_length=1)
 
 
 class OcrBatchCreateRequest(BaseModel):
-    batch_type: Literal["students", "fees"] = "students"
-    source_filename: str = Field(min_length=3, max_length=255)
-    rows: list[OcrRowInput] = Field(min_length=1)
+    files: list[OcrUploadFile] = Field(min_length=1, max_length=30)
+
+
+class OcrRecord(BaseModel):
+    """One student as written in the register, before validation."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    admission_no: OcrText = ""
+    student_name: OcrText = ""
+    year: OcrText = ""
+    section: OcrText = ""
+    roll_no: OcrText = ""
+    guardian_ref: OcrText = ""
+    phone: OcrText = ""
+    gender: OcrText = ""
+    date_of_birth: OcrText = ""
 
 
 class OcrRowVerifyRequest(BaseModel):
-    corrected_json: dict
+    corrected_json: OcrRecord
     human_verified: bool = True
 
 
 class OcrRowOut(BaseModel):
     id: uuid.UUID
     row_number: int
-    raw_text: str
-    parsed_json: dict
-    confidence_score: float
-    needs_review: bool
+    page_number: int
+    read_json: OcrRecord
+    corrected_json: OcrRecord
+    unsure_fields: list[str]
+    errors: list[str]
     human_verified: bool
-    corrected_json: dict
 
 
-class OcrBatchOut(BaseModel):
+class OcrPageOut(BaseModel):
+    page_number: int
+    source_filename: str
+    content_type: str
+    status: Literal["pending", "reading", "done", "failed"]
+    error: str | None
+
+
+class OcrBatchSummary(BaseModel):
     id: uuid.UUID
-    batch_type: str
     source_filename: str
     status: str
+    created_at: datetime
     expires_at: datetime
-    rows: list[OcrRowOut] = []
+    page_count: int
+
+
+class OcrBatchOut(OcrBatchSummary):
+    pages: list[OcrPageOut]
+    rows: list[OcrRowOut]
+    year_options: list[str]
+    section_options: list[str]
+    committed_rows: int
+    skipped_rows: int
+
+
+class OcrOverview(BaseModel):
+    engine_ready: bool
+    engine_notice: str
+    max_upload_bytes: int
+    max_pages: int
+    batches: list[OcrBatchSummary]

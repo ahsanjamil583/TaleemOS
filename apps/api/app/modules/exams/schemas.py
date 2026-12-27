@@ -66,6 +66,15 @@ class AssessmentDateUpdate(BaseModel):
     room: str | None = Field(default=None, max_length=64)
 
 
+class AssessmentWeight(BaseModel):
+    assessment_id: uuid.UUID
+    weight_percent: Decimal = Field(gt=0, le=100, max_digits=5, decimal_places=2)
+
+
+class AssessmentWeightsUpdate(BaseModel):
+    weights: list[AssessmentWeight] = Field(min_length=1, max_length=100)
+
+
 class AssessmentOut(BaseModel):
     id: uuid.UUID
     school_id: uuid.UUID
@@ -123,7 +132,7 @@ class ResultSubmitRequest(BaseModel):
 
 
 class ResultReviewDecisionRequest(BaseModel):
-    comment: str = ""
+    comment: str = Field(default="", max_length=1000)
 
 
 class ResultSnapshotOut(BaseModel):
@@ -144,6 +153,31 @@ class ResultSnapshotOut(BaseModel):
     signature_snapshot: str
     published_at: datetime | None
     created_at: datetime
+
+
+class StudentResultRow(BaseModel):
+    student_id: uuid.UUID
+    full_name: str
+    admission_no: str
+    roll_no: str
+    percentage: Decimal | None
+    grade_label: str | None
+    missing: list[str]
+    components: list[dict]
+    snapshot: ResultSnapshotOut | None
+    submitted_by: str | None
+    submitted_by_me: bool
+    out_of_date: bool
+    parents_with_access: int
+
+
+class ClassResultsOut(BaseModel):
+    exam_session_id: uuid.UUID
+    section_id: uuid.UUID
+    require_approval: bool
+    total_weight: Decimal
+    assessments: list[AssessmentOut]
+    students: list[StudentResultRow]
 
 
 class TrendPointOut(BaseModel):

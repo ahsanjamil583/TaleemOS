@@ -208,7 +208,7 @@ export function PilotSupportPage() {
   if (!schoolId) {
     return (
       <main className="mx-auto max-w-5xl px-4 py-8">
-        <p className="rounded-lg border border-amber-200 bg-[var(--warning-bg)] p-4 text-sm text-[var(--warning-text)]">
+        <p className="rounded-[var(--radius-button)] border border-status-warning bg-[var(--warning-bg)] p-4 text-sm text-[var(--warning-text)]">
           Select an active school first to access Pilot &amp; Support.
         </p>
       </main>
@@ -233,7 +233,7 @@ export function PilotSupportPage() {
             type="button"
             disabled={seedMutation.isPending}
             onClick={() => seedMutation.mutate()}
-            className="rounded-md bg-slate-900 px-3 py-2 text-xs font-medium text-white hover:bg-primary-hover"
+            className="rounded-[var(--radius-button)] bg-primary px-3 py-2 text-xs font-medium text-white hover:bg-primary-hover"
           >
             Seed Training Data (7-R)
           </button>
@@ -241,7 +241,7 @@ export function PilotSupportPage() {
             type="button"
             disabled={coreGateMutation.isPending}
             onClick={() => coreGateMutation.mutate()}
-            className="rounded-md bg-primary px-3 py-2 text-xs font-medium text-white hover:bg-primary-hover"
+            className="rounded-[var(--radius-button)] bg-primary px-3 py-2 text-xs font-medium text-white hover:bg-primary-hover"
           >
             Run R2 School Core Gate
           </button>
@@ -249,7 +249,7 @@ export function PilotSupportPage() {
             type="button"
             disabled={opsGateMutation.isPending}
             onClick={() => opsGateMutation.mutate()}
-            className="rounded-md bg-primary px-3 py-2 text-xs font-medium text-white hover:bg-indigo-800"
+            className="rounded-[var(--radius-button)] bg-primary px-3 py-2 text-xs font-medium text-white hover:bg-status-info"
           >
             Run R3 Operations Gate
           </button>
@@ -257,7 +257,7 @@ export function PilotSupportPage() {
             type="button"
             disabled={extGateMutation.isPending}
             onClick={() => extGateMutation.mutate()}
-            className="rounded-md bg-violet-700 px-3 py-2 text-xs font-medium text-white hover:bg-violet-800"
+            className="rounded-[var(--radius-button)] bg-status-info px-3 py-2 text-xs font-medium text-white hover:bg-status-info"
           >
             Run R4 Extension Gate
           </button>
@@ -265,7 +265,7 @@ export function PilotSupportPage() {
             type="button"
             disabled={handoffGateMutation.isPending}
             onClick={() => handoffGateMutation.mutate()}
-            className="rounded-md bg-teal-700 px-3 py-2 text-xs font-medium text-white hover:bg-teal-800"
+            className="rounded-[var(--radius-button)] bg-primary px-3 py-2 text-xs font-medium text-white hover:bg-primary-hover"
           >
             Run Full Handoff Gate
           </button>
@@ -273,7 +273,7 @@ export function PilotSupportPage() {
             type="button"
             disabled={resetMutation.isPending}
             onClick={() => resetMutation.mutate()}
-            className="rounded-md border border-edge px-3 py-2 text-xs font-medium text-ink hover:bg-surface-secondary"
+            className="rounded-[var(--radius-input)] border border-edge px-3 py-2 text-xs font-medium text-ink hover:bg-surface-secondary"
           >
             Reset Training Data
           </button>
@@ -281,12 +281,12 @@ export function PilotSupportPage() {
       </header>
 
       {error ? (
-        <div className="rounded-lg border border-rose-200 bg-[var(--error-bg)] px-4 py-3 text-sm text-rose-800">
+        <div className="rounded-[var(--radius-button)] border border-status-error bg-[var(--error-bg)] px-4 py-3 text-sm text-status-error-text">
           {error}
         </div>
       ) : null}
       {feedback ? (
-        <div className="rounded-lg border border-emerald-200 bg-[var(--success-bg)] px-4 py-3 text-sm text-primary">
+        <div className="rounded-[var(--radius-button)] border border-light-sage bg-[var(--success-bg)] px-4 py-3 text-sm text-primary">
           {feedback}
         </div>
       ) : null}
@@ -391,20 +391,20 @@ export function PilotSupportPage() {
               placeholder="Subject"
               value={caseSubject}
               onChange={(e) => setCaseSubject(e.target.value)}
-              className="w-full rounded-md border border-edge px-3 py-1.5 text-sm"
+              className="w-full rounded-[var(--radius-input)] border border-edge px-3 py-1.5 text-sm"
             />
             <textarea
               rows={2}
               placeholder="Describe issue (no pupil lists required)..."
               value={caseDesc}
               onChange={(e) => setCaseDesc(e.target.value)}
-              className="w-full rounded-md border border-edge px-3 py-1.5 text-sm"
+              className="w-full rounded-[var(--radius-input)] border border-edge px-3 py-1.5 text-sm"
             />
             <button
               type="button"
               disabled={!caseSubject.trim() || !caseDesc.trim()}
               onClick={() => createCaseMutation.mutate()}
-              className="rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
+              className="rounded-[var(--radius-button)] bg-primary px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
             >
               Submit Support Case
             </button>
@@ -440,20 +440,20 @@ export function PilotSupportPage() {
               placeholder="Notice title"
               value={noticeTitle}
               onChange={(e) => setNoticeTitle(e.target.value)}
-              className="w-full rounded-md border border-edge px-3 py-1.5 text-sm"
+              className="w-full rounded-[var(--radius-input)] border border-edge px-3 py-1.5 text-sm"
             />
             <textarea
               rows={2}
               placeholder="Maintenance or operational notice..."
               value={noticeBody}
               onChange={(e) => setNoticeBody(e.target.value)}
-              className="w-full rounded-md border border-edge px-3 py-1.5 text-sm"
+              className="w-full rounded-[var(--radius-input)] border border-edge px-3 py-1.5 text-sm"
             />
             <button
               type="button"
               disabled={!noticeTitle.trim() || !noticeBody.trim()}
               onClick={() => createNoticeMutation.mutate()}
-              className="rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
+              className="rounded-[var(--radius-button)] bg-primary px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
             >
               Publish Notice
             </button>

@@ -198,13 +198,17 @@ def school_grants(permissions: tuple[str, ...]):
                    RoleGrant.ends_on.is_(None) | (RoleGrant.ends_on >= today)).distinct())
 
 
-async def writable(db, school_id):
+async def can_write(db, school_id) -> bool:
     from app.modules.tenancy.models import School
 
     school_status = await db.scalar(select(School.status).where(School.id == school_id))
-    if school_status in {"suspended", "cancelled"} or (
+    return school_status not in {"suspended", "cancelled"} and (
         await get_school_entitlements(db, school_id)
-    ).subscription_status in {"suspended", "cancelled"}:
+    ).subscription_status not in {"suspended", "cancelled"}
+
+
+async def writable(db, school_id):
+    if not await can_write(db, school_id):
         raise HTTPException(403, "School is read-only")
 
 

@@ -27,13 +27,13 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     if (this.state.hasError) {
       return (
         <main className="mx-auto max-w-2xl px-4 py-12">
-          <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-6 text-rose-950">
+          <div role="alert" className="rounded-xl border border-status-error bg-status-error-bg p-6 text-status-error-text">
             <h1 className="text-lg font-semibold">Something went wrong</h1>
-            <p className="mt-1 text-sm text-rose-800">{this.state.message}</p>
+            <p className="mt-1 text-sm text-status-error-text">{this.state.message}</p>
             <button
               type="button"
               onClick={() => this.setState({ hasError: false, message: "" })}
-              className="mt-4 rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white"
+              className="mt-4 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-white"
             >
               Try Again
             </button>

@@ -8,6 +8,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     ForeignKeyConstraint,
+    Index,
     Integer,
     String,
     Text,
@@ -30,9 +31,11 @@ class LessonPlanVersion(Base):
             name="uq_lesson_plan_ver",
         ),
         CheckConstraint(
-            "status IN ('draft', 'submitted', 'reviewed')",
+            "status IN ('draft', 'submitted', 'returned', 'reviewed', 'removed')",
             name="ck_lesson_plan_status",
         ),
+        CheckConstraint("week_end IS NULL OR week_end >= week_start", name="ck_lesson_plan_dates"),
+        Index("ix_lesson_plan_week", "school_id", "week_key", "version"),
         ForeignKeyConstraint(
             ["school_id", "section_id"],
             ["sections.school_id", "sections.id"],
@@ -45,6 +48,12 @@ class LessonPlanVersion(Base):
             name="fk_lp_subject_school",
             ondelete="RESTRICT",
         ),
+        ForeignKeyConstraint(
+            ["school_id", "term_id"],
+            ["terms.school_id", "terms.id"],
+            name="fk_lp_term_school",
+            ondelete="RESTRICT",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -53,8 +62,19 @@ class LessonPlanVersion(Base):
     )
     section_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
     subject_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    # One key for all versions of a week, so its dates and number can change between versions.
+    week_key: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False, default=uuid.uuid4)
+    term_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    week_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
     week_start: Mapped[date] = mapped_column(Date, nullable=False)
+    week_end: Mapped[date | None] = mapped_column(Date, nullable=True)
     version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    # Topic ids with the titles they had when this version was saved.
+    topics_json: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    objectives: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    resources: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    homework: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    assessment: Mapped[str] = mapped_column(Text, nullable=False, default="")
     planned_content: Mapped[str] = mapped_column(Text, nullable=False)
     actual_covered: Mapped[str] = mapped_column(Text, nullable=False, default="")
     status: Mapped[str] = mapped_column(String(24), nullable=False, default="draft")
@@ -92,6 +112,12 @@ class SyllabusTopicPlan(Base):
             name="fk_syl_subject_school",
             ondelete="RESTRICT",
         ),
+        ForeignKeyConstraint(
+            ["school_id", "term_id"],
+            ["terms.school_id", "terms.id"],
+            name="fk_syl_term_school",
+            ondelete="RESTRICT",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -100,6 +126,7 @@ class SyllabusTopicPlan(Base):
     )
     section_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
     subject_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    term_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
     term: Mapped[str] = mapped_column(String(64), nullable=False)
     title: Mapped[str] = mapped_column(String(160), nullable=False)
     total_topics: Mapped[int] = mapped_column(Integer, nullable=False)

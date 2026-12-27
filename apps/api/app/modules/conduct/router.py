@@ -18,18 +18,7 @@ async def create_conduct_case(
     db, actor = tenant_db
     row = await service.create_conduct_case(db, actor, body)
     await db.commit()
-    return s.ConductCaseRestrictedOut(
-        id=row.id,
-        student_id=row.student_id,
-        incident_date=row.incident_date,
-        category=row.category,
-        private_narrative=row.private_narrative,
-        guardian_summary=row.guardian_summary,
-        share_with_guardian=row.share_with_guardian,
-        status=row.status,
-        created_at=row.created_at,
-        actions=[],
-    )
+    return row
 
 
 @router.get("/conduct/cases", response_model=list[s.ConductCaseRestrictedOut])
@@ -38,6 +27,17 @@ async def list_conduct_cases(
 ):
     db, actor = tenant_db
     return await service.list_restricted_cases(db, actor)
+
+
+@router.put("/conduct/cases/{case_id}/guardian-message", status_code=204)
+async def set_conduct_guardian_message(
+    case_id: uuid.UUID,
+    body: s.ConductGuardianMessage,
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(get_tenant_db),
+) -> None:
+    db, actor = tenant_db
+    await service.set_guardian_message(db, actor, case_id, body)
+    await db.commit()
 
 
 @router.post("/conduct/cases/{case_id}/actions", response_model=s.ConductActionOut)

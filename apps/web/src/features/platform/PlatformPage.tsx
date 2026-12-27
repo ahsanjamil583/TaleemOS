@@ -7,6 +7,9 @@ import {
   listPlatformSchools,
   updatePlatformSubscription,
 } from "./api";
+import { reissueOwnerActivation, type OwnerActivationResult } from "../registration/api";
+import { OwnerActivationNotice } from "./OwnerActivationNotice";
+import { RegistrationRequestsSection } from "./RegistrationRequestsSection";
 
 export function PlatformPage() {
   const queryClient = useQueryClient();
@@ -16,7 +19,8 @@ export function PlatformPage() {
   const [subStatus, setSubStatus] = useState<"trial" | "active">("trial");
   const [ownerEmail, setOwnerEmail] = useState("");
   const [ownerName, setOwnerName] = useState("");
-  const [ownerPassword, setOwnerPassword] = useState("");
+  const [reuseOwner, setReuseOwner] = useState(false);
+  const [activation, setActivation] = useState<OwnerActivationResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
@@ -31,8 +35,9 @@ export function PlatformPage() {
     event.preventDefault();
     setError(null);
     setFeedback(null);
+    setActivation(null);
     try {
-      await createPlatformSchool({
+      const created = await createPlatformSchool({
         slug,
         name,
         locale: "en",
@@ -40,17 +45,33 @@ export function PlatformPage() {
         subscription_status: subStatus,
         owner_email: ownerEmail,
         owner_name: ownerName,
-        owner_password: ownerPassword,
+        reuse_existing_user: reuseOwner,
       });
       setSlug("");
       setName("");
       setOwnerEmail("");
       setOwnerName("");
-      setOwnerPassword("");
-      setFeedback("School provisioned.");
+      setReuseOwner(false);
+      setActivation(created.owner_activation ?? null);
+      setFeedback(
+        created.owner_activation
+          ? "School provisioned."
+          : "School provisioned. The owner signs in with their existing account."
+      );
       await queryClient.invalidateQueries({ queryKey: ["platform"] });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create school");
+    }
+  }
+
+  async function handleReissue(schoolId: string) {
+    setError(null);
+    setFeedback(null);
+    setActivation(null);
+    try {
+      setActivation(await reissueOwnerActivation(schoolId));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to create an activation link");
     }
   }
 
@@ -60,6 +81,7 @@ export function PlatformPage() {
   ) {
     setError(null);
     setFeedback(null);
+    setActivation(null);
     try {
       await updatePlatformSubscription(subscriptionId, {
         status: nextStatus,
@@ -75,7 +97,7 @@ export function PlatformPage() {
   if (schoolsQuery.error) {
     return (
       <main className="mx-auto max-w-4xl px-4 py-8">
-        <div role="alert" className="rounded-[var(--radius-card)] border border-red-200 bg-red-50 p-6 text-sm text-red-900">
+        <div role="alert" className="rounded-[var(--radius-card)] border border-status-error bg-status-error-bg p-6 text-sm text-status-error-text">
           <p className="font-semibold">Platform Operator Access Required</p>
           <p className="mt-1">
             {schoolsQuery.error instanceof Error
@@ -100,27 +122,35 @@ export function PlatformPage() {
       </header>
 
       {error ? (
-        <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-900">
+        <div role="alert" className="rounded-[var(--radius-button)] border border-status-error bg-status-error-bg p-3 text-sm text-status-error-text">
           {error}
         </div>
       ) : null}
       {feedback ? (
-        <div role="status" className="rounded-lg border border-emerald-200 bg-[var(--success-bg)] p-3 text-sm text-[var(--success-text)]">
+        <div role="status" className="rounded-[var(--radius-button)] border border-light-sage bg-[var(--success-bg)] p-3 text-sm text-[var(--success-text)]">
           {feedback}
         </div>
       ) : null}
 
+      {activation ? <OwnerActivationNotice activation={activation} /> : null}
+
+      <RegistrationRequestsSection plans={plansQuery.data ?? []} />
+
       <section className="rounded-[var(--radius-card)] border border-edge bg-white p-6 shadow-sm">
         <h2 className="text-lg font-semibold text-ink">Provision School</h2>
+        <p className="mt-1 text-sm text-ink-secondary">
+          Register a school yourself. The owner gets a one-time link to choose their own password.
+        </p>
         <form onSubmit={(e) => void handleCreateSchool(e)} className="mt-4 grid gap-3 sm:grid-cols-2">
           <input
             type="text"
             required
-            pattern="[a-z0-9-]+"
+            pattern="[a-z0-9\-]+"
             value={slug}
             onChange={(e) => setSlug(e.target.value)}
             placeholder="school-c"
-            className="rounded-lg border border-edge px-3 py-2 text-sm"
+            aria-label="School address"
+            className="rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm"
           />
           <input
             type="text"
@@ -128,12 +158,13 @@ export function PlatformPage() {
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="School Name"
-            className="rounded-lg border border-edge px-3 py-2 text-sm"
+            aria-label="School name"
+            className="rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm"
           />
           <select
             value={planCode}
             onChange={(e) => setPlanCode(e.target.value)}
-            className="rounded-lg border border-edge px-3 py-2 text-sm"
+            className="rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm"
           >
             {(plansQuery.data ?? []).map((p) => (
               <option key={p.id} value={p.code}>
@@ -144,7 +175,7 @@ export function PlatformPage() {
           <select
             value={subStatus}
             onChange={(e) => setSubStatus(e.target.value as "trial" | "active")}
-            className="rounded-lg border border-edge px-3 py-2 text-sm"
+            className="rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm"
           >
             <option value="trial">14-day Trial</option>
             <option value="active">Active (Issue SaaS Invoice)</option>
@@ -155,7 +186,8 @@ export function PlatformPage() {
             value={ownerEmail}
             onChange={(e) => setOwnerEmail(e.target.value)}
             placeholder="owner@school.example.test"
-            className="rounded-lg border border-edge px-3 py-2 text-sm"
+            aria-label="Owner email"
+            className="rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm"
           />
           <input
             type="text"
@@ -163,21 +195,22 @@ export function PlatformPage() {
             value={ownerName}
             onChange={(e) => setOwnerName(e.target.value)}
             placeholder="Owner Full Name"
-            className="rounded-lg border border-edge px-3 py-2 text-sm"
+            aria-label="Owner full name"
+            className="rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm"
           />
-          <input
-            type="password"
-            required
-            minLength={8}
-            value={ownerPassword}
-            onChange={(e) => setOwnerPassword(e.target.value)}
-            placeholder="Initial Owner Password (min 8 chars)"
-            className="rounded-lg border border-edge px-3 py-2 text-sm sm:col-span-2"
-          />
+          <label className="flex items-center gap-2 text-sm text-ink-secondary sm:col-span-2">
+            <input
+              type="checkbox"
+              checked={reuseOwner}
+              onChange={(e) => setReuseOwner(e.target.checked)}
+              className="accent-[var(--primary)]"
+            />
+            This owner already has a TaleemOS account
+          </label>
           <div className="sm:col-span-2">
             <button
               type="submit"
-              className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover"
+              className="rounded-[var(--radius-button)] bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover"
             >
               Create & Activate School
             </button>
@@ -191,7 +224,7 @@ export function PlatformPage() {
           {(schoolsQuery.data ?? []).map((s) => (
             <div
               key={s.school_id}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-edge p-4 text-sm"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-button)] border border-edge p-4 text-sm"
             >
               <div>
                 <p className="font-semibold text-ink">
@@ -204,17 +237,26 @@ export function PlatformPage() {
               </div>
               {s.subscription_id ? (
                 <div className="flex flex-wrap gap-2 text-xs">
+                  {s.owner_activation_pending ? (
+                    <button
+                      type="button"
+                      onClick={() => void handleReissue(s.school_id)}
+                      className="rounded border border-edge px-2.5 py-1 font-medium text-ink-secondary hover:bg-surface-hover"
+                    >
+                      New activation link
+                    </button>
+                  ) : null}
                   <button
                     type="button"
                     onClick={() => void handleStatusChange(s.subscription_id!, "active")}
-                    className="rounded border border-emerald-600 px-2.5 py-1 font-medium text-primary hover:bg-[var(--success-bg)]"
+                    className="rounded border border-primary px-2.5 py-1 font-medium text-primary hover:bg-[var(--success-bg)]"
                   >
                     Activate
                   </button>
                   <button
                     type="button"
                     onClick={() => void handleStatusChange(s.subscription_id!, "suspended")}
-                    className="rounded border border-amber-500 px-2.5 py-1 font-medium text-amber-800 hover:bg-[var(--warning-bg)]"
+                    className="rounded border border-status-warning px-2.5 py-1 font-medium text-status-warning-text hover:bg-[var(--warning-bg)]"
                   >
                     Suspend
                   </button>
@@ -239,7 +281,7 @@ export function PlatformPage() {
                 <th className="py-2">SaaS Invoiced (PKR)</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-edge">
               {(usageQuery.data ?? []).map((row) => (
                 <tr key={row.school_id}>
                   <td className="py-2 pr-4 font-medium text-ink">{row.school_name}</td>

@@ -1,272 +1,365 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchMe } from "../auth/api";
+import { fetchSchoolContext } from "../rbac/api";
+import { Button, EmptyState, LoadingSkeleton, StatusBadge, type StatusTone } from "../../shared/ui";
+import { ApprovalRules } from "./ApprovalRules";
+import { areaName, FIELD, messageOf, PANEL, type Area } from "./approvalAreas";
 import {
-  createApprovalPolicy,
-  createApprovalRequest,
   decideApprovalRequest,
-  listApprovalPolicies,
+  getApprovalSetup,
   listApprovalRequests,
+  resubmitApprovalRequest,
+  type ApprovalRequestSummary,
 } from "./api";
 
-export function ApprovalsPage() {
+type Decision = "approved" | "rejected" | "returned";
+
+const STATUS: Record<string, [string, StatusTone]> = {
+  pending: ["Waiting", "warning"],
+  approved: ["Approved", "success"],
+  rejected: ["Rejected", "error"],
+  returned: ["Sent back", "info"],
+  expired: ["Time ran out", "error"],
+  cancelled: ["Withdrawn", "neutral"],
+};
+const STAGE: Record<string, string> = {
+  current: "Waiting now",
+  later: "After the earlier stage",
+  not_needed: "Not needed",
+  approved: "Approved",
+  rejected: "Rejected",
+  returned: "Sent back",
+};
+
+const when = (iso: string) =>
+  new Date(iso).toLocaleString("en-PK", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
+
+function RequestCard({ schoolId, req, say }: { schoolId: string; req: ApprovalRequestSummary; say: (text: string) => void }) {
   const queryClient = useQueryClient();
-  const meQuery = useQuery({ queryKey: ["auth", "me"], queryFn: fetchMe });
-  const schoolId = meQuery.data?.active_school_id ?? null;
+  const [open, setOpen] = useState(false);
+  const [refusing, setRefusing] = useState<"rejected" | "returned" | null>(null);
+  const [reason, setReason] = useState("");
 
-  const [domain, setDomain] = useState<
-    "results" | "admissions" | "leave" | "attendance_change" | "discount" | "expense" | "announcement"
-  >("discount");
-  const [policyName, setPolicyName] = useState("Two-Step Discount Review");
-  const [mode, setMode] = useState<"direct" | "multi_stage">("multi_stage");
-  const [allowSelf, setAllowSelf] = useState(false);
-  const [targetId, setTargetId] = useState("DISC-101");
-  const [feedback, setFeedback] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  const policiesQuery = useQuery({
-    queryKey: ["approvals", "policies", schoolId],
-    queryFn: () => listApprovalPolicies(schoolId!),
-    enabled: Boolean(schoolId),
-  });
-
-  const requestsQuery = useQuery({
-    queryKey: ["approvals", "requests", schoolId],
-    queryFn: () => listApprovalRequests(schoolId!),
-    enabled: Boolean(schoolId),
-  });
-
-  const policyMutation = useMutation({
-    mutationFn: () =>
-      createApprovalPolicy(schoolId!, {
-        domain,
-        name: policyName,
-        mode,
-        allow_self_approval: allowSelf,
-        expiry_hours: 72,
-        steps:
-          mode === "direct"
-            ? [{ step_order: 1, role_code: "principal", permission_key: "setup.manage" }]
-            : [
-                { step_order: 1, role_code: "accountant", permission_key: "fees.collect" },
-                { step_order: 2, role_code: "principal", permission_key: "setup.manage" },
-              ],
-      }),
-    onSuccess: (p) => {
-      setError(null);
-      setFeedback(`Created ${p.domain} policy v${p.version} (${p.mode}).`);
-      void queryClient.invalidateQueries({ queryKey: ["approvals", "policies", schoolId] });
-    },
-    onError: (err) => setError(err instanceof Error ? err.message : "Failed to save policy"),
-  });
-
-  const requestMutation = useMutation({
-    mutationFn: () =>
-      createApprovalRequest(schoolId!, {
-        domain,
-        target_type: domain,
-        target_id: targetId,
-        payload: { note: "Submitted for review" },
-      }),
-    onSuccess: (r) => {
-      setError(null);
-      setFeedback(`Opened approval request ${r.target_id} (step ${r.current_step}/${r.total_steps}).`);
-      void queryClient.invalidateQueries({ queryKey: ["approvals", "requests", schoolId] });
-    },
-    onError: (err) => setError(err instanceof Error ? err.message : "Failed to open request"),
-  });
-
-  const decideMutation = useMutation({
-    mutationFn: (input: {
-      requestId: string;
-      decision: "approved" | "rejected" | "returned";
-      targetVersion: number;
-      step: number;
-    }) =>
+  // A decision changes the original record too, so every page reads its data again.
+  const refresh = () => queryClient.invalidateQueries();
+  const decide = useMutation({
+    mutationFn: (decision: Decision) =>
       decideApprovalRequest(
-        schoolId!,
-        input.requestId,
+        schoolId,
+        req.id,
         {
-          decision: input.decision,
-          expected_target_version: input.targetVersion,
-          expected_step: input.step,
-          comment: `Decision: ${input.decision}`,
+          decision,
+          expected_target_version: req.target_version,
+          expected_step: req.current_step,
+          comment: reason.trim(),
         },
         crypto.randomUUID()
       ),
     onSuccess: (r) => {
-      setError(null);
-      setFeedback(`Request ${r.target_id} is now ${r.status} (step ${r.current_step}/${r.total_steps}).`);
-      void queryClient.invalidateQueries({ queryKey: ["approvals", "requests", schoolId] });
+      const next = r.stages.find((s) => s.state === "current");
+      say(
+        r.status === "pending" && next
+          ? `${r.title}: approved. It now waits for the ${next.role_name}.`
+          : `${r.title}: ${(STATUS[r.status]?.[0] ?? r.status).toLowerCase()}.`
+      );
+      setRefusing(null);
+      setReason("");
+      return refresh();
     },
-    onError: (err) => setError(err instanceof Error ? err.message : "Decision failed"),
+    onError: () => void queryClient.invalidateQueries({ queryKey: ["approvals"] }),
+  });
+  const resend = useMutation({
+    mutationFn: () => resubmitApprovalRequest(schoolId, req.id),
+    onSuccess: (r) => {
+      say(`${r.title}: sent for approval again.`);
+      return refresh();
+    },
   });
 
-  if (!schoolId) {
+  const [label, tone] = STATUS[req.status] ?? [req.status, "neutral"];
+  const current = req.stages.find((s) => s.state === "current");
+  const failure = decide.error ?? resend.error;
+
+  return (
+    <li className={PANEL}>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-xs font-medium text-ink-secondary">{areaName(req.domain)}</p>
+          <h3 className="break-words text-base font-semibold text-ink">{req.title}</h3>
+          <p className="text-sm text-ink-secondary">
+            Sent by {req.sent_by_me ? "you" : req.requester_name}. Request opened {when(req.created_at)}
+          </p>
+          {current ? (
+            <p className="text-sm text-ink-secondary">
+              {req.total_steps > 1 ? `Stage ${req.current_step} of ${req.total_steps}: waiting` : "Waiting"} for the{" "}
+              {current.role_name}
+              {current.approver_names.length ? ` (${current.approver_names.join(", ")})` : ". Nobody has this role yet"}
+            </p>
+          ) : null}
+        </div>
+        <StatusBadge tone={tone}>{label}</StatusBadge>
+      </div>
+
+      {open ? (
+        <div className="mt-4 grid gap-6 border-t border-edge pt-4 md:grid-cols-2">
+          <dl className="space-y-2 text-sm">
+            {req.facts.map((f, i) => (
+              <div key={i} className="grid grid-cols-[9rem_1fr] gap-3">
+                <dt className="text-ink-secondary">{f.label}</dt>
+                <dd className="whitespace-pre-wrap break-words text-ink">{f.value || "Not given"}</dd>
+              </div>
+            ))}
+          </dl>
+          <div className="space-y-3 text-sm">
+            <h4 className="font-semibold text-ink">Approval stages</h4>
+            <ol className="space-y-3">
+              {req.stages.map((s) => (
+                <li key={s.step_order} className="border-l-2 border-edge pl-3">
+                  <p className="text-ink">
+                    {s.step_order}. {s.role_name}: <strong>{STAGE[s.state]}</strong>
+                  </p>
+                  <p className="text-ink-secondary">
+                    {s.decided_by
+                      ? `${s.decided_by}${s.decided_at ? `, ${when(s.decided_at)}` : ""}`
+                      : s.approver_names.join(", ") || "Nobody has this role yet"}
+                  </p>
+                  {s.comment ? <p className="text-ink-secondary">“{s.comment}”</p> : null}
+                </li>
+              ))}
+            </ol>
+            {req.status === "pending" ? <p className="text-ink-secondary">Decide before {when(req.expires_at)}.</p> : null}
+          </div>
+        </div>
+      ) : null}
+
+      {refusing ? (
+        <form
+          className="mt-4 space-y-3 border-t border-edge pt-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            decide.mutate(refusing);
+          }}
+        >
+          <label className="block text-sm text-ink-secondary">
+            {refusing === "rejected" ? "Why is it rejected?" : "What must be corrected?"} {req.requester_name} will see this.
+            <textarea
+              autoFocus
+              rows={2}
+              maxLength={500}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              className={`mt-1 ${FIELD}`}
+            />
+          </label>
+          <div className="flex gap-2">
+            <Button type="submit" variant="danger" size="sm" disabled={decide.isPending || !reason.trim()}>
+              {refusing === "rejected" ? "Reject" : "Send back"}
+            </Button>
+            <Button variant="secondary" size="sm" onClick={() => setRefusing(null)}>
+              Cancel
+            </Button>
+          </div>
+        </form>
+      ) : null}
+
+      {req.cannot_decide_reason && req.status === "pending" ? (
+        <p className="mt-3 text-sm text-ink-secondary">{req.cannot_decide_reason}.</p>
+      ) : null}
+      {req.nobody_can_decide ? (
+        <p className="mt-3 rounded bg-status-warning-bg px-3 py-2 text-sm text-status-warning-text">
+          Under this rule nobody can decide it. Choose another approver in Approval rules, or allow approving one&apos;s own there.
+          Then move this request to the new rule.
+        </p>
+      ) : null}
+      {failure ? <p role="alert" className="mt-3 text-sm text-status-error-text">{messageOf(failure)}</p> : null}
+
+      <div className="mt-4 flex flex-wrap gap-2">
+        <Button variant="secondary" size="sm" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+          {open ? "Hide details" : "View details"}
+        </Button>
+        {req.can_decide && !refusing ? (
+          <>
+            <Button size="sm" disabled={decide.isPending} onClick={() => decide.mutate("approved")}>
+              Approve
+            </Button>
+            <Button variant="danger" size="sm" disabled={decide.isPending} onClick={() => setRefusing("rejected")}>
+              Reject
+            </Button>
+            {req.can_return ? (
+              <Button variant="secondary" size="sm" disabled={decide.isPending} onClick={() => setRefusing("returned")}>
+                Send back for correction
+              </Button>
+            ) : null}
+          </>
+        ) : null}
+        {req.can_resubmit && !req.can_decide ? (
+          <Button variant="secondary" size="sm" disabled={resend.isPending} onClick={() => resend.mutate()}>
+            {req.status === "pending" ? "Move to the new approval rule" : "Send again"}
+          </Button>
+        ) : null}
+      </div>
+    </li>
+  );
+}
+
+const TABS = [
+  ["mine", "Waiting for you"],
+  ["waiting", "All waiting"],
+  ["done", "Finished"],
+  ["rules", "Approval rules"],
+] as const;
+type Tab = (typeof TABS)[number][0];
+
+const EMPTY: Record<Exclude<Tab, "rules">, [string, string]> = {
+  mine: ["Nothing waits for you", "New requests appear here by themselves when someone sends something for approval."],
+  waiting: ["Nothing is waiting", "New requests appear here by themselves when someone sends something for approval."],
+  done: ["Nothing is finished yet", "Approved and rejected requests are kept here."],
+};
+
+export function ApprovalsPage() {
+  const me = useQuery({ queryKey: ["auth", "me"], queryFn: fetchMe });
+  const schoolId = me.data?.active_school_id ?? null;
+  const context = useQuery({
+    queryKey: ["school", schoolId, me.data?.user_id, "context"],
+    queryFn: () => fetchSchoolContext(schoolId!),
+    enabled: Boolean(schoolId),
+  });
+  const [picked, setPicked] = useState<Tab | null>(null);
+  const [area, setArea] = useState("");
+  const [said, setSaid] = useState("");
+  const [start, setStart] = useState<Area>("results");
+
+  const requests = useQuery({
+    queryKey: ["approvals", "requests", schoolId, me.data?.user_id],
+    queryFn: () => listApprovalRequests(schoolId!),
+    enabled: Boolean(schoolId),
+    refetchOnMount: "always",
+    refetchInterval: 60_000,
+  });
+
+  const manages = Boolean(context.data?.permissions.includes("setup.manage"));
+  const setup = useQuery({
+    queryKey: ["approvals", "setup", schoolId],
+    queryFn: () => getApprovalSetup(schoolId!),
+    enabled: Boolean(schoolId) && manages,
+    refetchOnMount: "always",
+    refetchInterval: 60_000,
+  });
+  const unruled = Object.entries(setup.data?.waiting_without_rule ?? {});
+
+  if (me.data && !schoolId)
     return (
       <main className="mx-auto max-w-5xl px-4 py-8">
-        <p className="rounded-lg border border-amber-200 bg-[var(--warning-bg)] p-4 text-sm text-[var(--warning-text)]">
-          Select an active school first to manage approval policies.
+        <p className="rounded-[var(--radius-button)] bg-status-warning-bg p-4 text-sm text-status-warning-text">
+          Select a school first.
         </p>
       </main>
     );
-  }
+
+  const all = requests.data ?? [];
+  const lists = {
+    mine: all.filter((r) => r.can_decide),
+    waiting: all.filter((r) => r.status === "pending"),
+    done: all.filter((r) => r.status !== "pending"),
+  };
+  // Until someone picks a tab, open the first one that has something in it.
+  const tab: Tab = picked ?? (lists.mine.length ? "mine" : lists.waiting.length ? "waiting" : "mine");
+  const inTab = tab === "rules" ? [] : lists[tab];
+  const areas = [...new Set(inTab.map((r) => r.domain))];
+  const shown = areas.includes(area) ? inTab.filter((r) => r.domain === area) : inTab;
 
   return (
-    <main className="mx-auto max-w-6xl space-y-6 px-4 py-8">
+    <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:py-8">
       <header className="space-y-1">
-        <h1 className="text-2xl font-semibold text-ink">Configurable Approvals</h1>
+        <h1 className="text-2xl font-semibold text-ink">Approvals</h1>
         <p className="text-sm text-ink-secondary">
-          Configure direct or multi-stage ordered approval policies with self-approval restrictions, expiry, and stale-edit protection.
+          Everything that needs a decision, in one place. Your decision also updates the original record.
         </p>
       </header>
 
-      {error ? (
-        <div className="rounded-lg border border-rose-200 bg-[var(--error-bg)] px-4 py-3 text-sm text-rose-800">
-          {error}
-        </div>
-      ) : null}
-      {feedback ? (
-        <div className="rounded-lg border border-emerald-200 bg-[var(--success-bg)] px-4 py-3 text-sm text-primary">
-          {feedback}
-        </div>
-      ) : null}
-
-      <div className="grid gap-6 lg:grid-cols-2">
-        <section className="rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm space-y-3">
-          <h2 className="text-base font-semibold text-ink">Create Policy Version</h2>
-          <div className="grid gap-2 sm:grid-cols-2">
-            <select
-              value={domain}
-              onChange={(e) => setDomain(e.target.value as typeof domain)}
-              className="rounded-md border border-edge px-3 py-2 text-sm"
-            >
-              <option value="discount">discount</option>
-              <option value="attendance_change">attendance_change</option>
-              <option value="leave">leave</option>
-              <option value="results">results</option>
-              <option value="admissions">admissions</option>
-              <option value="expense">expense</option>
-              <option value="announcement">announcement</option>
-            </select>
-            <select
-              value={mode}
-              onChange={(e) => setMode(e.target.value as "direct" | "multi_stage")}
-              className="rounded-md border border-edge px-3 py-2 text-sm"
-            >
-              <option value="direct">direct (1 step)</option>
-              <option value="multi_stage">multi_stage (2 steps)</option>
-            </select>
-          </div>
-          <input
-            type="text"
-            value={policyName}
-            onChange={(e) => setPolicyName(e.target.value)}
-            className="w-full rounded-md border border-edge px-3 py-2 text-sm"
-          />
-          <label className="flex items-center gap-2 text-xs text-ink-secondary">
-            <input
-              type="checkbox"
-              checked={allowSelf}
-              onChange={(e) => setAllowSelf(e.target.checked)}
-            />
-            Allow requester self-approval
-          </label>
+      <div className="flex flex-wrap gap-2">
+        {TABS.filter(([key]) => key !== "rules" || manages).map(([key, name]) => (
           <button
+            key={key}
             type="button"
-            onClick={() => policyMutation.mutate()}
-            className="rounded-md bg-slate-900 px-4 py-2 text-xs font-medium text-white hover:bg-primary-hover"
+            aria-pressed={tab === key}
+            onClick={() => {
+              setPicked(key);
+              setSaid("");
+            }}
+            className={`min-h-10 rounded-[var(--radius-button)] px-4 py-2 text-sm font-medium ${
+              tab === key ? "bg-primary text-white" : "border border-edge bg-white text-ink-secondary hover:bg-surface-hover"
+            }`}
           >
-            Save New Policy Version
+            {name}
+            {key !== "rules" && key !== "done" && requests.data ? ` (${lists[key].length})` : ""}
           </button>
-
-          <ul className="space-y-1 pt-2 text-xs text-ink-secondary">
-            {(policiesQuery.data ?? []).map((p) => (
-              <li key={p.id} className="rounded border border-edge px-2.5 py-1.5">
-                <strong>{p.domain}</strong> v{p.version} ({p.mode}) • Self-approval:{" "}
-                {p.allow_self_approval ? "Yes" : "No"} • {p.is_active ? "ACTIVE" : "inactive"}
-              </li>
-            ))}
-          </ul>
-        </section>
-
-        <section className="rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm space-y-3">
-          <h2 className="text-base font-semibold text-ink">Approval Requests</h2>
-          <div className="flex gap-2">
-            <input
-              type="text"
-              value={targetId}
-              onChange={(e) => setTargetId(e.target.value)}
-              placeholder="Target ID"
-              className="flex-1 rounded-md border border-edge px-3 py-1.5 text-sm"
-            />
-            <button
-              type="button"
-              onClick={() => requestMutation.mutate()}
-              className="rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white"
-            >
-              Open Request
-            </button>
-          </div>
-          <ul className="space-y-2 text-xs">
-            {(requestsQuery.data ?? []).map((r) => (
-              <li
-                key={r.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded border border-edge px-3 py-2"
-              >
-                <div>
-                  <strong>{r.domain}</strong> #{r.target_id} (v{r.target_version}) •{" "}
-                  <span className="uppercase font-semibold">{r.status}</span> • Step{" "}
-                  {r.current_step}/{r.total_steps}
-                </div>
-                {r.status === "pending" ? (
-                  <div className="flex gap-1">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        decideMutation.mutate({
-                          requestId: r.id,
-                          decision: "approved",
-                          targetVersion: r.target_version, step: r.current_step,
-                        })
-                      }
-                      className="rounded bg-primary px-2 py-1 text-white"
-                    >
-                      Approve
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        decideMutation.mutate({
-                          requestId: r.id,
-                          decision: "returned",
-                          targetVersion: r.target_version, step: r.current_step,
-                        })
-                      }
-                      className="rounded bg-amber-600 px-2 py-1 text-white"
-                    >
-                      Return
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        decideMutation.mutate({
-                          requestId: r.id,
-                          decision: "rejected",
-                          targetVersion: r.target_version, step: r.current_step,
-                        })
-                      }
-                      className="rounded bg-rose-700 px-2 py-1 text-white"
-                    >
-                      Reject
-                    </button>
-                  </div>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        </section>
+        ))}
       </div>
+
+      {said ? (
+        <p role="status" className="rounded-[var(--radius-button)] bg-status-success-bg px-4 py-3 text-sm text-status-success-text">
+          {said}
+        </p>
+      ) : null}
+
+      {tab !== "rules"
+        ? unruled.map(([key, count]) => (
+            <div
+              key={key}
+              className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-button)] bg-status-warning-bg px-4 py-3 text-sm text-status-warning-text"
+            >
+              <p>
+                {areaName(key)}: {String(count)} waiting, but nobody is chosen to approve them yet.
+              </p>
+              <Button
+                size="sm"
+                onClick={() => {
+                  setStart(key as Area);
+                  setPicked("rules");
+                }}
+              >
+                Choose approver
+              </Button>
+            </div>
+          ))
+        : null}
+
+      {tab === "rules" && schoolId ? (
+        <ApprovalRules schoolId={schoolId} start={start} />
+      ) : requests.error ? (
+        <p role="alert" className="rounded-[var(--radius-button)] bg-status-error-bg px-4 py-3 text-sm text-status-error-text">
+          {messageOf(requests.error)}
+        </p>
+      ) : !requests.data ? (
+        <LoadingSkeleton />
+      ) : (
+        <>
+          {areas.length > 1 ? (
+            <label className="block max-w-xs text-sm text-ink-secondary">
+              Show
+              <select value={areas.includes(area) ? area : ""} onChange={(e) => setArea(e.target.value)} className={`mt-1 ${FIELD}`}>
+                <option value="">All areas</option>
+                {areas.map((key) => (
+                  <option key={key} value={key}>
+                    {areaName(key)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
+          {shown.length ? (
+            <ul className="space-y-4">
+              {shown.map((r) => (
+                <RequestCard key={r.id} schoolId={schoolId!} req={r} say={setSaid} />
+              ))}
+            </ul>
+          ) : (
+            <EmptyState title={EMPTY[tab as keyof typeof EMPTY][0]} description={EMPTY[tab as keyof typeof EMPTY][1]} />
+          )}
+        </>
+      )}
     </main>
   );
 }

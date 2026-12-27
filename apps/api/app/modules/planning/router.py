@@ -11,15 +11,24 @@ from app.modules.planning import service
 router = APIRouter(prefix="/schools/{school_id}/planning", tags=["planning"])
 
 
-@router.post("/lesson-plans", response_model=s.LessonPlanOut)
-async def create_lesson_plan(
-    body: s.LessonPlanCreate,
+@router.post("/lesson-plans", response_model=list[s.LessonPlanOut])
+async def save_lesson_plans(
+    body: s.LessonPlanSave,
     tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("attendance.submit")),
 ):
     db, actor = tenant_db
-    row = await service.create_lesson_plan_version(db, actor, body)
+    rows = await service.save_lesson_plans(db, actor, body)
     await db.commit()
-    return row
+    return rows
+
+
+@router.get("/lesson-plans/{week_key}/history", response_model=list[s.LessonPlanOut])
+async def list_lesson_plan_history(
+    week_key: uuid.UUID,
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("students.read")),
+):
+    db, actor = tenant_db
+    return await service.list_lesson_plans(db, actor, week_key=week_key)
 
 
 @router.post("/lesson-plans/{plan_id}/review", response_model=s.LessonPlanOut)
@@ -39,7 +48,7 @@ async def list_lesson_plans(
     tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("students.read")),
 ):
     db, actor = tenant_db
-    return await service.list_lesson_plans(db, actor.school_id)
+    return await service.list_lesson_plans(db, actor)
 
 
 @router.post("/syllabus", response_model=s.SyllabusTopicOut)
@@ -70,7 +79,17 @@ async def list_syllabus_topics(
     tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("students.read")),
 ):
     db, actor = tenant_db
-    return await service.list_syllabus_topics(db, actor.school_id)
+    return await service.list_syllabus_topics(db, actor)
+
+
+@router.delete("/syllabus/{topic_id}", status_code=204)
+async def delete_syllabus_topic(
+    topic_id: uuid.UUID,
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("setup.manage")),
+):
+    db, actor = tenant_db
+    await service.delete_syllabus_topic(db, actor, topic_id)
+    await db.commit()
 
 
 @router.post("/support-flags", response_model=s.EarlySupportFlagOut)

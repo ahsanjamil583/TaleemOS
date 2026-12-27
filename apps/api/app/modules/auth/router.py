@@ -3,7 +3,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
-from sqlalchemy import delete, or_, select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.auth.models import (
@@ -43,6 +43,7 @@ from app.modules.auth.service import (
     clear_session_cookies,
     create_user_session,
     create_verification_challenge,
+    find_active_user,
     get_client_ip,
     get_identity_adapter,
     hash_token,
@@ -77,7 +78,7 @@ async def _require_session(
             session_row, user = loaded
             verify_csrf_token(request, session_row)
 
-            if require_mfa:
+            if require_mfa and request.app.state.settings.mfa_active:
                 privileged = await is_user_privileged(db, user)
                 if privileged and session_row.mfa_verified_at is None:
                     raise HTTPException(
@@ -85,6 +86,29 @@ async def _require_session(
                         detail="MFA verification required for privileged account",
                     )
             return db, session_row, user
+
+
+def _mfa_user_bucket(user: User) -> str:
+    """MFA guesses are counted per account, so signing in again cannot reset them."""
+    return f"mfa_user:{user.id}"
+
+
+async def _check_mfa_user_throttle(db: AsyncSession, user: User) -> None:
+    await check_db_throttle(
+        db,
+        _mfa_user_bucket(user),
+        max_attempts=10,
+        detail="Too many failed MFA attempts for this account. Try again later.",
+    )
+
+
+def _refuse_second_factor_takeover(user: User, session_row: UserSession) -> None:
+    """A password alone must not be able to replace an enrolled authenticator."""
+    if user.mfa_enabled and session_row.mfa_verified_at is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This account already has an authenticator. Enter its code or a recovery code.",
+        )
 
 
 async def require_verified_session(
@@ -104,7 +128,11 @@ async def require_verified_session(
         session_row, user = loaded
         verify_csrf_token(request, session_row)
         privileged = await is_user_privileged(db, user)
-        if (privileged or user.mfa_enabled) and session_row.mfa_verified_at is None:
+        if (
+            request.app.state.settings.mfa_active
+            and (privileged or user.mfa_enabled)
+            and session_row.mfa_verified_at is None
+        ):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="MFA verification required for privileged account",
@@ -129,12 +157,7 @@ async def create_session(
     async with session_factory() as db:
         await check_db_throttle(db, login_bucket, max_attempts=5)
         await check_db_throttle(db, ip_bucket, max_attempts=20)
-        user = await db.scalar(
-            select(User).where(
-                or_(User.email == identifier, User.phone == identifier),
-                User.account_state == "active",
-            )
-        )
+        user = await find_active_user(db, identifier)
         if user is None or not user.password_hash or not adapter.verify_password(
             body.password, user.password_hash
         ):
@@ -147,12 +170,32 @@ async def create_session(
             )
 
         await clear_db_attempts(db, login_bucket)
-        privileged = await is_user_privileged(db, user)
-        mfa_required = privileged or user.mfa_enabled
 
-        mfa_verified = not mfa_required
+        # The admin login surface is authorised here, in the backend. A
+        # non-operator reaching /admin/login is refused outright rather than
+        # being handed a session and filtered later.
+        if body.audience == "platform" and not user.is_platform_operator:
+            await record_db_attempt(db, login_bucket)
+            await record_db_attempt(db, ip_bucket)
+            await db.commit()
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="This sign-in page is for platform operators only",
+            )
+
+        privileged = await is_user_privileged(db, user)
+        # MFA is mandatory on the platform surface regardless of user flags.
+        needs_mfa = privileged or user.mfa_enabled or body.audience == "platform"
+        mfa_required = settings.mfa_active and needs_mfa
+
+        # With MFA switched off the session is let in but never marked verified,
+        # so switching it back on applies to sessions that are already open.
+        mfa_verified = not needs_mfa
         if mfa_required and body.mfa_code is not None:
-            if not adapter.verify_mfa_code(user.mfa_secret, body.mfa_code):
+            await _check_mfa_user_throttle(db, user)
+            if not await _verify_mfa_or_recovery(db, adapter, user, body.mfa_code):
+                await record_db_attempt(db, _mfa_user_bucket(user))
+                await db.commit()
                 raise HTTPException(
                     status_code=status.HTTP_401_UNAUTHORIZED,
                     detail="Invalid MFA code",
@@ -160,7 +203,11 @@ async def create_session(
             mfa_verified = True
 
         session_row, raw_token = await create_user_session(
-            db, user=user, settings=settings, mfa_verified=mfa_verified
+            db,
+            user=user,
+            settings=settings,
+            mfa_verified=mfa_verified,
+            audience=body.audience,
         )
         await db.commit()
         set_session_cookies(
@@ -171,8 +218,16 @@ async def create_session(
         )
         return SessionResponse(
             session_id=session_row.id,
+            audience=session_row.audience,  # type: ignore[arg-type]
             mfa_required=mfa_required,
             mfa_verified=mfa_verified,
+            mfa_enrollment_required=(
+                mfa_required
+                and not mfa_verified
+                and not user.mfa_enabled
+                # The opt-in development code only works while no secret exists.
+                and not (settings.allow_test_mfa_fallback and not user.mfa_secret)
+            ),
             active_school_id=session_row.active_school_id,
             active_context_type=session_row.active_context_type,  # type: ignore[arg-type]
             expires_at=session_row.expires_at,
@@ -200,6 +255,7 @@ async def verify_session_mfa(
         session_row, user = loaded
         verify_csrf_token(request, session_row)
 
+        await _check_mfa_user_throttle(db, user)
         mfa_bucket = f"mfa:{session_row.id}"
         try:
             await check_db_throttle(
@@ -215,6 +271,7 @@ async def verify_session_mfa(
 
         if not await _verify_mfa_or_recovery(db, adapter, user, body.code):
             await record_db_attempt(db, mfa_bucket)
+            await record_db_attempt(db, _mfa_user_bucket(user))
             from app.modules.auth.service import count_recent_attempts
             attempts = await count_recent_attempts(db, mfa_bucket)
             if attempts >= 3:
@@ -226,6 +283,7 @@ async def verify_session_mfa(
             )
 
         await clear_db_attempts(db, mfa_bucket)
+        await clear_db_attempts(db, _mfa_user_bucket(user))
         new_raw_token = await rotate_session_after_mfa(
             db, session_row=session_row, settings=settings
         )
@@ -238,6 +296,7 @@ async def verify_session_mfa(
         )
         return SessionResponse(
             session_id=session_row.id,
+            audience=session_row.audience,  # type: ignore[arg-type]
             mfa_required=True,
             mfa_verified=True,
             active_school_id=session_row.active_school_id,
@@ -400,7 +459,9 @@ async def switch_school_context(
 
             return SessionResponse(
                 session_id=session_row.id,
-                mfa_required=privileged or user.mfa_enabled,
+                audience=session_row.audience,  # type: ignore[arg-type]
+                mfa_required=request.app.state.settings.mfa_active
+                and (privileged or user.mfa_enabled),
                 mfa_verified=session_row.mfa_verified_at is not None,
                 active_school_id=session_row.active_school_id,
                 active_context_type=session_row.active_context_type,  # type: ignore[arg-type]
@@ -450,7 +511,8 @@ async def get_me(
             full_name=user.full_name,
             email_verified=user.email_verified_at is not None,
             phone_verified=user.phone_verified_at is not None,
-            mfa_required=privileged or user.mfa_enabled,
+            mfa_required=request.app.state.settings.mfa_active
+                and (privileged or user.mfa_enabled),
             mfa_verified=current_session.mfa_verified_at is not None,
             active_school_id=current_session.active_school_id,
             active_context_type=current_session.active_context_type,  # type: ignore[arg-type]
@@ -465,6 +527,8 @@ async def get_me(
                 )
                 for membership, school in membership_pairs
             ],
+            audience=current_session.audience,  # type: ignore[arg-type]
+            is_platform_operator=user.is_platform_operator,
         )
 
 
@@ -584,6 +648,7 @@ async def enroll_session_mfa(request: Request) -> MfaEnrollResponse:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired session")
         session_row, user = loaded
         verify_csrf_token(request, session_row)
+        _refuse_second_factor_takeover(user, session_row)
 
         plain_secret = generate_totp_secret()
         encrypted = encrypt_mfa_secret(plain_secret, settings.app_secret_key)
@@ -624,11 +689,15 @@ async def confirm_session_mfa(
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired session")
         session_row, user = loaded
         verify_csrf_token(request, session_row)
+        _refuse_second_factor_takeover(user, session_row)
+        await _check_mfa_user_throttle(db, user)
 
         if not user.mfa_secret:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="MFA enrollment not initiated")
         ok, step = adapter.verify_mfa_with_step(user.mfa_secret, body.code)
         if not ok:
+            await record_db_attempt(db, _mfa_user_bucket(user))
+            await db.commit()
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid TOTP code")
 
         db_user = await db.scalar(select(User).where(User.id == user.id))
@@ -643,6 +712,7 @@ async def confirm_session_mfa(
         )
         return SessionResponse(
             session_id=session_row.id,
+            audience=session_row.audience,  # type: ignore[arg-type]
             mfa_required=True,
             mfa_verified=True,
             active_school_id=session_row.active_school_id,
@@ -690,12 +760,7 @@ async def request_password_reset(body: PasswordResetRequest, request: Request) -
         bucket = f"pw_reset:{client_ip}"
         await check_db_throttle(db, bucket, max_attempts=10, window_seconds=300)
         await record_db_attempt(db, bucket)
-        user = await db.scalar(
-            select(User).where(
-                or_(User.email == identifier, User.phone == identifier),
-                User.account_state == "active",
-            )
-        )
+        user = await find_active_user(db, identifier)
         dev_token: str | None = None
         if user is not None:
             raw_token = secrets.token_urlsafe(32)

@@ -3,15 +3,19 @@ import hashlib
 import hmac
 import io
 import uuid
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta, timezone
 
 from fastapi import HTTPException
-from sqlalchemy import and_, select
+from sqlalchemy import and_, case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.concurrency import run_in_threadpool
 
 from app.core.audit import record_audit_event
 from app.core.policy import has_permission
 from app.core.tenancy import TenantContext
+from app.modules.approvals.service import active_policy, ask_approval
+from app.modules.documents import designs
+from app.modules.documents.service import _resolve_template_snapshot, build_letterhead, load_people
 from app.modules.finance import schemas as s
 from app.modules.finance.models import (
     BankSettlementLine,
@@ -34,6 +38,7 @@ from app.modules.students.models import Enrolment, Student
 from app.modules.tenancy.models import Campus, School
 
 EXPENSE_APPROVAL_THRESHOLD_PAISA = 500_000
+PAKISTAN = timezone(timedelta(hours=5))
 
 
 def _pdf_escape(text: str) -> str:
@@ -182,7 +187,33 @@ async def list_fee_rules(db: AsyncSession, school_id: uuid.UUID) -> list[FeeRule
 async def create_concession(
     db: AsyncSession, actor: TenantContext, body: s.FeeConcessionCreate
 ) -> FeeConcession:
-    approved_by = actor.user_id if body.status == "approved" else None
+    # With an approval rule nobody can grant a discount alone: it waits, and bills use it once approved.
+    needs_approval = await active_policy(db, actor.school_id, "discount") is not None
+    status = "pending" if needs_approval else body.status
+    student = await db.scalar(
+        select(Student.id)
+        .where(Student.school_id == actor.school_id, Student.id == body.student_id)
+        .with_for_update()
+    )
+    if student is None:
+        raise HTTPException(404, "Student not found")
+    if status == "pending":
+        same = await db.scalar(
+            select(FeeConcession.id)
+            .where(
+                FeeConcession.school_id == actor.school_id,
+                FeeConcession.student_id == body.student_id,
+                FeeConcession.fee_rule_id == body.fee_rule_id
+                if body.fee_rule_id
+                else FeeConcession.fee_rule_id.is_(None),
+                FeeConcession.concession_type == body.concession_type,
+                FeeConcession.amount_paisa == body.amount_paisa,
+                FeeConcession.status == "pending",
+            )
+            .limit(1)
+        )
+        if same is not None:
+            raise HTTPException(409, "The same discount is already waiting for approval")
     row = FeeConcession(
         school_id=actor.school_id,
         student_id=body.student_id,
@@ -190,8 +221,8 @@ async def create_concession(
         concession_type=body.concession_type,
         amount_paisa=body.amount_paisa,
         reason=body.reason,
-        status=body.status,
-        approved_by_user_id=approved_by,
+        status=status,
+        approved_by_user_id=actor.user_id if status == "approved" else None,
         created_by_user_id=actor.user_id,
     )
     db.add(row)
@@ -202,6 +233,35 @@ async def create_concession(
         actor_user_id=actor.user_id,
         actor_context=actor.context_type,
         action="finance.concession.created",
+        target_type="fee_concession",
+        target_id=str(row.id),
+    )
+    if needs_approval:
+        await ask_approval(db, actor, "discount", "fee_concession", row.id)
+    return row
+
+
+async def decide_concession(
+    db: AsyncSession, actor: TenantContext, concession_id: uuid.UUID, approved: bool
+) -> FeeConcession:
+    row = await db.scalar(
+        select(FeeConcession)
+        .where(FeeConcession.school_id == actor.school_id, FeeConcession.id == concession_id)
+        .with_for_update()
+    )
+    if row is None:
+        raise HTTPException(status_code=404, detail="Discount not found")
+    if row.status != "pending":
+        raise HTTPException(status_code=409, detail=f"This discount is already {row.status}")
+    row.status = "approved" if approved else "rejected"
+    row.approved_by_user_id = actor.user_id if approved else None
+    await db.flush()
+    await record_audit_event(
+        db,
+        school_id=actor.school_id,
+        actor_user_id=actor.user_id,
+        actor_context=actor.context_type,
+        action=f"finance.concession.{row.status}",
         target_type="fee_concession",
         target_id=str(row.id),
     )
@@ -547,39 +607,53 @@ async def list_overdue_reminders(
     return out
 
 
+def _month_name(period_key: str) -> str:
+    """'2027-04' reads as 'April 2027'; other periods are shown as they are."""
+    try:
+        return f"{datetime.strptime(period_key, '%Y-%m'):%B %Y}"
+    except ValueError:
+        return period_key
+
+
 async def render_challan_pdf(db: AsyncSession, school_id: uuid.UUID, invoice_id: uuid.UUID) -> bytes:
     inv = await db.scalar(
         select(FeeInvoice).where(FeeInvoice.school_id == school_id, FeeInvoice.id == invoice_id)
     )
     if inv is None:
         raise HTTPException(status_code=404, detail="Invoice not found")
-    school = await db.scalar(select(School).where(School.id == school_id))
     student = await db.scalar(select(Student).where(Student.school_id == school_id, Student.id == inv.student_id))
-    lines = list(
-        await db.scalars(
-            select(FeeInvoiceLine).where(FeeInvoiceLine.school_id == school_id, FeeInvoiceLine.invoice_id == inv.id)
+    if student is None:
+        raise HTTPException(status_code=404, detail="Student not found")
+    lines = await db.scalars(
+        select(FeeInvoiceLine)
+        .where(FeeInvoiceLine.school_id == school_id, FeeInvoiceLine.invoice_id == inv.id)
+        .order_by(FeeInvoiceLine.gross_paisa.desc(), FeeInvoiceLine.description, FeeInvoiceLine.id)
+    )
+    # Earlier challans may have been paid since this one was issued; never ask for that money again.
+    still_open = await db.scalar(
+        select(func.coalesce(func.sum(FeeInvoice.net_amount_paisa - FeeInvoice.paid_paisa), 0)).where(
+            FeeInvoice.school_id == school_id,
+            FeeInvoice.student_id == inv.student_id,
+            FeeInvoice.id != inv.id,
+            FeeInvoice.created_at <= inv.created_at,
+            FeeInvoice.status.in_(["issued", "partial"]),
         )
     )
-    body_lines = [
-        f"Challan No: {inv.invoice_number}   Period: {inv.period_key}   Due: {inv.due_date.isoformat()}",
-        f"Student: {student.full_name if student else inv.student_id} ({student.admission_no if student else ''})",
-        "------------------------------------------------------------------",
-    ]
-    for ln in lines:
-        body_lines.append(
-            f"{ln.description}: Gross {_format_pkr(ln.gross_paisa)} | Disc {_format_pkr(ln.discount_paisa)} | Net {_format_pkr(ln.net_paisa)}"
-        )
-    body_lines.extend(
-        [
-            "------------------------------------------------------------------",
-            f"Current Charges Net: {_format_pkr(inv.net_amount_paisa)}",
-            f"Prior Arrears (Shown): {_format_pkr(inv.prior_arrears_paisa)}",
-            f"Paid to Date: {_format_pkr(inv.paid_paisa)}",
-            f"Total Payable: {_format_pkr(max(0, inv.net_amount_paisa - inv.paid_paisa) + inv.prior_arrears_paisa)}",
-        ]
+    bill = designs.Challan(
+        month=_month_name(inv.period_key),
+        due=inv.due_date,
+        lines=[(line.description, line.gross_paisa) for line in lines],
+        discount=inv.discount_paisa,
+        arrears=0 if inv.status == "void" else min(inv.prior_arrears_paisa, int(still_open)),
+        paid=inv.paid_paisa,
+        status=inv.status,
     )
-    title = f"{school.name if school else 'TaleemOS'} - Fee Challan"
-    return _build_simple_pdf(title, body_lines)
+    _, _, logo_url, header, signer, wording = await _resolve_template_snapshot(db, school_id, "challan")
+    head = await build_letterhead(db, school_id, "challan", header, signer, logo_url, wording)
+    head.number = inv.invoice_number
+    head.issued = inv.created_at.astimezone(PAKISTAN).date()
+    person = (await load_people(db, school_id, [student]))[student.id]
+    return await run_in_threadpool(designs.challan, head, person, bill)
 
 
 def allocate_amount_to_lines(
@@ -866,17 +940,57 @@ async def create_cashbook_entry(
         target_id=str(row.id),
         metadata={"status": status, "amount_paisa": body.amount_paisa},
     )
+    if status == "pending_approval":
+        await ask_approval(db, actor, "expense", "cashbook_entry", row.id)
+    return row
+
+
+async def _waiting_expense(db: AsyncSession, actor: TenantContext, entry_id: uuid.UUID) -> CashbookEntry:
+    row = await db.scalar(
+        select(CashbookEntry)
+        .where(CashbookEntry.school_id == actor.school_id, CashbookEntry.id == entry_id)
+        .with_for_update()
+    )
+    if row is None:
+        raise HTTPException(status_code=404, detail="Cashbook entry not found")
+    if row.status != "pending_approval":
+        raise HTTPException(status_code=409, detail="This expense is not waiting for approval")
+    return row
+
+
+async def reject_cashbook_expense(
+    db: AsyncSession, actor: TenantContext, entry_id: uuid.UUID
+) -> CashbookEntry:
+    row = await _waiting_expense(db, actor, entry_id)
+    row.status = "rejected"
+    await db.flush()
+    await record_audit_event(
+        db,
+        school_id=actor.school_id,
+        actor_user_id=actor.user_id,
+        actor_context=actor.context_type,
+        action="finance.cashbook.rejected",
+        target_type="cashbook_entry",
+        target_id=str(row.id),
+    )
+    return row
+
+
+async def get_cashbook_entry(db: AsyncSession, school_id: uuid.UUID, entry_id: uuid.UUID) -> CashbookEntry:
+    row = await db.scalar(
+        select(CashbookEntry)
+        .where(CashbookEntry.school_id == school_id, CashbookEntry.id == entry_id)
+        .execution_options(populate_existing=True)
+    )
+    if row is None:
+        raise HTTPException(status_code=404, detail="Cashbook entry not found")
     return row
 
 
 async def approve_cashbook_expense(
     db: AsyncSession, actor: TenantContext, entry_id: uuid.UUID
 ) -> CashbookEntry:
-    row = await db.scalar(
-        select(CashbookEntry).where(CashbookEntry.school_id == actor.school_id, CashbookEntry.id == entry_id)
-    )
-    if row is None:
-        raise HTTPException(status_code=404, detail="Cashbook entry not found")
+    row = await _waiting_expense(db, actor, entry_id)
     await assert_period_open(db, actor.school_id, row.entry_date.strftime("%Y-%m"))
     row.status = "posted"
     await db.flush()
@@ -892,13 +1006,36 @@ async def approve_cashbook_expense(
     return row
 
 
+async def _brought_forward(db: AsyncSession, school_id: uuid.UUID, period: FinancePeriod | None, period_key: str) -> int:
+    """What earlier months left over. A closed month keeps the opening balance it was closed with."""
+    if period is not None and period.status == "closed":
+        return period.opening_balance_paisa
+    try:
+        first_day = datetime.strptime(period_key, "%Y-%m").date()
+    except ValueError:
+        return 0
+    signed = case(
+        (CashbookEntry.entry_type.in_(["receipt", "other_income"]), CashbookEntry.amount_paisa),
+        else_=-CashbookEntry.amount_paisa,
+    )
+    return int(
+        await db.scalar(
+            select(func.coalesce(func.sum(signed), 0)).where(
+                CashbookEntry.school_id == school_id,
+                CashbookEntry.status == "posted",
+                CashbookEntry.entry_date < first_day,
+            )
+        )
+    )
+
+
 async def get_daily_cashbook_summary(
     db: AsyncSession, school_id: uuid.UUID, period_key: str
 ) -> s.DailyCashbookSummaryOut:
     period = await db.scalar(
         select(FinancePeriod).where(FinancePeriod.school_id == school_id, FinancePeriod.period_key == period_key)
     )
-    opening = period.opening_balance_paisa if period else 0
+    opening = await _brought_forward(db, school_id, period, period_key)
     all_entries = list(
         await db.scalars(
             select(CashbookEntry)
@@ -915,6 +1052,8 @@ async def get_daily_cashbook_summary(
         total_other_income_paisa=other_inc,
         total_expenses_paisa=expenses,
         total_refunds_paisa=refunds,
+        pending_expenses_paisa=sum(e.amount_paisa for e in entries if e.status == "pending_approval"),
+        status=period.status if period else "open",
         closing_balance_paisa=closing,
         entries=[
             s.CashbookEntryOut(
@@ -1043,6 +1182,7 @@ async def close_finance_period(
     sid = actor.school_id
     period = await assert_period_open(db, sid, period_key)
     summary = await get_daily_cashbook_summary(db, sid, period_key)
+    period.opening_balance_paisa = summary.opening_balance_paisa
     period.closing_balance_paisa = summary.closing_balance_paisa
     period.status = "closed"
     period.closed_by_user_id = actor.user_id

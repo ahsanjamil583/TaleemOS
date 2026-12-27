@@ -7,12 +7,13 @@ from collections import defaultdict, deque
 from datetime import datetime, timedelta, timezone
 
 from fastapi import HTTPException, Request, Response, status
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.modules.auth.adapter import LocalTestIdentityAdapter
 from app.modules.auth.models import AuthThrottleAttempt, ContactVerification, UserSession
+from app.modules.imports.parser import normalize_phone
 from app.modules.tenancy.models import Membership, Role, RoleGrant, School, User
 
 SESSION_COOKIE_NAME = "taleemos_session"
@@ -111,6 +112,28 @@ def record_failed_login(identifier: str) -> None:
 
 def clear_failed_logins(identifier: str) -> None:
     _FAILED_ATTEMPTS.pop(identifier.strip().lower(), None)
+
+
+async def find_active_user(db: AsyncSession, identifier: str) -> User | None:
+    """Resolve a sign-in identifier to an active account.
+
+    Phones are stored without spaces or dashes, so a phone typed with them is
+    retried in that form. The exact match always wins.
+    """
+    cleaned = identifier.strip().lower()
+    user = await db.scalar(
+        select(User).where(
+            or_(User.email == cleaned, User.phone == cleaned),
+            User.account_state == "active",
+        )
+    )
+    if user is None and "@" not in cleaned:
+        phone, error = normalize_phone(cleaned)
+        if phone and not error and phone != cleaned:
+            user = await db.scalar(
+                select(User).where(User.phone == phone, User.account_state == "active")
+            )
+    return user
 
 
 async def is_user_privileged(db: AsyncSession, user: User) -> bool:
@@ -216,6 +239,7 @@ async def create_user_session(
     user: User,
     settings: Settings,
     mfa_verified: bool,
+    audience: str = "school",
 ) -> tuple[UserSession, str]:
     raw_token = secrets.token_urlsafe(32)
     csrf_token = secrets.token_urlsafe(24)
@@ -240,6 +264,7 @@ async def create_user_session(
         csrf_token=csrf_token,
         active_school_id=first_membership.school_id if first_membership else None,
         active_context_type=first_membership.context_type if first_membership else None,
+        audience=audience,
         mfa_verified_at=now if mfa_verified else None,
         expires_at=expires_at,
         last_seen_at=now,

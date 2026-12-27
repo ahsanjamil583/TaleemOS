@@ -443,6 +443,7 @@ async def update_school_setting(
     existing.version += 1
     existing.updated_by_user_id = tenant.user_id
     await session.flush()
+    await session.refresh(existing)
     await record_audit_event(
         session,
         school_id=tenant.school_id,

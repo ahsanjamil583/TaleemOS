@@ -129,19 +129,20 @@ def test_high01_mfa_throttled_after_3_failures() -> None:
     )
     usr = User(id=sess.user_id, email="t@example.test", full_name="T", mfa_enabled=True, mfa_secret="JBSWY3DPEHPK3PXP")
 
-    attempts = {"count": 0}
+    # Counted per bucket, as the real throttle does.
+    attempts: dict[str, int] = {}
 
     async def _fake_check(db, bucket, max_attempts=5, **kwargs):
-        if attempts["count"] >= max_attempts:
+        if attempts.get(bucket, 0) >= max_attempts:
             from fastapi import HTTPException
 
             raise HTTPException(status_code=429, detail="Too many failed MFA attempts; session invalidated.")
 
     async def _fake_record(db, bucket):
-        attempts["count"] += 1
+        attempts[bucket] = attempts.get(bucket, 0) + 1
 
     async def _fake_count(db, bucket):
-        return attempts["count"]
+        return attempts.get(bucket, 0)
 
     mock_db = AsyncMock()
     mock_db.scalar = AsyncMock(return_value=None)

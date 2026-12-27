@@ -315,12 +315,12 @@ export function OperationsPage() {
       </header>
 
       {error ? (
-        <div role="alert" className="rounded-lg border border-rose-200 bg-[var(--error-bg)] px-4 py-2.5 text-sm text-[var(--error-text)]">
+        <div role="alert" className="rounded-[var(--radius-button)] border border-status-error bg-[var(--error-bg)] px-4 py-2.5 text-sm text-[var(--error-text)]">
           {error}
         </div>
       ) : null}
       {banner ? (
-        <div role="status" className="rounded-lg border border-emerald-200 bg-[var(--success-bg)] px-4 py-2.5 text-sm text-[var(--success-text)]">
+        <div role="status" className="rounded-[var(--radius-button)] border border-light-sage bg-[var(--success-bg)] px-4 py-2.5 text-sm text-[var(--success-text)]">
           {banner}
         </div>
       ) : null}
@@ -332,18 +332,18 @@ export function OperationsPage() {
           <div className="grid grid-cols-2 gap-2">
             <input placeholder="Book title" value={bookTitle} onChange={(e) => setBookTitle(e.target.value)} className="rounded border border-edge px-2.5 py-1.5 text-xs" />
             <input placeholder="Author" value={bookAuthor} onChange={(e) => setBookAuthor(e.target.value)} className="rounded border border-edge px-2.5 py-1.5 text-xs" />
-            <button type="button" onClick={() => titleMut.mutate()} disabled={!bookTitle || !bookAuthor} className="col-span-2 rounded bg-slate-900 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50">
+            <button type="button" onClick={() => titleMut.mutate()} disabled={!bookTitle || !bookAuthor} className="col-span-2 rounded bg-primary px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50">
               Add Book Title
             </button>
           </div>
-          <div className="grid grid-cols-2 gap-2 border-t border-slate-100 pt-2">
+          <div className="grid grid-cols-2 gap-2 border-t border-edge pt-2">
             <input placeholder="Title ID" value={lastTitleId} onChange={(e) => setLastTitleId(e.target.value)} className="rounded border border-edge px-2.5 py-1.5 text-xs" />
             <input placeholder="Copy Barcode" value={barcode} onChange={(e) => setBarcode(e.target.value)} className="rounded border border-edge px-2.5 py-1.5 text-xs" />
             <button type="button" onClick={() => copyMut.mutate()} disabled={!lastTitleId || !barcode} className="col-span-2 rounded border border-edge px-3 py-1.5 text-xs font-medium text-ink disabled:opacity-50">
               Add Copy
             </button>
           </div>
-          <div className="grid grid-cols-2 gap-2 border-t border-slate-100 pt-2">
+          <div className="grid grid-cols-2 gap-2 border-t border-edge pt-2">
             <select value={loanCopyId} onChange={(e) => setLoanCopyId(e.target.value)} className="rounded border border-edge px-2 py-1.5 text-xs">
               <option value="">Select copy...</option>
               {(copiesQuery.data ?? []).map((c) => (
@@ -381,11 +381,11 @@ export function OperationsPage() {
               ))}
             </select>
             <input type="number" min={0} placeholder="Qty" value={stockQty} onChange={(e) => setStockQty(e.target.value)} className="rounded border border-edge px-2.5 py-1.5 text-xs" />
-            <button type="button" onClick={() => stockMut.mutate()} disabled={!stockName || !stockRoomId} className="col-span-2 rounded bg-slate-900 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50">
+            <button type="button" onClick={() => stockMut.mutate()} disabled={!stockName || !stockRoomId} className="col-span-2 rounded bg-primary px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50">
               Register Stock Item
             </button>
           </div>
-          <div className="grid grid-cols-2 gap-2 border-t border-slate-100 pt-2">
+          <div className="grid grid-cols-2 gap-2 border-t border-edge pt-2">
             <select value={transferItemId} onChange={(e) => setTransferItemId(e.target.value)} className="rounded border border-edge px-2 py-1.5 text-xs">
               <option value="">Item to transfer...</option>
               {(stockQuery.data ?? []).map((s) => (
@@ -402,7 +402,7 @@ export function OperationsPage() {
               Transfer 1 Unit
             </button>
           </div>
-          <div className="grid grid-cols-2 gap-2 border-t border-slate-100 pt-2">
+          <div className="grid grid-cols-2 gap-2 border-t border-edge pt-2">
             <input placeholder="Asset tag" value={assetTag} onChange={(e) => setAssetTag(e.target.value)} className="rounded border border-edge px-2.5 py-1.5 text-xs" />
             <input placeholder="Asset name" value={assetName} onChange={(e) => setAssetName(e.target.value)} className="rounded border border-edge px-2.5 py-1.5 text-xs" />
             <button type="button" onClick={() => assetMut.mutate()} disabled={!assetTag || !assetName} className="col-span-2 rounded bg-primary px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50">
@@ -428,11 +428,11 @@ export function OperationsPage() {
             <input placeholder="Route name" value={routeName} onChange={(e) => setRouteName(e.target.value)} className="rounded border border-edge px-2 py-1.5 text-xs" />
             <input placeholder="Vehicle #" value={vehicleNo} onChange={(e) => setVehicleNo(e.target.value)} className="rounded border border-edge px-2 py-1.5 text-xs" />
             <input placeholder="Driver name" value={driverName} onChange={(e) => setDriverName(e.target.value)} className="rounded border border-edge px-2 py-1.5 text-xs" />
-            <button type="button" onClick={() => routeMut.mutate()} disabled={!routeName || !vehicleNo || !driverName} className="col-span-3 rounded bg-slate-900 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50">
+            <button type="button" onClick={() => routeMut.mutate()} disabled={!routeName || !vehicleNo || !driverName} className="col-span-3 rounded bg-primary px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50">
               Create Transport Route
             </button>
           </div>
-          <div className="grid grid-cols-3 gap-2 border-t border-slate-100 pt-2">
+          <div className="grid grid-cols-3 gap-2 border-t border-edge pt-2">
             <select value={riderRouteId} onChange={(e) => setRiderRouteId(e.target.value)} className="rounded border border-edge px-2 py-1.5 text-xs">
               <option value="">Route...</option>
               {(routesQuery.data ?? []).map((r) => (
@@ -450,7 +450,7 @@ export function OperationsPage() {
               Assign Student Rider
             </button>
           </div>
-          <div className="grid grid-cols-3 gap-2 border-t border-slate-100 pt-2">
+          <div className="grid grid-cols-3 gap-2 border-t border-edge pt-2">
             <select value={pickupStudentId} onChange={(e) => setPickupStudentId(e.target.value)} className="rounded border border-edge px-2 py-1.5 text-xs">
               <option value="">Student...</option>
               {students.map((st) => (
@@ -474,7 +474,7 @@ export function OperationsPage() {
           <div className="grid grid-cols-2 gap-2">
             <input placeholder="Visitor name" value={visitorName} onChange={(e) => setVisitorName(e.target.value)} className="rounded border border-edge px-2.5 py-1.5 text-xs" />
             <input placeholder="Purpose of visit" value={visitorPurpose} onChange={(e) => setVisitorPurpose(e.target.value)} className="rounded border border-edge px-2.5 py-1.5 text-xs" />
-            <button type="button" onClick={() => checkInMut.mutate()} disabled={!visitorName || !visitorPurpose} className="col-span-2 rounded bg-slate-900 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50">
+            <button type="button" onClick={() => checkInMut.mutate()} disabled={!visitorName || !visitorPurpose} className="col-span-2 rounded bg-primary px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50">
               Check In Visitor
             </button>
           </div>

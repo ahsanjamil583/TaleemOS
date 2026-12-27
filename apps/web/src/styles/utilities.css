@@ -187,3 +187,340 @@
     display: none !important;
   }
 }
+
+/* ==========================================================================
+   Layout — Bento Grid (UI02)
+   rtl_level: full. Uses logical flow only, so it mirrors under dir="rtl"
+   with no directional rework.
+   ========================================================================== */
+
+.t-bento {
+  display: grid;
+  gap: var(--space-4);
+  grid-template-columns: repeat(1, minmax(0, 1fr));
+}
+
+@media (min-width: 640px) {
+  .t-bento {
+    gap: var(--space-5);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1024px) {
+  .t-bento {
+    gap: var(--space-6);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+/* Span helpers — collapse to full width before the grid has the columns. */
+.t-bento-2 { grid-column: span 1 / span 1; }
+.t-bento-3 { grid-column: span 1 / span 1; }
+.t-bento-4 { grid-column: span 1 / span 1; }
+
+@media (min-width: 640px) {
+  .t-bento-2, .t-bento-3, .t-bento-4 { grid-column: span 2 / span 2; }
+}
+
+@media (min-width: 1024px) {
+  .t-bento-2 { grid-column: span 2 / span 2; }
+  .t-bento-3 { grid-column: span 3 / span 3; }
+  .t-bento-4 { grid-column: span 4 / span 4; }
+}
+
+/* ==========================================================================
+   Surface treatments
+   ========================================================================== */
+
+/* White pill container for top-bar status/notification clusters. */
+.t-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  background-color: var(--card-background);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  padding: 6px 12px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+  box-shadow: var(--shadow-sm);
+}
+
+/* Circular white control, used for the sidebar toggle. */
+.t-circle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-pill);
+  background-color: var(--card-background);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+  box-shadow: var(--shadow-sm);
+  transition: background-color var(--transition-fast), color var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+
+.t-circle-btn:hover {
+  background-color: var(--soft-accent);
+  color: var(--primary);
+  box-shadow: var(--shadow-md);
+}
+
+/* Small circular icon container with light sage fill, for card headers. */
+.t-icon-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-pill);
+  background-color: var(--light-sage);
+  color: var(--primary);
+  flex-shrink: 0;
+}
+
+.t-icon-chip-soft {
+  background-color: var(--soft-accent);
+}
+
+/* Translucent icon container for use on the featured gradient. */
+.t-icon-chip-on-dark {
+  background-color: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+}
+
+/* Sidebar navigation item — active state uses a soft translucent white wash
+   rather than a solid fill, per the design direction. */
+.t-nav-item {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: var(--space-3);
+  border-radius: var(--radius-sidebar-item);
+  padding: 9px 12px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--sidebar-text);
+  text-align: start;
+  transition: background-color var(--transition-fast), color var(--transition-fast);
+}
+
+.t-nav-item:hover {
+  background-color: rgba(255, 255, 255, 0.07);
+  color: #ffffff;
+}
+
+.t-nav-item[aria-current="page"] {
+  background-color: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.t-nav-group-label {
+  padding: 0 12px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--sidebar-muted);
+}
+
+/* ==========================================================================
+   Tables
+   ========================================================================== */
+
+.t-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.875rem;
+}
+
+.t-table thead th {
+  background-color: var(--secondary-surface);
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  text-align: start;
+  padding: 10px 14px;
+  white-space: nowrap;
+}
+
+.t-table thead th:first-child { border-start-start-radius: 12px; }
+.t-table thead th:last-child { border-start-end-radius: 12px; }
+
+.t-table tbody td {
+  padding: 12px 14px;
+  border-top: 1px solid var(--border);
+  color: var(--text-primary);
+  vertical-align: top;
+}
+
+.t-table tbody tr {
+  transition: background-color var(--transition-fast);
+}
+
+.t-table tbody tr:hover {
+  background-color: var(--soft-accent);
+}
+
+/* ==========================================================================
+   Motion — all gated on prefers-reduced-motion
+   ========================================================================== */
+
+@keyframes t-rise {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes t-drift {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-14px); }
+}
+
+.t-rise {
+  animation: t-rise 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.t-float {
+  animation: t-drift 14s ease-in-out infinite;
+}
+
+.t-float-slow {
+  animation: t-drift 22s ease-in-out infinite;
+}
+
+.t-hover-lift {
+  transition: transform var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.t-hover-lift:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .t-rise,
+  .t-float,
+  .t-float-slow {
+    animation: none !important;
+  }
+
+  .t-hover-lift:hover {
+    transform: none;
+  }
+}
+
+/* ==========================================================================
+   Marketing / landing page
+   ========================================================================== */
+
+/* Scroll-reveal. Hidden only while JS is able to reveal it; see the
+   no-JS/reduced-motion fallbacks immediately below. */
+[data-reveal] {
+  opacity: 0;
+  transform: translateY(16px);
+  transition: opacity 500ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    transform 500ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition-delay: var(--reveal-delay, 0ms);
+  will-change: opacity, transform;
+}
+
+[data-reveal][data-revealed="true"] {
+  opacity: 1;
+  transform: none;
+  will-change: auto;
+}
+
+/* Content must never be permanently hidden if scripting is off. */
+.no-js [data-reveal] {
+  opacity: 1;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-reveal] {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+}
+
+/* Hero entrance (runs on load rather than on scroll). */
+@keyframes t-hero-in {
+  from { opacity: 0; transform: translateY(20px); }
+  to { opacity: 1; transform: none; }
+}
+
+.t-hero-in {
+  animation: t-hero-in 620ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: var(--hero-delay, 0ms);
+}
+
+/* Slow ambient drift for hero ornamentation. */
+@keyframes t-orb {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(0, -22px, 0) scale(1.04); }
+}
+
+.t-orb {
+  animation: t-orb 18s ease-in-out infinite;
+}
+
+/* Marquee for the logo/credibility strip. */
+@keyframes t-marquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+
+.t-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: t-marquee 32s linear infinite;
+}
+
+.t-marquee:hover .t-marquee-track,
+.t-marquee:focus-within .t-marquee-track {
+  animation-play-state: paused;
+}
+
+/* Gradient wash used behind the hero. */
+.t-hero-wash {
+  background:
+    radial-gradient(circle at 12% 18%, rgba(105, 140, 119, 0.18), transparent 45%),
+    radial-gradient(circle at 88% 12%, rgba(192, 207, 194, 0.28), transparent 42%),
+    radial-gradient(circle at 60% 95%, rgba(41, 68, 56, 0.08), transparent 50%);
+}
+
+/* Accordion panel transition for the FAQ. */
+.t-accordion-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.t-accordion-panel[data-open="true"] {
+  grid-template-rows: 1fr;
+}
+
+.t-accordion-panel > div {
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .t-hero-in,
+  .t-orb,
+  .t-marquee-track {
+    animation: none !important;
+  }
+
+  .t-accordion-panel {
+    transition: none;
+  }
+}

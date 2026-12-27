@@ -22,6 +22,20 @@ async def create_print_template(
     return row
 
 
+@router.post(
+    "/templates/preview",
+    response_class=Response,
+    responses={200: {"content": {"image/png": {}}}},
+    operation_id="previewPrintTemplate",
+)
+async def preview_print_template(
+    body: s.DocumentDesignPreviewRequest,
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("setup.manage")),
+):
+    db, actor = tenant_db
+    return Response(content=await service.preview_template(db, actor, body), media_type="image/png")
+
+
 @router.get("/templates", response_model=list[s.PrintTemplateOut])
 async def list_print_templates(
     doc_type: str | None = None,

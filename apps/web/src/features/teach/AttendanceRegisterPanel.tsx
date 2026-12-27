@@ -1,3 +1,4 @@
+import { formatDate } from "../timetable/WeekGrid";
 import { useCallback, useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiHttpError } from "../auth/api";
@@ -10,8 +11,8 @@ import {
   submitSectionRegister,
   type AttendanceStatus,
   type RegisterRosterResponse,
-  type TeacherDailyViewResponse,
 } from "./api";
+import type { ClassChoice } from "./classChoices";
 import {
   enqueueAttendanceCommand,
   listQueuedCommands,
@@ -49,14 +50,13 @@ function getOrCreateDeviceKey(): string {
 export function AttendanceRegisterPanel({
   schoolId,
   userId,
-  dailyView,
+  classes,
 }: {
   schoolId: string;
   userId: string;
-  dailyView: TeacherDailyViewResponse | undefined;
+  classes: ClassChoice[];
 }) {
   const queryClient = useQueryClient();
-  const classes = dailyView?.assigned_classes ?? [];
   const [sectionId, setSectionId] = useState<string>("");
   const [registerDate, setRegisterDate] = useState<string>(
     () => new Date().toISOString().slice(0, 10)
@@ -452,6 +452,12 @@ export function AttendanceRegisterPanel({
   const enrolments = activeRegister?.enrolments ?? [];
   const unmarkedCount = enrolments.filter((e) => !draftMarks[e.enrolment_id]).length;
 
+  // A message about one register must not stay on screen over another.
+  function clearMessages() {
+    setErrorMessage(null);
+    setStatusMessage(null);
+  }
+
   function markAllPresent() {
     const next: Record<string, DraftMark> = { ...draftMarks };
     for (const row of enrolments) {
@@ -470,7 +476,7 @@ export function AttendanceRegisterPanel({
             <h2 className="text-base font-semibold text-ink">Daily Attendance Register</h2>
             <span
               className={`rounded px-2 py-0.5 text-[11px] font-semibold ${
-                isOnline ? "bg-emerald-100 text-primary" : "bg-amber-100 text-[var(--warning-text)]"
+                isOnline ? "bg-soft-accent text-primary" : "bg-status-warning-bg text-[var(--warning-text)]"
               }`}
             >
               {isOnline ? "Online" : "Offline"}
@@ -482,27 +488,35 @@ export function AttendanceRegisterPanel({
         </div>
         <div className="flex flex-wrap items-end gap-3">
           <select
+            aria-label="Register section"
             value={sectionId}
-            onChange={(e) => setSectionId(e.target.value)}
-            className="rounded-md border border-edge px-3 py-1.5 text-sm"
+            onChange={(e) => {
+              setSectionId(e.target.value);
+              clearMessages();
+            }}
+            className="rounded-[var(--radius-input)] border border-edge px-3 py-1.5 text-sm"
           >
             <option value="">Select class...</option>
             {classes.map((c) => (
               <option key={c.section_id} value={c.section_id}>
-                {c.class_name} - {c.section_name}
+                {c.label}
               </option>
             ))}
           </select>
           <input
             type="date"
+            aria-label="Register date"
             value={registerDate}
-            onChange={(e) => setRegisterDate(e.target.value)}
-            className="rounded-md border border-edge px-3 py-1.5 text-sm"
+            onChange={(e) => {
+              setRegisterDate(e.target.value);
+              clearMessages();
+            }}
+            className="rounded-[var(--radius-input)] border border-edge px-3 py-1.5 text-sm"
           />
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-edge bg-surface-secondary px-3 py-2 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-input)] border border-edge bg-surface-secondary px-3 py-2 text-xs">
         <span className="text-ink-secondary">
           Device Mode:{" "}
           <strong>
@@ -534,7 +548,7 @@ export function AttendanceRegisterPanel({
       </div>
 
       {queuedCommands.length > 0 ? (
-        <div className="rounded-lg border border-amber-200 bg-[var(--warning-bg)] p-3 text-xs space-y-2">
+        <div className="rounded-[var(--radius-button)] border border-status-warning bg-[var(--warning-bg)] p-3 text-xs space-y-2">
           <div className="flex items-center justify-between">
             <span className="font-semibold text-[var(--warning-text)]">
               Offline Queue ({queuedCommands.length} pending/paused)
@@ -543,7 +557,7 @@ export function AttendanceRegisterPanel({
               type="button"
               disabled={!isOnline || syncingQueue}
               onClick={() => void syncOfflineQueue()}
-              className="rounded bg-amber-700 px-2.5 py-1 font-medium text-white hover:bg-amber-800 disabled:opacity-50"
+              className="rounded bg-status-warning px-2.5 py-1 font-medium text-white hover:bg-status-warning disabled:opacity-50"
             >
               {syncingQueue ? "Syncing..." : "Sync Now"}
             </button>
@@ -565,7 +579,7 @@ export function AttendanceRegisterPanel({
                     await removeQueuedCommand(cmd.clientCommandId);
                     await refreshQueue();
                   }}
-                  className="text-rose-700 hover:underline"
+                  className="text-status-error-text hover:underline"
                 >
                   Discard
                 </button>
@@ -576,7 +590,7 @@ export function AttendanceRegisterPanel({
       ) : null}
 
       {errorMessage ? (
-        <p className="rounded bg-[var(--error-bg)] px-3 py-2 text-xs text-rose-800">{errorMessage}</p>
+        <p className="rounded bg-[var(--error-bg)] px-3 py-2 text-xs text-status-error-text">{errorMessage}</p>
       ) : null}
       {statusMessage ? (
         <p className="rounded bg-[var(--success-bg)] px-3 py-2 text-xs text-primary">{statusMessage}</p>
@@ -586,6 +600,18 @@ export function AttendanceRegisterPanel({
         <p className="text-sm text-ink-muted">Select an assigned section to open the register.</p>
       ) : registerQuery.isLoading && !activeRegister ? (
         <p className="text-sm text-ink-muted">Loading class roster...</p>
+      ) : registerQuery.isError && !activeRegister ? (
+        <p role="alert" className="text-sm text-status-error-text">
+          Could not open this register: {registerQuery.error.message}
+        </p>
+      ) : activeRegister && enrolments.length === 0 ? (
+        <div className="rounded-[var(--radius-button)] border border-dashed border-edge p-5 text-center">
+          <p className="text-sm font-semibold text-ink">No pupils to mark</p>
+          <p className="mt-1 text-xs text-ink-secondary">
+            Nobody is enrolled in {activeRegister.section_name} on {formatDate(registerDate)}. Ask your
+            school office to place students in this section, or choose a date after their enrolment starts.
+          </p>
+        </div>
       ) : activeRegister ? (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -599,7 +625,7 @@ export function AttendanceRegisterPanel({
                 <button
                   type="button"
                   onClick={markAllPresent}
-                  className="rounded-md border border-edge px-3 py-1.5 font-medium text-ink hover:bg-surface-secondary"
+                  className="rounded-[var(--radius-input)] border border-edge px-3 py-1.5 font-medium text-ink hover:bg-surface-secondary"
                 >
                   Mark All Present
                 </button>
@@ -607,7 +633,7 @@ export function AttendanceRegisterPanel({
                   type="button"
                   disabled={unmarkedCount > 0 || submitMutation.isPending}
                   onClick={() => submitMutation.mutate()}
-                  className="rounded-md bg-slate-900 px-3 py-1.5 font-medium text-white hover:bg-primary-hover disabled:opacity-50"
+                  className="rounded-[var(--radius-button)] bg-primary px-3 py-1.5 font-medium text-white hover:bg-primary-hover disabled:opacity-50"
                 >
                   {submitMutation.isPending
                     ? "Saving..."
@@ -623,13 +649,13 @@ export function AttendanceRegisterPanel({
                   placeholder="Correction reason..."
                   value={correctionReason}
                   onChange={(e) => setCorrectionReason(e.target.value)}
-                  className="rounded-md border border-edge px-2.5 py-1 text-xs"
+                  className="rounded-[var(--radius-input)] border border-edge px-2.5 py-1 text-xs"
                 />
                 <button
                   type="button"
                   disabled={!correctionReason.trim() || correctionMutation.isPending}
                   onClick={() => correctionMutation.mutate()}
-                  className="rounded-md bg-amber-600 px-3 py-1.5 font-medium text-white hover:bg-amber-700 disabled:opacity-50"
+                  className="rounded-[var(--radius-button)] bg-status-warning px-3 py-1.5 font-medium text-white hover:bg-status-warning disabled:opacity-50"
                 >
                   {correctionMutation.isPending ? "Saving..." : "Submit Correction"}
                 </button>
@@ -637,7 +663,7 @@ export function AttendanceRegisterPanel({
             )}
           </div>
 
-          <div className="overflow-x-auto rounded-lg border border-edge">
+          <div className="overflow-x-auto rounded-[var(--radius-button)] border border-edge">
             <table className="min-w-full divide-y divide-edge text-xs">
               <thead className="bg-surface-secondary text-left text-ink-secondary">
                 <tr>
@@ -656,7 +682,7 @@ export function AttendanceRegisterPanel({
                       <td className="px-3 py-2">
                         <div className="font-medium text-ink">{row.full_name}</div>
                         {row.approved_leave ? (
-                          <div className="text-[11px] text-amber-700">
+                          <div className="text-[11px] text-status-warning-text">
                             Approved leave: {row.approved_leave_reason}
                           </div>
                         ) : null}
@@ -718,7 +744,7 @@ export function AttendanceRegisterPanel({
           </div>
 
           {(revisionsQuery.data ?? []).length > 0 ? (
-            <div className="rounded-lg border border-edge bg-surface-secondary p-3">
+            <div className="rounded-[var(--radius-button)] border border-edge bg-surface-secondary p-3">
               <h3 className="text-xs font-semibold text-ink">Revision History</h3>
               <ul className="mt-2 space-y-1 text-xs text-ink-secondary">
                 {(revisionsQuery.data ?? []).map((rev) => (

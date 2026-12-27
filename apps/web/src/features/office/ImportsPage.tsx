@@ -4,16 +4,15 @@ import { fetchMe } from "../auth/api";
 import {
   approveImportBatch,
   commitImportBatch,
-  commitOcrBatch,
   createImportBatch,
   downloadImportErrorsCsv,
+  downloadImportSampleCsv,
   getImportBatch,
   listImportBatches,
   mapImportBatch,
-  stageOcrRegisterBatch,
-  verifyOcrRow,
-  type OcrBatchSummary,
 } from "./api";
+import { fileToBase64 } from "./fileToBase64";
+import { RegisterScan } from "./RegisterScan";
 
 const STUDENT_FIELDS = [
   "admission_no",
@@ -35,19 +34,6 @@ const STAFF_FIELDS = [
   "designation",
   "qualification",
 ] as const;
-
-function fileToBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = typeof reader.result === "string" ? reader.result : "";
-      const commaIdx = result.indexOf(",");
-      resolve(commaIdx >= 0 ? result.slice(commaIdx + 1) : result);
-    };
-    reader.onerror = () => reject(new Error("Failed to read file"));
-    reader.readAsDataURL(file);
-  });
-}
 
 function toStringRecord(input: Record<string, unknown> | undefined): Record<string, string> {
   if (!input) return {};
@@ -71,8 +57,6 @@ export function ImportsPage() {
   const [mappingDraft, setMappingDraft] = useState<Record<string, string>>({});
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [ocrBatch, setOcrBatch] = useState<OcrBatchSummary | null>(null);
-  const [ocrMsg, setOcrMsg] = useState<string | null>(null);
 
   const batchesQuery = useQuery({
     queryKey: ["office", "imports", schoolId],
@@ -154,6 +138,14 @@ export function ImportsPage() {
     },
   });
 
+  const sampleMutation = useMutation({
+    mutationFn: () => downloadImportSampleCsv(schoolId!, importType),
+    onSuccess: () => setErrorMessage(null),
+    onError: (err) => {
+      setErrorMessage(err instanceof Error ? err.message : "Sample download failed");
+    },
+  });
+
   const commitMutation = useMutation({
     mutationFn: () => commitImportBatch(schoolId!, selectedBatchId!, `commit-${selectedBatchId}`),
     onSuccess: (res) => {
@@ -176,7 +168,7 @@ export function ImportsPage() {
   if (!schoolId) {
     return (
       <main className="mx-auto max-w-5xl px-4 py-8">
-        <p className="rounded-lg border border-amber-200 bg-[var(--warning-bg)] p-4 text-sm text-[var(--warning-text)]">
+        <p className="rounded-[var(--radius-button)] border border-status-warning bg-[var(--warning-bg)] p-4 text-sm text-[var(--warning-text)]">
           Select an active school first to stage roster imports.
         </p>
       </main>
@@ -199,12 +191,12 @@ export function ImportsPage() {
       </header>
 
       {errorMessage ? (
-        <div className="rounded-lg border border-rose-200 bg-[var(--error-bg)] px-4 py-3 text-sm text-rose-800">
+        <div className="rounded-[var(--radius-button)] border border-status-error bg-[var(--error-bg)] px-4 py-3 text-sm text-status-error-text">
           {errorMessage}
         </div>
       ) : null}
       {statusMessage ? (
-        <div className="rounded-lg border border-emerald-200 bg-[var(--success-bg)] px-4 py-3 text-sm text-primary">
+        <div className="rounded-[var(--radius-button)] border border-light-sage bg-[var(--success-bg)] px-4 py-3 text-sm text-primary">
           {statusMessage}
         </div>
       ) : null}
@@ -217,7 +209,7 @@ export function ImportsPage() {
             <select
               value={importType}
               onChange={(e) => setImportType(e.target.value as "students" | "staff")}
-              className="mt-1 rounded-md border border-edge px-3 py-2 text-sm"
+              className="mt-1 rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm"
             >
               <option value="students">Students &amp; Enrolments</option>
               <option value="staff">Staff Directory</option>
@@ -236,11 +228,24 @@ export function ImportsPage() {
             type="button"
             disabled={!selectedFile || uploadMutation.isPending}
             onClick={() => uploadMutation.mutate()}
-            className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-primary-hover disabled:opacity-50"
+            className="rounded-[var(--radius-button)] bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-primary-hover disabled:opacity-50"
           >
             {uploadMutation.isPending ? "Staging..." : "Upload to Staging"}
           </button>
+          <button
+            type="button"
+            disabled={sampleMutation.isPending}
+            onClick={() => sampleMutation.mutate()}
+            className="rounded-[var(--radius-button)] border border-edge px-4 py-2 text-sm font-medium text-ink-secondary hover:bg-surface-secondary disabled:opacity-50"
+          >
+            {sampleMutation.isPending ? "Preparing..." : "Download Sample CSV"}
+          </button>
         </div>
+        <p className="mt-3 text-xs text-ink-secondary">
+          {importType === "students"
+            ? "For year and section you can write either the name or the code; capital letters and extra spaces do not matter. The sample uses your school's own year and section. Replace its made-up students with yours, and write dates as YYYY-MM-DD."
+            : "Replace the made-up teacher in the sample with your own staff."}
+        </p>
       </section>
 
       <div className="grid gap-6 lg:grid-cols-3">
@@ -257,9 +262,9 @@ export function ImportsPage() {
                   <button
                     type="button"
                     onClick={() => setSelectedBatchId(b.id)}
-                    className={`w-full rounded-lg border px-3 py-2 text-left text-sm ${
+                    className={`w-full rounded-[var(--radius-button)] border px-3 py-2 text-left text-sm ${
                       selectedBatchId === b.id
-                        ? "border-slate-900 bg-surface-secondary"
+                        ? "border-primary bg-surface-secondary"
                         : "border-edge hover:bg-surface-secondary"
                     }`}
                   >
@@ -302,7 +307,7 @@ export function ImportsPage() {
                     <button
                       type="button"
                       onClick={() => void downloadImportErrorsCsv(schoolId, activeBatch.id)}
-                      className="rounded-md border border-edge px-3 py-1.5 text-xs font-medium text-ink-secondary hover:bg-surface-secondary"
+                      className="rounded-[var(--radius-input)] border border-edge px-3 py-1.5 text-xs font-medium text-ink-secondary hover:bg-surface-secondary"
                     >
                       Download Errors CSV
                     </button>
@@ -312,7 +317,7 @@ export function ImportsPage() {
                       type="button"
                       disabled={approveMutation.isPending}
                       onClick={() => approveMutation.mutate()}
-                      className="rounded-md bg-amber-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-amber-700 disabled:opacity-50"
+                      className="rounded-[var(--radius-button)] bg-status-warning px-3 py-1.5 text-xs font-medium text-white hover:bg-status-warning disabled:opacity-50"
                     >
                       Approve Immutable Batch
                     </button>
@@ -322,7 +327,7 @@ export function ImportsPage() {
                       type="button"
                       disabled={commitMutation.isPending}
                       onClick={() => commitMutation.mutate()}
-                      className="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-white hover:bg-primary-hover disabled:opacity-50"
+                      className="rounded-[var(--radius-button)] bg-primary px-3 py-1.5 text-xs font-medium text-white hover:bg-primary-hover disabled:opacity-50"
                     >
                       {activeBatch.status === "committed"
                         ? "Re-run Idempotent Commit"
@@ -344,7 +349,7 @@ export function ImportsPage() {
                         onChange={(e) =>
                           setMappingDraft((prev) => ({ ...prev, [field]: e.target.value }))
                         }
-                        className="mt-1 block w-full rounded-md border border-edge px-2 py-1.5 text-xs disabled:bg-surface-hover"
+                        className="mt-1 block w-full rounded-[var(--radius-input)] border border-edge px-2 py-1.5 text-xs disabled:bg-surface-hover"
                       >
                         <option value="">— Unmapped —</option>
                         {activeBatch.headers.map((header) => (
@@ -361,7 +366,7 @@ export function ImportsPage() {
                     type="button"
                     disabled={mapMutation.isPending}
                     onClick={() => mapMutation.mutate()}
-                    className="mt-3 rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-primary-hover disabled:opacity-50"
+                    className="mt-3 rounded-[var(--radius-button)] bg-primary px-3 py-1.5 text-xs font-medium text-white hover:bg-primary-hover disabled:opacity-50"
                   >
                     {mapMutation.isPending ? "Validating..." : "Apply Mapping & Validate"}
                   </button>
@@ -370,7 +375,7 @@ export function ImportsPage() {
 
               <div>
                 <h3 className="text-sm font-semibold text-ink">3. Validation Preview</h3>
-                <div className="mt-2 overflow-x-auto rounded-lg border border-edge">
+                <div className="mt-2 overflow-x-auto rounded-[var(--radius-button)] border border-edge">
                   <table className="min-w-full divide-y divide-edge text-xs">
                     <thead className="bg-surface-secondary text-left text-ink-secondary">
                       <tr>
@@ -390,8 +395,8 @@ export function ImportsPage() {
                             <span
                               className={`rounded px-2 py-0.5 font-medium ${
                                 row.is_valid
-                                  ? "bg-emerald-100 text-primary"
-                                  : "bg-rose-100 text-rose-800"
+                                  ? "bg-soft-accent text-primary"
+                                  : "bg-status-error-bg text-status-error-text"
                               }`}
                             >
                               {row.row_status}
@@ -414,8 +419,18 @@ export function ImportsPage() {
                           <td className="px-3 py-2 font-mono text-ink-secondary">
                             {row.masked_phone ?? "—"}
                           </td>
-                          <td className="px-3 py-2 text-rose-700">
-                            {row.errors.length > 0 ? row.errors.join("; ") : "—"}
+                          <td className="min-w-56 px-3 py-2 text-status-error-text">
+                            {row.errors.length > 0 ? (
+                              <ul className="list-disc space-y-1 pl-4">
+                                {row.errors.map((error) => (
+                                  <li key={error} className="break-words">
+                                    {error}
+                                  </li>
+                                ))}
+                              </ul>
+                            ) : (
+                              "—"
+                            )}
                           </td>
                         </tr>
                       ))}
@@ -428,78 +443,12 @@ export function ImportsPage() {
         </section>
       </div>
 
-      <section className="space-y-3 rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-base font-semibold text-ink">Scanned Paper Register OCR Intake</h2>
-            <p className="text-xs text-ink-secondary">
-              Review low-confidence digits and Urdu/English names before committing. Unverified rows cannot enter student or fee tables.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              void stageOcrRegisterBatch(schoolId, {
-                batch_type: "students",
-                source_filename: "register-scan-01.png",
-                rows: [
-                  { raw_text: "احمد علی | 1001", parsed_json: { full_name: "احمد علی", admission_no: "1001" }, confidence_score: 0.72 },
-                ],
-              }).then((b) => {
-                setOcrBatch(b);
-                setOcrMsg("Staged scanned register for human verification.");
-              });
-            }}
-            className="rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white"
-          >
-            Stage Sample Scan
-          </button>
-        </div>
-        {ocrMsg ? <p className="text-xs text-sky-800">{ocrMsg}</p> : null}
-        {ocrBatch ? (
-          <div className="space-y-2">
-            {ocrBatch.rows.map((r) => (
-              <div key={r.id} className="flex flex-wrap items-center justify-between gap-2 rounded bg-surface-secondary px-3 py-2 text-xs">
-                <span>
-                  Row {r.row_number}: {r.raw_text} (conf {(r.confidence_score * 100).toFixed(0)}%)
-                  {r.needs_review ? " • NEEDS REVIEW" : " • VERIFIED"}
-                </span>
-                {!r.human_verified ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      void verifyOcrRow(schoolId, r.id, r.corrected_json).then((updated) => {
-                        setOcrBatch((prev) =>
-                          prev
-                            ? { ...prev, rows: prev.rows.map((x) => (x.id === updated.id ? updated : x)) }
-                            : null
-                        );
-                      });
-                    }}
-                    className="rounded bg-primary px-2.5 py-1 text-white"
-                  >
-                    Mark Verified
-                  </button>
-                ) : null}
-              </div>
-            ))}
-            <button
-              type="button"
-              onClick={() => {
-                void commitOcrBatch(schoolId, ocrBatch.id)
-                  .then((b) => {
-                    setOcrBatch(b);
-                    setOcrMsg("Verified OCR batch committed.");
-                  })
-                  .catch((err) => setOcrMsg(err instanceof Error ? err.message : "Commit blocked"));
-              }}
-              className="rounded-md border border-edge px-3 py-1.5 text-xs font-medium"
-            >
-              Commit Verified OCR Batch
-            </button>
-          </div>
-        ) : null}
-      </section>
+      <RegisterScan
+        schoolId={schoolId}
+        onSaved={() =>
+          void queryClient.invalidateQueries({ queryKey: ["office", "imports", schoolId] })
+        }
+      />
     </main>
   );
 }

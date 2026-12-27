@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchMe } from "../auth/api";
 import { fetchSchoolContext } from "../rbac/api";
 import { getSetupState } from "../setup/api";
+import { formatDate } from "../timetable/WeekGrid";
 import {
   createEnrolment,
   createStudent,
@@ -26,7 +27,7 @@ export function StudentsPage() {
   const [enrolStudentId, setEnrolStudentId] = useState("");
   const [enrolSectionId, setEnrolSectionId] = useState("");
   const [enrolRollNo, setEnrolRollNo] = useState("");
-  const [enrolStart, setEnrolStart] = useState("2026-04-01");
+  const [enrolStart, setEnrolStart] = useState("");
 
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -91,6 +92,21 @@ export function StudentsPage() {
     }
   }
 
+  const enrolYear = setupQuery.data?.years.find(
+    (y) => y.id === setupQuery.data?.sections.find((sec) => sec.id === enrolSectionId)?.school_year_id
+  );
+
+  /** The server accepts only dates inside the section's year, so start from one. */
+  function chooseEnrolSection(id: string) {
+    setEnrolSectionId(id);
+    const section = setupQuery.data?.sections.find((sec) => sec.id === id);
+    const year = setupQuery.data?.years.find((y) => y.id === section?.school_year_id);
+    if (!year) return;
+    const today = new Date().toLocaleDateString("en-CA");
+    const inYear = today >= year.starts_on && today <= year.ends_on;
+    setEnrolStart(inYear ? today : year.starts_on);
+  }
+
   async function handleCreateEnrolment(event: FormEvent) {
     event.preventDefault();
     if (!schoolId) return;
@@ -136,12 +152,12 @@ export function StudentsPage() {
       {schoolManager && schoolId && meQuery.data && contextQuery.data?.school_permissions?.includes("records.export") &&
         <Registers school={schoolId} actor={meQuery.data.user_id} key={schoolId+meQuery.data.user_id}/>}
       {error ? (
-        <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-900">
+        <div role="alert" className="rounded-[var(--radius-button)] border border-status-error bg-status-error-bg p-3 text-sm text-status-error-text">
           {error}
         </div>
       ) : null}
       {feedback ? (
-        <div role="status" className="rounded-lg border border-emerald-200 bg-[var(--success-bg)] p-3 text-sm text-[var(--success-text)]">
+        <div role="status" className="rounded-[var(--radius-button)] border border-light-sage bg-[var(--success-bg)] p-3 text-sm text-[var(--success-text)]">
           {feedback}
         </div>
       ) : null}
@@ -154,14 +170,14 @@ export function StudentsPage() {
             value={searchText}
             onChange={(e) => setSearchText(e.target.value)}
             placeholder="Search by name or admission no..."
-            className="w-full rounded-lg border border-edge px-3 py-2 text-sm sm:w-72"
+            className="w-full rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm sm:w-72"
           />
         </div>
 
         {studentsQuery.isLoading ? (
           <p className="mt-4 text-sm text-ink-muted">Searching students...</p>
         ) : studentsQuery.error ? (
-          <p className="mt-4 text-sm text-red-700">
+          <p className="mt-4 text-sm text-status-error-text">
             {studentsQuery.error instanceof Error ? studentsQuery.error.message : "Search failed"}
           </p>
         ) : (studentsQuery.data?.items.length ?? 0) === 0 ? (
@@ -173,9 +189,9 @@ export function StudentsPage() {
                 key={st.id}
                 type="button"
                 onClick={() => setSelectedStudentId(st.id)}
-                className={`flex w-full items-center justify-between rounded-lg border px-4 py-2.5 text-left text-sm transition ${
+                className={`flex w-full items-center justify-between rounded-[var(--radius-button)] border px-4 py-2.5 text-left text-sm transition ${
                   selectedStudentId === st.id
-                    ? "border-emerald-600 bg-[var(--success-bg)]"
+                    ? "border-primary bg-[var(--success-bg)]"
                     : "border-edge bg-white hover:bg-surface-secondary"
                 }`}
               >
@@ -195,7 +211,7 @@ export function StudentsPage() {
             {detailQuery.data.status}
           </p>
           {detailQuery.data.restricted_fields_visible ? (
-            <div className="mt-3 rounded-lg border border-edge bg-surface-secondary p-3 text-xs text-ink-secondary">
+            <div className="mt-3 rounded-[var(--radius-button)] border border-edge bg-surface-secondary p-3 text-xs text-ink-secondary">
               <p>
                 Emergency Contact: {detailQuery.data.emergency_contact_name ?? "-"}{" "}
                 ({detailQuery.data.emergency_contact_phone ?? "-"})
@@ -203,7 +219,7 @@ export function StudentsPage() {
               <p className="mt-1">Medical Notes: {detailQuery.data.medical_notes ?? "None"}</p>
             </div>
           ) : (
-            <p className="mt-3 text-xs text-amber-800">
+            <p className="mt-3 text-xs text-status-warning-text">
               Restricted emergency contact and medical notes are hidden for your role.
             </p>
           )}
@@ -238,7 +254,7 @@ export function StudentsPage() {
                 value={admNo}
                 onChange={(e) => setAdmNo(e.target.value)}
                 placeholder="Admission No (e.g. A001)"
-                className="rounded-lg border border-edge px-3 py-2 text-sm"
+                className="rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm"
               />
               <input
                 type="text"
@@ -246,32 +262,32 @@ export function StudentsPage() {
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
                 placeholder="Student Full Name"
-                className="rounded-lg border border-edge px-3 py-2 text-sm"
+                className="rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm"
               />
               <input
                 type="text"
                 value={emgName}
                 onChange={(e) => setEmgName(e.target.value)}
                 placeholder="Emergency Contact Name (restricted)"
-                className="rounded-lg border border-edge px-3 py-2 text-sm"
+                className="rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm"
               />
               <input
                 type="text"
                 value={emgPhone}
                 onChange={(e) => setEmgPhone(e.target.value)}
                 placeholder="Emergency Contact Phone (restricted)"
-                className="rounded-lg border border-edge px-3 py-2 text-sm"
+                className="rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm"
               />
               <input
                 type="text"
                 value={medNotes}
                 onChange={(e) => setMedNotes(e.target.value)}
                 placeholder="Medical Notes (restricted)"
-                className="rounded-lg border border-edge px-3 py-2 text-sm sm:col-span-2"
+                className="rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm sm:col-span-2"
               />
               <button
                 type="submit"
-                className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover sm:col-span-2"
+                className="rounded-[var(--radius-button)] bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover sm:col-span-2"
               >
                 Create Student
               </button>
@@ -285,7 +301,7 @@ export function StudentsPage() {
                 required
                 value={enrolStudentId}
                 onChange={(e) => setEnrolStudentId(e.target.value)}
-                className="rounded-lg border border-edge px-3 py-2 text-sm"
+                className="rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm"
               >
                 <option value="">Select student...</option>
                 {(studentsQuery.data?.items ?? []).map((st) => (
@@ -297,8 +313,8 @@ export function StudentsPage() {
               <select
                 required
                 value={enrolSectionId}
-                onChange={(e) => setEnrolSectionId(e.target.value)}
-                className="rounded-lg border border-edge px-3 py-2 text-sm"
+                onChange={(e) => chooseEnrolSection(e.target.value)}
+                className="rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm"
               >
                 <option value="">Select section...</option>
                 {(setupQuery.data?.sections ?? []).map((sec) => (
@@ -313,18 +329,27 @@ export function StudentsPage() {
                 value={enrolRollNo}
                 onChange={(e) => setEnrolRollNo(e.target.value)}
                 placeholder="Roll No (e.g. 17)"
-                className="rounded-lg border border-edge px-3 py-2 text-sm"
+                className="rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm"
               />
               <input
                 type="date"
                 required
+                aria-label="Enrolment start date"
+                min={enrolYear?.starts_on}
+                max={enrolYear?.ends_on}
                 value={enrolStart}
                 onChange={(e) => setEnrolStart(e.target.value)}
-                className="rounded-lg border border-edge px-3 py-2 text-sm"
+                className="rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm"
               />
+              {enrolYear ? (
+                <p className="text-xs text-ink-secondary sm:col-span-2">
+                  The start date must be within {enrolYear.name}: {formatDate(enrolYear.starts_on)} –{" "}
+                  {formatDate(enrolYear.ends_on)}. Attendance can be taken from the start date.
+                </p>
+              ) : null}
               <button
                 type="submit"
-                className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover sm:col-span-2"
+                className="rounded-[var(--radius-button)] bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover sm:col-span-2"
               >
                 Enrol Student
               </button>

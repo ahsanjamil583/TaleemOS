@@ -11,7 +11,8 @@ from app.core.outbox import enqueue_outbox_event
 from app.core.tenancy import TenantContext
 from app.modules.imports.models import ImportBatch, ImportRow
 from app.modules.imports.parser import mask_phone, normalize_phone, sanitize_csv_cell
-from app.modules.setup.models import ClassLevel, Section
+from app.modules.imports.roster_lookup import load_roster_lookup
+from app.modules.setup.models import Section
 from app.modules.staff.models import StaffProfile
 from app.modules.students.models import Enrolment, Student
 from app.modules.tenancy.models import Membership, SchoolYear, User
@@ -85,24 +86,7 @@ async def _validate_student_rows(
     rows: list[ImportRow],
     mapping: dict[str, str],
 ) -> None:
-    years = (
-        await session.scalars(select(SchoolYear).where(SchoolYear.school_id == school_id))
-    ).all()
-    year_by_name = {y.name.strip().lower(): y for y in years}
-
-    section_rows = (
-        await session.execute(
-            select(Section, ClassLevel)
-            .join(ClassLevel, ClassLevel.id == Section.class_level_id)
-            .where(Section.school_id == school_id, ClassLevel.school_id == school_id)
-        )
-    ).all()
-    section_lookup: dict[str, Section] = {}
-    section_names_only: dict[str, list[Section]] = {}
-    for sec, cls in section_rows:
-        section_lookup[f"{cls.name.strip()}-{sec.name.strip()}".lower()] = sec
-        section_lookup[f"{cls.name.strip()} {sec.name.strip()}".lower()] = sec
-        section_names_only.setdefault(sec.name.strip().lower(), []).append(sec)
+    lookup = await load_roster_lookup(session, school_id)
 
     existing_admissions = set(
         (
@@ -145,20 +129,17 @@ async def _validate_student_rows(
         if not roll_no:
             errors.append("Missing required roll_no")
 
-        school_year = year_by_name.get(year_label.lower()) if year_label else None
-        if year_label and school_year is None:
-            errors.append(f"Unknown school year: {year_label}")
+        school_year: SchoolYear | None = None
+        if year_label:
+            school_year, year_error = lookup.match_year(year_label)
+            if year_error:
+                errors.append(year_error)
 
         section_obj: Section | None = None
         if section_label:
-            key = section_label.lower()
-            section_obj = section_lookup.get(key)
-            if section_obj is None:
-                candidates = section_names_only.get(key, [])
-                if len(candidates) == 1:
-                    section_obj = candidates[0]
-            if section_obj is None:
-                errors.append(f"Unknown section: {section_label}")
+            section_obj, section_error = lookup.match_section(section_label, school_year)
+            if section_error:
+                errors.append(section_error)
 
         normalized_phone, phone_err = normalize_phone(raw_phone)
         if phone_err:

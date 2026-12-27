@@ -28,6 +28,7 @@ class HomeworkTask(Base):
         UniqueConstraint("school_id", "id", name="uq_homework_tasks_school_id_id"),
         CheckConstraint("status IN ('draft', 'published', 'cancelled')", name="ck_homework_status"),
         CheckConstraint("locale IN ('en', 'ur')", name="ck_homework_locale"),
+        CheckConstraint("starts_on IS NULL OR starts_on <= due_date", name="ck_homework_dates"),
         ForeignKeyConstraint(
             ["school_id", "section_id"],
             ["sections.school_id", "sections.id"],
@@ -50,6 +51,8 @@ class HomeworkTask(Base):
     subject_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
     title: Mapped[str] = mapped_column(String(200), nullable=False)
     instructions: Mapped[str] = mapped_column(Text, nullable=False)
+    # Empty for homework published before start dates existed.
+    starts_on: Mapped[date | None] = mapped_column(Date, nullable=True)
     due_date: Mapped[date] = mapped_column(Date, nullable=False, index=True)
     locale: Mapped[str] = mapped_column(String(16), nullable=False, default="en")
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="draft")

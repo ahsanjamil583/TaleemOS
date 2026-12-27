@@ -2,6 +2,8 @@ import type {
   CampusSummary,
   ContextSwitchRequest,
   MeResponse,
+  MfaConfirmRequest,
+  MfaEnrollResponse,
   MfaVerifyRequest,
   SessionCreateRequest,
   SessionResponse,
@@ -14,6 +16,7 @@ import type {
 export type {
   CampusSummary,
   MeResponse,
+  MfaEnrollResponse,
   SessionResponse,
   SessionSummary,
   VerificationChallengeResponse,
@@ -21,7 +24,7 @@ export type {
 
 const API_ORIGIN = import.meta.env.VITE_API_ORIGIN ?? "";
 
-function readCsrfCookie(): string {
+export function readCsrfCookie(): string {
   const match = document.cookie
     .split("; ")
     .find((entry) => entry.startsWith("taleemos_csrf="));
@@ -31,13 +34,37 @@ function readCsrfCookie(): string {
 export class ApiHttpError extends Error {
   status: number;
   currentVersion?: number;
+  /** Which part of the request each validation message is about. */
+  fields: FieldProblem[];
 
-  constructor(message: string, status: number, currentVersion?: number) {
+  constructor(message: string, status: number, currentVersion?: number, fields: FieldProblem[] = []) {
     super(message);
+    this.fields = fields;
     this.name = "ApiHttpError";
     this.status = status;
     this.currentVersion = currentVersion;
   }
+}
+
+export interface FieldProblem {
+  path: string;
+  message: string;
+}
+
+function fieldProblems(detail: unknown): FieldProblem[] {
+  if (!Array.isArray(detail)) return [];
+  return (detail as { loc?: (string | number)[]; msg?: string }[]).flatMap((d) =>
+    d.loc && d.msg
+      ? [{ path: d.loc.slice(1).join("."), message: d.msg.replace(/^Value error, /, "") }]
+      : []
+  );
+}
+
+/** Validation errors arrive as a list; show their messages rather than "[object Object]". */
+function errorDetail(detail: string | Array<{ msg?: string }> | undefined): string | undefined {
+  if (!Array.isArray(detail)) return detail;
+  const messages = detail.flatMap((d) => (d.msg ? [d.msg.replace(/^Value error, /, "")] : []));
+  return messages.length > 0 ? messages.join(". ") : undefined;
 }
 
 export async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -62,14 +89,15 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
   }
 
   const data = (await response.json().catch(() => ({}))) as {
-    detail?: string;
+    detail?: string | Array<{ msg?: string }>;
     current_version?: number;
   };
   if (!response.ok) {
     throw new ApiHttpError(
-      data.detail ?? `Request failed (${response.status})`,
+      errorDetail(data.detail) ?? `Request failed (${response.status})`,
       response.status,
-      data.current_version
+      data.current_version,
+      fieldProblems(data.detail)
     );
   }
   return data as T;
@@ -84,6 +112,17 @@ export function loginSession(payload: SessionCreateRequest): Promise<SessionResp
 
 export function verifySessionMfa(payload: MfaVerifyRequest): Promise<SessionResponse> {
   return apiRequest<SessionResponse>("/sessions/mfa", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function enrollSessionMfa(): Promise<MfaEnrollResponse> {
+  return apiRequest<MfaEnrollResponse>("/sessions/mfa/enroll", { method: "POST" });
+}
+
+export function confirmSessionMfa(payload: MfaConfirmRequest): Promise<SessionResponse> {
+  return apiRequest<SessionResponse>("/sessions/mfa/confirm", {
     method: "POST",
     body: JSON.stringify(payload),
   });

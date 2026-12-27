@@ -193,7 +193,9 @@ class DailyCashbookSummaryOut(BaseModel):
     total_other_income_paisa: int
     total_expenses_paisa: int
     total_refunds_paisa: int
+    pending_expenses_paisa: int = 0
     closing_balance_paisa: int
+    status: str = "open"
     entries: list[CashbookEntryOut]
 
 

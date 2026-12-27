@@ -1,7 +1,7 @@
 import uuid
 from datetime import date, datetime, time
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class RoomCreate(BaseModel):
@@ -41,6 +41,30 @@ class TimetableSlotCreate(BaseModel):
     effective_to: date | None = None
 
 
+class WeeklySlotCreate(BaseModel):
+    """One lesson repeated on several weekdays, for the section's school year."""
+
+    days: list[int] = Field(min_length=1, max_length=7)
+    period_id: uuid.UUID
+    section_id: uuid.UUID
+    subject_id: uuid.UUID
+    staff_id: uuid.UUID
+    room_id: uuid.UUID
+
+    @field_validator("days")
+    @classmethod
+    def _check_days(cls, value: list[int]) -> list[int]:
+        if any(day < 1 or day > 7 for day in value):
+            raise ValueError("Days run from 1 (Monday) to 7 (Sunday)")
+        return sorted(set(value))
+
+
+class TimetableSlotUpdate(BaseModel):
+    subject_id: uuid.UUID
+    staff_id: uuid.UUID
+    room_id: uuid.UUID
+
+
 class TimetableSlotOut(BaseModel):
     id: uuid.UUID
     school_id: uuid.UUID
@@ -53,6 +77,27 @@ class TimetableSlotOut(BaseModel):
     effective_from: date
     effective_to: date | None
     status: str
+
+
+class TeacherTimetableEntry(BaseModel):
+    id: uuid.UUID
+    day_of_week: int
+    period_id: uuid.UUID
+    class_name: str
+    section_name: str
+    subject_name: str
+    room_name: str
+    effective_from: date
+    effective_to: date | None
+
+
+class TeacherTimetableOut(BaseModel):
+    """Only the signed-in teacher's own lessons."""
+
+    today: date
+    staff_profile_id: uuid.UUID | None
+    periods: list[PeriodOut]
+    entries: list[TeacherTimetableEntry]
 
 
 class CoverAssignRequest(BaseModel):

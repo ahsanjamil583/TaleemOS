@@ -10,6 +10,7 @@ from app.core.tenancy import TenantContext
 from app.modules.conduct import schemas as s
 from app.modules.conduct.models import ConductAction, ConductCase
 from app.modules.guardians.models import Guardian, StudentGuardianLink
+from app.modules.students.models import Student
 
 
 async def assert_conduct_staff_access(db: AsyncSession, actor: TenantContext) -> None:
@@ -24,15 +25,44 @@ async def assert_conduct_staff_access(db: AsyncSession, actor: TenantContext) ->
     )
 
 
+def _message_for_guardian(text: str, share: bool) -> str:
+    text = text.strip()
+    if share and not text:
+        raise HTTPException(status_code=422, detail="Write the message for the parent before sharing it")
+    return text
+
+
+def _case_out(case: ConductCase, student_name: str, actions: list[s.ConductActionOut]) -> s.ConductCaseRestrictedOut:
+    return s.ConductCaseRestrictedOut(
+        id=case.id,
+        student_id=case.student_id,
+        student_name=student_name,
+        incident_date=case.incident_date,
+        category=case.category,
+        private_narrative=case.private_narrative,
+        guardian_summary=case.guardian_summary,
+        share_with_guardian=case.share_with_guardian,
+        status=case.status,
+        created_at=case.created_at,
+        actions=actions,
+    )
+
+
 async def create_conduct_case(
     db: AsyncSession, actor: TenantContext, body: s.ConductCaseCreate
-) -> ConductCase:
+) -> s.ConductCaseRestrictedOut:
     await assert_conduct_staff_access(db, actor)
+    message = _message_for_guardian(body.guardian_summary, body.share_with_guardian)
+    student_name = await db.scalar(
+        select(Student.full_name).where(Student.school_id == actor.school_id, Student.id == body.student_id)
+    )
+    if student_name is None:
+        raise HTTPException(status_code=404, detail="Student not found")
     row = ConductCase(
         school_id=actor.school_id,
         created_by_user_id=actor.user_id,
         status="open",
-        **body.model_dump(),
+        **{**body.model_dump(), "guardian_summary": message},
     )
     db.add(row)
     await db.flush()
@@ -45,7 +75,32 @@ async def create_conduct_case(
         target_type="conduct_case",
         target_id=str(row.id),
     )
-    return row
+    return _case_out(row, student_name, [])
+
+
+async def set_guardian_message(
+    db: AsyncSession, actor: TenantContext, case_id: uuid.UUID, body: s.ConductGuardianMessage
+) -> None:
+    """Write, change or withdraw what the verified guardians see. The private narrative is never touched."""
+    await assert_conduct_staff_access(db, actor)
+    message = _message_for_guardian(body.guardian_summary, body.share_with_guardian)
+    case = await db.scalar(
+        select(ConductCase).where(ConductCase.school_id == actor.school_id, ConductCase.id == case_id)
+    )
+    if case is None:
+        raise HTTPException(status_code=404, detail="Conduct case not found")
+    case.guardian_summary = message
+    case.share_with_guardian = body.share_with_guardian
+    await db.flush()
+    await record_audit_event(
+        db,
+        school_id=actor.school_id,
+        actor_user_id=actor.user_id,
+        actor_context=actor.context_type,
+        action="conduct.case.guardian_message_changed",
+        target_type="conduct_case",
+        target_id=str(case.id),
+    )
 
 
 async def add_conduct_action(
@@ -73,13 +128,14 @@ async def list_restricted_cases(
     db: AsyncSession, actor: TenantContext
 ) -> list[s.ConductCaseRestrictedOut]:
     await assert_conduct_staff_access(db, actor)
-    cases = list(
-        await db.scalars(
-            select(ConductCase)
+    cases = (
+        await db.execute(
+            select(ConductCase, Student.full_name)
+            .join(Student, and_(Student.school_id == ConductCase.school_id, Student.id == ConductCase.student_id))
             .where(ConductCase.school_id == actor.school_id)
-            .order_by(ConductCase.incident_date.desc())
+            .order_by(ConductCase.incident_date.desc(), ConductCase.created_at.desc())
         )
-    )
+    ).all()
     actions = list(
         await db.scalars(
             select(ConductAction)
@@ -99,19 +155,8 @@ async def list_restricted_cases(
             )
         )
     return [
-        s.ConductCaseRestrictedOut(
-            id=c.id,
-            student_id=c.student_id,
-            incident_date=c.incident_date,
-            category=c.category,
-            private_narrative=c.private_narrative,
-            guardian_summary=c.guardian_summary,
-            share_with_guardian=c.share_with_guardian,
-            status=c.status,
-            created_at=c.created_at,
-            actions=by_cid.get(c.id, []),
-        )
-        for c in cases
+        _case_out(case, student_name, by_cid.get(case.id, []))
+        for case, student_name in cases
     ]
 
 
@@ -148,6 +193,7 @@ async def list_guardian_conduct_summaries(
                 ConductCase.school_id == actor.school_id,
                 ConductCase.student_id == student_id,
                 ConductCase.share_with_guardian.is_(True),
+                ConductCase.guardian_summary != "",
             )
             .order_by(ConductCase.incident_date.desc())
         )

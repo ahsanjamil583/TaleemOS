@@ -118,7 +118,7 @@ export function SetupWizardPage() {
   if (stateQuery.error || !stateQuery.data) {
     return (
       <main className="mx-auto max-w-4xl px-4 py-8">
-        <div role="alert" className="rounded-[var(--radius-card)] border border-red-200 bg-red-50 p-6 text-sm text-red-900">
+        <div role="alert" className="rounded-[var(--radius-card)] border border-status-error bg-status-error-bg p-6 text-sm text-status-error-text">
           {stateQuery.error instanceof Error ? stateQuery.error.message : "Cannot load setup wizard."}
         </div>
       </main>
@@ -157,11 +157,11 @@ export function SetupWizardPage() {
             key={step.key}
             type="button"
             onClick={() => setActiveStep(step.key)}
-            className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
+            className={`rounded-[var(--radius-button)] border px-3 py-1.5 text-xs font-medium transition ${
               currentStep === step.key
-                ? "border-slate-900 bg-primary text-white"
+                ? "border-primary bg-primary text-white"
                 : step.completed
-                ? "border-emerald-300 bg-[var(--success-bg)] text-[var(--success-text)]"
+                ? "border-light-sage bg-[var(--success-bg)] text-[var(--success-text)]"
                 : "border-edge bg-white text-ink-secondary hover:bg-surface-secondary"
             }`}
           >
@@ -171,12 +171,12 @@ export function SetupWizardPage() {
       </div>
 
       {error ? (
-        <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-900">
+        <div role="alert" className="rounded-[var(--radius-button)] border border-status-error bg-status-error-bg p-3 text-sm text-status-error-text">
           {error}
         </div>
       ) : null}
       {feedback ? (
-        <div role="status" className="rounded-lg border border-emerald-200 bg-[var(--success-bg)] p-3 text-sm text-[var(--success-text)]">
+        <div role="status" className="rounded-[var(--radius-button)] border border-light-sage bg-[var(--success-bg)] p-3 text-sm text-[var(--success-text)]">
           {feedback}
         </div>
       ) : null}
@@ -194,25 +194,31 @@ export function SetupWizardPage() {
             }}
             className="mt-4 grid gap-3 sm:grid-cols-2"
           >
-            <input
-              type="text"
-              required
-              value={campusCode}
-              onChange={(e) => setCampusCode(e.target.value)}
-              placeholder="NORTH"
-              className="rounded-lg border border-edge px-3 py-2 text-sm"
-            />
-            <input
-              type="text"
-              required
-              value={campusName}
-              onChange={(e) => setCampusName(e.target.value)}
-              placeholder="North Campus"
-              className="rounded-lg border border-edge px-3 py-2 text-sm"
-            />
+            <label className="block space-y-1">
+              <span className="text-xs font-medium text-ink-secondary">Campus Code</span>
+              <input
+                type="text"
+                required
+                value={campusCode}
+                onChange={(e) => setCampusCode(e.target.value)}
+                placeholder="NORTH"
+                className="w-full rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="text-xs font-medium text-ink-secondary">Campus Name</span>
+              <input
+                type="text"
+                required
+                value={campusName}
+                onChange={(e) => setCampusName(e.target.value)}
+                placeholder="North Campus"
+                className="w-full rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm"
+              />
+            </label>
             <button
               type="submit"
-              className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover sm:col-span-2"
+              className="rounded-[var(--radius-button)] bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover sm:col-span-2"
             >
               Add Campus
             </button>
@@ -240,39 +246,51 @@ export function SetupWizardPage() {
             }}
             className="mt-4 grid gap-3 sm:grid-cols-2"
           >
-            <input
-              type="text"
-              required
-              value={yearCode}
-              onChange={(e) => setYearCode(e.target.value)}
-              placeholder="2027-28"
-              className="rounded-lg border border-edge px-3 py-2 text-sm"
-            />
-            <input
-              type="text"
-              required
-              value={yearName}
-              onChange={(e) => setYearName(e.target.value)}
-              placeholder="Academic Year 2027-28"
-              className="rounded-lg border border-edge px-3 py-2 text-sm"
-            />
-            <input
-              type="date"
-              required
-              value={yearStart}
-              onChange={(e) => setYearStart(e.target.value)}
-              className="rounded-lg border border-edge px-3 py-2 text-sm"
-            />
-            <input
-              type="date"
-              required
-              value={yearEnd}
-              onChange={(e) => setYearEnd(e.target.value)}
-              className="rounded-lg border border-edge px-3 py-2 text-sm"
-            />
+            <label className="block space-y-1">
+              <span className="text-xs font-medium text-ink-secondary">Year Code</span>
+              <input
+                type="text"
+                required
+                value={yearCode}
+                onChange={(e) => setYearCode(e.target.value)}
+                placeholder="2026-27"
+                className="w-full rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="text-xs font-medium text-ink-secondary">Display Name</span>
+              <input
+                type="text"
+                required
+                value={yearName}
+                onChange={(e) => setYearName(e.target.value)}
+                placeholder="Academic Year 2026-27"
+                className="w-full rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="text-xs font-medium text-ink-secondary">Start Date</span>
+              <input
+                type="date"
+                required
+                value={yearStart}
+                onChange={(e) => setYearStart(e.target.value)}
+                className="w-full rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="text-xs font-medium text-ink-secondary">End Date</span>
+              <input
+                type="date"
+                required
+                value={yearEnd}
+                onChange={(e) => setYearEnd(e.target.value)}
+                className="w-full rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm"
+              />
+            </label>
             <button
               type="submit"
-              className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover sm:col-span-2"
+              className="rounded-[var(--radius-button)] bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover sm:col-span-2"
             >
               Add Academic Year
             </button>
@@ -300,52 +318,67 @@ export function SetupWizardPage() {
             }}
             className="mt-4 grid gap-3 sm:grid-cols-2"
           >
-            <select
-              required
-              value={termYearId}
-              onChange={(e) => setTermYearId(e.target.value)}
-              className="rounded-lg border border-edge px-3 py-2 text-sm sm:col-span-2"
-            >
-              <option value="">Select academic year...</option>
-              {state.years.map((y) => (
-                <option key={y.id} value={y.id}>
-                  {y.name} ({y.code})
-                </option>
-              ))}
-            </select>
-            <input
-              type="text"
-              required
-              value={termCode}
-              onChange={(e) => setTermCode(e.target.value)}
-              placeholder="T1"
-              className="rounded-lg border border-edge px-3 py-2 text-sm"
-            />
-            <input
-              type="text"
-              required
-              value={termName}
-              onChange={(e) => setTermName(e.target.value)}
-              placeholder="First Term"
-              className="rounded-lg border border-edge px-3 py-2 text-sm"
-            />
-            <input
-              type="date"
-              required
-              value={termStart}
-              onChange={(e) => setTermStart(e.target.value)}
-              className="rounded-lg border border-edge px-3 py-2 text-sm"
-            />
-            <input
-              type="date"
-              required
-              value={termEnd}
-              onChange={(e) => setTermEnd(e.target.value)}
-              className="rounded-lg border border-edge px-3 py-2 text-sm"
-            />
+            <label className="block space-y-1 sm:col-span-2">
+              <span className="text-xs font-medium text-ink-secondary">Academic Year</span>
+              <select
+                required
+                value={termYearId}
+                onChange={(e) => setTermYearId(e.target.value)}
+                className="w-full rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm"
+              >
+                <option value="">Select academic year...</option>
+                {state.years.map((y) => (
+                  <option key={y.id} value={y.id}>
+                    {y.name} ({y.code})
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block space-y-1">
+              <span className="text-xs font-medium text-ink-secondary">Term Code</span>
+              <input
+                type="text"
+                required
+                value={termCode}
+                onChange={(e) => setTermCode(e.target.value)}
+                placeholder="T1"
+                className="w-full rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="text-xs font-medium text-ink-secondary">Term Name</span>
+              <input
+                type="text"
+                required
+                value={termName}
+                onChange={(e) => setTermName(e.target.value)}
+                placeholder="First Term"
+                className="w-full rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="text-xs font-medium text-ink-secondary">Start Date</span>
+              <input
+                type="date"
+                required
+                value={termStart}
+                onChange={(e) => setTermStart(e.target.value)}
+                className="w-full rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="text-xs font-medium text-ink-secondary">End Date</span>
+              <input
+                type="date"
+                required
+                value={termEnd}
+                onChange={(e) => setTermEnd(e.target.value)}
+                className="w-full rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm"
+              />
+            </label>
             <button
               type="submit"
-              className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover sm:col-span-2"
+              className="rounded-[var(--radius-button)] bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover sm:col-span-2"
             >
               Add Term
             </button>
@@ -367,25 +400,31 @@ export function SetupWizardPage() {
               }}
               className="mt-3 grid gap-3 sm:grid-cols-2"
             >
-              <input
-                type="text"
-                required
-                value={classCode}
-                onChange={(e) => setClassCode(e.target.value)}
-                placeholder="G7"
-                className="rounded-lg border border-edge px-3 py-2 text-sm"
-              />
-              <input
-                type="text"
-                required
-                value={className}
-                onChange={(e) => setClassName(e.target.value)}
-                placeholder="Grade 7"
-                className="rounded-lg border border-edge px-3 py-2 text-sm"
-              />
+              <label className="block space-y-1">
+                <span className="text-xs font-medium text-ink-secondary">Class Code</span>
+                <input
+                  type="text"
+                  required
+                  value={classCode}
+                  onChange={(e) => setClassCode(e.target.value)}
+                  placeholder="G7"
+                  className="w-full rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm"
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className="text-xs font-medium text-ink-secondary">Class Name</span>
+                <input
+                  type="text"
+                  required
+                  value={className}
+                  onChange={(e) => setClassName(e.target.value)}
+                  placeholder="Grade 7"
+                  className="w-full rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm"
+                />
+              </label>
               <button
                 type="submit"
-                className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover sm:col-span-2"
+                className="rounded-[var(--radius-button)] bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover sm:col-span-2"
               >
                 Add Class Level
               </button>
@@ -411,64 +450,79 @@ export function SetupWizardPage() {
               }}
               className="mt-3 grid gap-3 sm:grid-cols-3"
             >
-              <select
-                required
-                value={secCampusId}
-                onChange={(e) => setSecCampusId(e.target.value)}
-                className="rounded-lg border border-edge px-3 py-2 text-sm"
-              >
-                <option value="">Campus...</option>
-                {campuses.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-              <select
-                required
-                value={secYearId}
-                onChange={(e) => setSecYearId(e.target.value)}
-                className="rounded-lg border border-edge px-3 py-2 text-sm"
-              >
-                <option value="">Academic Year...</option>
-                {state.years.map((y) => (
-                  <option key={y.id} value={y.id}>
-                    {y.code}
-                  </option>
-                ))}
-              </select>
-              <select
-                required
-                value={secClassId}
-                onChange={(e) => setSecClassId(e.target.value)}
-                className="rounded-lg border border-edge px-3 py-2 text-sm"
-              >
-                <option value="">Class Level...</option>
-                {state.classes.map((cl) => (
-                  <option key={cl.id} value={cl.id}>
-                    {cl.name}
-                  </option>
-                ))}
-              </select>
-              <input
-                type="text"
-                required
-                value={secCode}
-                onChange={(e) => setSecCode(e.target.value)}
-                placeholder="7-A"
-                className="rounded-lg border border-edge px-3 py-2 text-sm"
-              />
-              <input
-                type="text"
-                required
-                value={secName}
-                onChange={(e) => setSecName(e.target.value)}
-                placeholder="Grade 7 Section A"
-                className="rounded-lg border border-edge px-3 py-2 text-sm sm:col-span-2"
-              />
+              <label className="block space-y-1">
+                <span className="text-xs font-medium text-ink-secondary">Campus</span>
+                <select
+                  required
+                  value={secCampusId}
+                  onChange={(e) => setSecCampusId(e.target.value)}
+                  className="w-full rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm"
+                >
+                  <option value="">Campus...</option>
+                  {campuses.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="block space-y-1">
+                <span className="text-xs font-medium text-ink-secondary">Academic Year</span>
+                <select
+                  required
+                  value={secYearId}
+                  onChange={(e) => setSecYearId(e.target.value)}
+                  className="w-full rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm"
+                >
+                  <option value="">Academic Year...</option>
+                  {state.years.map((y) => (
+                    <option key={y.id} value={y.id}>
+                      {y.code}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="block space-y-1">
+                <span className="text-xs font-medium text-ink-secondary">Class Level</span>
+                <select
+                  required
+                  value={secClassId}
+                  onChange={(e) => setSecClassId(e.target.value)}
+                  className="w-full rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm"
+                >
+                  <option value="">Class Level...</option>
+                  {state.classes.map((cl) => (
+                    <option key={cl.id} value={cl.id}>
+                      {cl.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="block space-y-1">
+                <span className="text-xs font-medium text-ink-secondary">Section Code</span>
+                <input
+                  type="text"
+                  required
+                  value={secCode}
+                  onChange={(e) => setSecCode(e.target.value)}
+                  placeholder="7-A"
+                  className="w-full rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm"
+                />
+              </label>
+              <label className="block space-y-1 sm:col-span-2">
+                <span className="text-xs font-medium text-ink-secondary">Section Name</span>
+                <input
+                  type="text"
+                  required
+                  value={secName}
+                  onChange={(e) => setSecName(e.target.value)}
+                  placeholder="Grade 7 Section A"
+                  className="w-full rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm"
+                />
+              </label>
               <button
                 type="submit"
-                className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover sm:col-span-3"
+                className="rounded-[var(--radius-button)] bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover sm:col-span-3"
               >
                 Add Section
               </button>
@@ -490,25 +544,31 @@ export function SetupWizardPage() {
             }}
             className="mt-4 grid gap-3 sm:grid-cols-2"
           >
-            <input
-              type="text"
-              required
-              value={subjectCode}
-              onChange={(e) => setSubjectCode(e.target.value)}
-              placeholder="MATH"
-              className="rounded-lg border border-edge px-3 py-2 text-sm"
-            />
-            <input
-              type="text"
-              required
-              value={subjectName}
-              onChange={(e) => setSubjectName(e.target.value)}
-              placeholder="Mathematics"
-              className="rounded-lg border border-edge px-3 py-2 text-sm"
-            />
+            <label className="block space-y-1">
+              <span className="text-xs font-medium text-ink-secondary">Subject Code</span>
+              <input
+                type="text"
+                required
+                value={subjectCode}
+                onChange={(e) => setSubjectCode(e.target.value)}
+                placeholder="MATH"
+                className="w-full rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="text-xs font-medium text-ink-secondary">Subject Name</span>
+              <input
+                type="text"
+                required
+                value={subjectName}
+                onChange={(e) => setSubjectName(e.target.value)}
+                placeholder="Mathematics"
+                className="w-full rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm"
+              />
+            </label>
             <button
               type="submit"
-              className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover sm:col-span-2"
+              className="rounded-[var(--radius-button)] bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover sm:col-span-2"
             >
               Add Subject
             </button>
@@ -542,7 +602,7 @@ export function SetupWizardPage() {
                 required
                 value={calYearId}
                 onChange={(e) => setCalYearId(e.target.value)}
-                className="rounded-lg border border-edge px-3 py-2 text-sm"
+                className="rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm"
               >
                 <option value="">Academic Year...</option>
                 {state.years.map((y) => (
@@ -554,7 +614,7 @@ export function SetupWizardPage() {
               <select
                 value={calCampusId}
                 onChange={(e) => setCalCampusId(e.target.value)}
-                className="rounded-lg border border-edge px-3 py-2 text-sm"
+                className="rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm"
               >
                 <option value="">School Default Calendar</option>
                 {campuses.map((c) => (
@@ -569,7 +629,7 @@ export function SetupWizardPage() {
               required
               value={calName}
               onChange={(e) => setCalName(e.target.value)}
-              className="w-full rounded-lg border border-edge px-3 py-2 text-sm"
+              className="w-full rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm"
             />
             <div className="flex flex-wrap gap-2">
               {WEEKDAYS.map((day) => (
@@ -579,7 +639,7 @@ export function SetupWizardPage() {
                   onClick={() => toggleDay(day)}
                   className={`rounded border px-2.5 py-1 font-mono text-xs uppercase ${
                     workingDays.includes(day)
-                      ? "border-emerald-600 bg-[var(--success-bg)] text-[var(--success-text)]"
+                      ? "border-primary bg-[var(--success-bg)] text-[var(--success-text)]"
                       : "border-edge bg-white text-ink-muted"
                   }`}
                 >
@@ -592,19 +652,19 @@ export function SetupWizardPage() {
                 type="date"
                 value={holidayDate}
                 onChange={(e) => setHolidayDate(e.target.value)}
-                className="rounded-lg border border-edge px-3 py-2 text-sm"
+                className="rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm"
               />
               <input
                 type="text"
                 value={holidayLabel}
                 onChange={(e) => setHolidayLabel(e.target.value)}
                 placeholder="Holiday label"
-                className="rounded-lg border border-edge px-3 py-2 text-sm"
+                className="rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm"
               />
             </div>
             <button
               type="submit"
-              className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover"
+              className="rounded-[var(--radius-button)] bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover"
             >
               Save Calendar (rev {existingCal?.version ?? 0})
             </button>
@@ -645,7 +705,7 @@ export function SetupWizardPage() {
                 max={180}
                 value={lateCutoff}
                 onChange={(e) => setLateCutoff(Number(e.target.value))}
-                className="mt-1 w-40 rounded-lg border border-edge px-3 py-2 text-sm"
+                className="mt-1 w-40 rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm"
               />
             </div>
             <label className="flex items-center gap-2">
@@ -658,7 +718,7 @@ export function SetupWizardPage() {
             </label>
             <button
               type="submit"
-              className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover"
+              className="rounded-[var(--radius-button)] bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover"
             >
               Save Attendance Policy (rev {existingAttPolicy?.version ?? 0})
             </button>

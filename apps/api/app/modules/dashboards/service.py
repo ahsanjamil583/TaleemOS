@@ -1,5 +1,4 @@
 import uuid
-from datetime import date
 
 from sqlalchemy import and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -11,7 +10,7 @@ from app.modules.documents.models import IssuedDocument
 from app.modules.finance.models import BankSettlementLine, CashbookEntry, FeeInvoice
 from app.modules.finance.service import campus_financial_report
 from app.modules.setup.models import Section
-from app.modules.students.models import Enrolment
+from app.modules.students.models import Enrolment, school_day
 
 
 async def get_owner_overview(
@@ -27,9 +26,9 @@ async def get_owner_overview(
         enr_stmt = enr_stmt.where(Section.campus_id == campus_id)
     active_enrolments = int((await db.scalar(enr_stmt)) or 0)
 
-    today = date.today()
     att_stmt = (
-        select(func.count())
+        # A pupil counts once even if the school takes several registers a day.
+        select(func.count(AttendanceMark.enrolment_id.distinct()))
         .select_from(AttendanceMark)
         .join(
             AttendanceRegister,
@@ -40,8 +39,8 @@ async def get_owner_overview(
         )
         .where(
             AttendanceMark.school_id == school_id,
-            AttendanceRegister.register_date == today,
-            AttendanceMark.status.in_(["present", "late"]),
+            AttendanceRegister.register_date == school_day(school_id),
+            AttendanceMark.status.in_(["P", "L", "H"]),
         )
     )
     present_today = int((await db.scalar(att_stmt)) or 0)
@@ -120,7 +119,7 @@ async def get_reception_queue(db: AsyncSession, school_id: uuid.UUID) -> s.Recep
             await db.scalar(
                 select(func.count())
                 .select_from(IssuedDocument)
-                .where(IssuedDocument.school_id == school_id)
+                .where(IssuedDocument.school_id == school_id, IssuedDocument.status == "issued")
             )
         )
         or 0

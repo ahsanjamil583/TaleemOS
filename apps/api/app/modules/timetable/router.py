@@ -5,7 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.policy import require_permission
-from app.core.tenancy import TenantContext
+from app.core.tenancy import TenantContext, get_tenant_db
 from app.modules.timetable import schemas as s
 from app.modules.timetable import service
 from app.modules.timetable.models import CoverAssignment
@@ -22,6 +22,16 @@ async def create_room(
     row = await service.create_room(db, actor, body)
     await db.commit()
     return row
+
+
+@router.delete("/rooms/{room_id}", status_code=204)
+async def delete_room(
+    room_id: uuid.UUID,
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("setup.manage")),
+):
+    db, actor = tenant_db
+    await service.delete_room(db, actor, room_id)
+    await db.commit()
 
 
 @router.get("/rooms", response_model=list[s.RoomOut])
@@ -43,6 +53,28 @@ async def create_period(
     return row
 
 
+@router.put("/periods/{period_id}", response_model=s.PeriodOut)
+async def update_period(
+    period_id: uuid.UUID,
+    body: s.PeriodCreate,
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("setup.manage")),
+):
+    db, actor = tenant_db
+    row = await service.update_period(db, actor, period_id, body)
+    await db.commit()
+    return row
+
+
+@router.delete("/periods/{period_id}", status_code=204)
+async def delete_period(
+    period_id: uuid.UUID,
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("setup.manage")),
+):
+    db, actor = tenant_db
+    await service.delete_period(db, actor, period_id)
+    await db.commit()
+
+
 @router.get("/periods", response_model=list[s.PeriodOut])
 async def list_periods(
     tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("staff.read")),
@@ -60,6 +92,50 @@ async def publish_timetable_slot(
     row = await service.publish_timetable_slot(db, actor, body)
     await db.commit()
     return row
+
+
+@router.post("/slots/weekly", response_model=list[s.TimetableSlotOut], status_code=201)
+async def publish_weekly_slots(
+    body: s.WeeklySlotCreate,
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("setup.manage")),
+):
+    db, actor = tenant_db
+    rows = await service.publish_weekly_slots(db, actor, body)
+    await db.commit()
+    return rows
+
+
+@router.put("/slots/{slot_id}", response_model=s.TimetableSlotOut)
+async def update_timetable_slot(
+    slot_id: uuid.UUID,
+    body: s.TimetableSlotUpdate,
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("setup.manage")),
+):
+    db, actor = tenant_db
+    row = await service.update_timetable_slot(db, actor, slot_id, body)
+    await db.commit()
+    return row
+
+
+@router.delete("/slots/{slot_id}", status_code=204)
+async def remove_timetable_slot(
+    slot_id: uuid.UUID,
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("setup.manage")),
+):
+    db, actor = tenant_db
+    await service.remove_timetable_slot(db, actor, slot_id)
+    await db.commit()
+
+
+@router.get("/mine", response_model=s.TeacherTimetableOut)
+async def get_own_timetable(
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(get_tenant_db),
+):
+    """A teacher's own timetable. The whole-school list needs staff.read."""
+    db, actor = tenant_db
+    if actor.context_type != "staff":
+        raise HTTPException(status_code=403, detail="Staff context required")
+    return await service.get_own_timetable(db, actor)
 
 
 @router.get("/slots", response_model=list[s.TimetableSlotOut])

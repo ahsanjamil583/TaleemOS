@@ -1,14 +1,18 @@
 import type {
+  LessonPlanOut,
+  LessonPlanSave,
+  SyllabusTopicCreate,
+  SyllabusTopicOut,
+  AssessmentOut,
+  ClassResultsOut,
   ApprovalDecisionInput,
+  ApprovalSetupOut,
+  MyLeaveCreate,
+  MyLeaveOut,
+  ApproverRole,
   ApprovalPolicyCreateRequest,
   ApprovalPolicySummary,
-  ApprovalRequestCreateRequest,
   ApprovalRequestSummary,
-  CalendarEventCreateRequest,
-  CalendarEventSummary,
-  CircularCreateRequest,
-  CircularSummary,
-  CircularUpdateRequest,
   DeliveryReconcileRequest,
   DispatchBatchResponse,
   EnrolmentCreateRequest,
@@ -19,10 +23,10 @@ import type {
   FamilyHomeworkItem,
   FamilyLeaveApplyRequest,
   StudentLeaveSummary,
-  TripConsentFormCreateRequest,
-  TripConsentFormSummary,
-  TripConsentReplyRequest,
   GuardianCreateRequest,
+  GuardianInvitationAcceptRequest,
+  GuardianInvitationAcceptResponse,
+  GuardianInvitationPreview,
   GuardianInvitationCreatedResponse,
   GuardianInvitationCreateRequest,
   GuardianInvitationRedeemResponse,
@@ -37,7 +41,18 @@ import type {
   ImportRowPreview,
   MessageTemplateSummary,
   MessageTemplateUpsertRequest,
+  MessageRecipientsOut,
+  SendMessageRequest,
+  SentMessageOut,
+  MyMessageOut,
+  StaffRecipientOut,
+  FamilyMessageOut,
   NotificationDeliverySummary,
+  OcrBatchCreateRequest,
+  OcrBatchOut,
+  OcrOverview,
+  OcrRecord,
+  OcrRowVerifyRequest,
   PilotGateSummary,
   PilotGateUpdateRequest,
   PilotScorecardResponse,
@@ -55,13 +70,12 @@ import type {
   TemplatePreviewRequest,
   TemplatePreviewResponse,
 } from "../../generated/schema";
-import { apiRequest } from "../auth/api";
+import { apiRequest, readCsrfCookie } from "../auth/api";
 
 export type {
+  ApproverRole,
   ApprovalPolicySummary,
   ApprovalRequestSummary,
-  CalendarEventSummary,
-  CircularSummary,
   DispatchBatchResponse,
   EnrolmentSummary,
   FamilyChildAttendanceResponse,
@@ -69,7 +83,6 @@ export type {
   FamilyChildSummary,
   FamilyHomeworkItem,
   StudentLeaveSummary,
-  TripConsentFormSummary,
   GuardianInvitationCreatedResponse,
   GuardianInvitationRedeemResponse,
   GuardianPreferenceSummary,
@@ -90,6 +103,11 @@ export type {
   StudentSummary,
   SupportCaseSummary,
   TemplatePreviewResponse,
+  SendMessageRequest,
+  MyMessageOut,
+  StaffRecipientOut,
+  FamilyMessageOut,
+  SentMessageOut,
 };
 
 export function listStudents(schoolId: string, q?: string): Promise<StudentSearchResponse> {
@@ -186,18 +204,35 @@ export async function downloadImportErrorsCsv(
   schoolId: string,
   batchId: string
 ): Promise<void> {
+  await downloadFile(
+    `/schools/${schoolId}/imports/${batchId}/errors.csv`,
+    `import-${batchId}-errors.csv`,
+    "Error export failed"
+  );
+}
+
+export async function downloadImportSampleCsv(
+  schoolId: string,
+  importType: "students" | "staff"
+): Promise<void> {
+  await downloadFile(
+    `/schools/${schoolId}/imports/sample.csv?import_type=${importType}`,
+    `sample-${importType}-import.csv`,
+    "Sample download failed"
+  );
+}
+
+export async function downloadFile(path: string, filename: string, failure: string): Promise<void> {
   const origin = import.meta.env.VITE_API_ORIGIN ?? "";
-  const response = await fetch(`${origin}/api/v1/schools/${schoolId}/imports/${batchId}/errors.csv`, {
-    credentials: "include",
-  });
+  const response = await fetch(`${origin}/api/v1${path}`, { credentials: "include" });
   if (!response.ok) {
-    throw new Error(`Error export failed (${response.status})`);
+    throw new Error(`${failure} (${response.status})`);
   }
   const blob = await response.blob();
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;
-  anchor.download = `import-${batchId}-errors.csv`;
+  anchor.download = filename;
   document.body.appendChild(anchor);
   anchor.click();
   anchor.remove();
@@ -259,7 +294,7 @@ export function revokeGuardianLink(
 export function createGuardianInvitation(
   schoolId: string,
   guardianId: string,
-  payload: GuardianInvitationCreateRequest
+  payload: GuardianInvitationCreateRequest = {}
 ): Promise<GuardianInvitationCreatedResponse> {
   return apiRequest<GuardianInvitationCreatedResponse>(
     `/schools/${schoolId}/guardians/${guardianId}/invitations`,
@@ -268,6 +303,22 @@ export function createGuardianInvitation(
       body: JSON.stringify(payload),
     }
   );
+}
+
+export function previewGuardianInvitation(token: string): Promise<GuardianInvitationPreview> {
+  return apiRequest<GuardianInvitationPreview>("/guardian-invitations/preview", {
+    method: "POST",
+    body: JSON.stringify({ token }),
+  });
+}
+
+export function acceptGuardianInvitation(
+  payload: GuardianInvitationAcceptRequest
+): Promise<GuardianInvitationAcceptResponse> {
+  return apiRequest<GuardianInvitationAcceptResponse>("/guardian-invitations/accept", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
 }
 
 export function redeemGuardianInvitation(
@@ -303,6 +354,42 @@ export function getFamilyChildAttendance(
 
 export function listMessageTemplates(schoolId: string): Promise<MessageTemplateSummary[]> {
   return apiRequest<MessageTemplateSummary[]>(`/schools/${schoolId}/notification-templates`);
+}
+
+type MessageTarget = Pick<SendMessageRequest, "audience" | "section_id" | "student_id" | "membership_id">;
+
+export function countMessageRecipients(schoolId: string, to: MessageTarget): Promise<MessageRecipientsOut> {
+  const params = new URLSearchParams();
+  for (const [name, value] of Object.entries(to)) if (value) params.set(name, value);
+  return apiRequest<MessageRecipientsOut>(`/schools/${schoolId}/messages/recipients?${params}`);
+}
+
+export function sendMessage(schoolId: string, payload: SendMessageRequest): Promise<SentMessageOut> {
+  return apiRequest<SentMessageOut>(`/schools/${schoolId}/messages`, { method: "POST", body: JSON.stringify(payload) });
+}
+
+export function listSentMessages(schoolId: string): Promise<SentMessageOut[]> {
+  return apiRequest<SentMessageOut[]>(`/schools/${schoolId}/messages`);
+}
+
+export function retryMessageEmails(schoolId: string, messageId: string): Promise<SentMessageOut> {
+  return apiRequest<SentMessageOut>(`/schools/${schoolId}/messages/${messageId}/retry-emails`, { method: "POST" });
+}
+
+export function listStaffRecipients(schoolId: string): Promise<StaffRecipientOut[]> {
+  return apiRequest<StaffRecipientOut[]>(`/schools/${schoolId}/messages/staff`);
+}
+
+export function listMyMessages(schoolId: string): Promise<MyMessageOut[]> {
+  return apiRequest<MyMessageOut[]>(`/schools/${schoolId}/messages/mine`);
+}
+
+export function markMyMessagesRead(schoolId: string, ids: string[]): Promise<void> {
+  return apiRequest<void>(`/schools/${schoolId}/messages/mine/read`, { method: "POST", body: JSON.stringify({ ids }) });
+}
+
+export function listFamilyMessages(schoolId: string, studentId: string): Promise<FamilyMessageOut[]> {
+  return apiRequest<FamilyMessageOut[]>(`/schools/${schoolId}/family/messages?student_id=${encodeURIComponent(studentId)}`);
 }
 
 export function upsertMessageTemplate(
@@ -481,11 +568,49 @@ export function listApprovalRequests(schoolId: string): Promise<ApprovalRequestS
   return apiRequest<ApprovalRequestSummary[]>(`/schools/${schoolId}/approval-requests`);
 }
 
-export function createApprovalRequest(
+export function getApprovalSetup(schoolId: string): Promise<ApprovalSetupOut> {
+  return apiRequest<ApprovalSetupOut>(`/schools/${schoolId}/approval-setup`);
+}
+
+export function turnOffApprovalPolicy(schoolId: string, policyId: string): Promise<ApprovalPolicySummary> {
+  return apiRequest<ApprovalPolicySummary>(`/schools/${schoolId}/approval-policies/${policyId}/turn-off`, {
+    method: "POST",
+  });
+}
+
+export function resubmitApprovalRequest(schoolId: string, requestId: string): Promise<ApprovalRequestSummary> {
+  return apiRequest<ApprovalRequestSummary>(`/schools/${schoolId}/approval-requests/${requestId}/resubmit`, {
+    method: "POST",
+  });
+}
+
+export type ConcessionType = "sibling" | "scholarship" | "concession";
+
+export interface ConcessionSummary {
+  id: string;
+  student_id: string;
+  fee_rule_id: string | null;
+  concession_type: string;
+  amount_paisa: number;
+  reason: string;
+  status: string;
+}
+
+export function listConcessions(schoolId: string): Promise<ConcessionSummary[]> {
+  return apiRequest<ConcessionSummary[]>(`/schools/${schoolId}/finance/concessions`);
+}
+
+export function createConcession(
   schoolId: string,
-  payload: ApprovalRequestCreateRequest
-): Promise<ApprovalRequestSummary> {
-  return apiRequest<ApprovalRequestSummary>(`/schools/${schoolId}/approval-requests`, {
+  payload: {
+    student_id: string;
+    fee_rule_id: string | null;
+    concession_type: ConcessionType;
+    amount_paisa: number;
+    reason: string;
+  }
+): Promise<ConcessionSummary> {
+  return apiRequest<ConcessionSummary>(`/schools/${schoolId}/finance/concessions`, {
     method: "POST",
     body: JSON.stringify(payload),
   });
@@ -507,101 +632,12 @@ export function decideApprovalRequest(
   );
 }
 
-export function listCalendarEvents(schoolId: string): Promise<CalendarEventSummary[]> {
-  return apiRequest<CalendarEventSummary[]>(`/schools/${schoolId}/calendar-events`);
-}
-
-export function createCalendarEvent(
-  schoolId: string,
-  payload: CalendarEventCreateRequest
-): Promise<CalendarEventSummary> {
-  return apiRequest<CalendarEventSummary>(`/schools/${schoolId}/calendar-events`, {
-    method: "POST",
-    body: JSON.stringify(payload),
-  });
-}
-
-export function listCirculars(schoolId: string): Promise<CircularSummary[]> {
-  return apiRequest<CircularSummary[]>(`/schools/${schoolId}/circulars`);
-}
-
-export function createCircular(
-  schoolId: string,
-  payload: CircularCreateRequest
-): Promise<CircularSummary> {
-  return apiRequest<CircularSummary>(`/schools/${schoolId}/circulars`, {
-    method: "POST",
-    body: JSON.stringify(payload),
-  });
-}
-
-export function updateCircular(
-  schoolId: string,
-  circularId: string,
-  payload: CircularUpdateRequest
-): Promise<CircularSummary> {
-  return apiRequest<CircularSummary>(`/schools/${schoolId}/circulars/${circularId}`, {
-    method: "PATCH",
-    body: JSON.stringify(payload),
-  });
-}
-
-export function acknowledgeCircular(
-  schoolId: string,
-  circularId: string
-): Promise<CircularSummary> {
-  return apiRequest<CircularSummary>(`/schools/${schoolId}/circulars/${circularId}/acknowledge`, {
-    method: "POST",
-  });
-}
-
-export function listTripConsentForms(
-  schoolId: string,
-  studentId?: string
-): Promise<TripConsentFormSummary[]> {
-  const qs = studentId ? `?student_id=${encodeURIComponent(studentId)}` : "";
-  return apiRequest<TripConsentFormSummary[]>(`/schools/${schoolId}/trip-consent-forms${qs}`);
-}
-
-export function createTripConsentForm(
-  schoolId: string,
-  payload: TripConsentFormCreateRequest
-): Promise<TripConsentFormSummary> {
-  return apiRequest<TripConsentFormSummary>(`/schools/${schoolId}/trip-consent-forms`, {
-    method: "POST",
-    body: JSON.stringify(payload),
-  });
-}
-
-export function respondTripConsentForm(
-  schoolId: string,
-  formId: string,
-  payload: TripConsentReplyRequest
-): Promise<TripConsentFormSummary> {
-  return apiRequest<TripConsentFormSummary>(
-    `/schools/${schoolId}/trip-consent-forms/${formId}/respond`,
-    {
-      method: "POST",
-      body: JSON.stringify(payload),
-    }
-  );
-}
-
 export function getFamilyChildHomework(
   schoolId: string,
   studentId: string
 ): Promise<FamilyHomeworkItem[]> {
   return apiRequest<FamilyHomeworkItem[]>(
     `/schools/${schoolId}/family/children/${studentId}/homework`
-  );
-}
-
-export function getFamilyChildCalendar(
-  schoolId: string,
-  studentId: string
-): Promise<CalendarEventSummary[]> {
-  return apiRequest<CalendarEventSummary[]>(
-    `/schools/${schoolId}/family/children/${studentId}/calendar`
   );
 }
 
@@ -684,6 +720,7 @@ export interface BillingRunResponseSummary {
   invoices_created: number;
   invoices_skipped: number;
   total_net_paisa: number;
+  items: { student_id: string }[];
 }
 
 export interface FeeReminderSummary {
@@ -748,7 +785,9 @@ export interface DailyCashbookSummary {
   total_other_income_paisa: number;
   total_expenses_paisa: number;
   total_refunds_paisa: number;
+  pending_expenses_paisa: number;
   closing_balance_paisa: number;
+  status: string;
   entries: CashbookEntrySummary[];
 }
 
@@ -996,6 +1035,8 @@ export function createPrintTemplate(
       | "character_certificate"
       | "achievement_award"
       | "staff_experience"
+      | "exam_slip"
+      | "challan"
       | "report_card";
     name: string;
     logo_url?: string;
@@ -1043,6 +1084,27 @@ export function issueCertificate(
 
 export function listIssuedDocuments(schoolId: string): Promise<IssuedDocumentSummary[]> {
   return apiRequest<IssuedDocumentSummary[]>(`/schools/${schoolId}/documents/issued`);
+}
+
+export async function previewPrintTemplate(
+  schoolId: string,
+  payload: {
+    doc_type: string;
+    header_text: string;
+    body_wording: string;
+    authorized_signer_name: string;
+    logo_url?: string;
+  }
+): Promise<Blob> {
+  const origin = import.meta.env.VITE_API_ORIGIN ?? "";
+  const res = await fetch(`${origin}/api/v1/schools/${schoolId}/documents/templates/preview`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json", "X-CSRF-Token": readCsrfCookie() },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error(`Preview failed (${res.status})`);
+  return res.blob();
 }
 
 export function downloadIssuedDocumentPdf(
@@ -1112,6 +1174,15 @@ export interface ResultSnapshotSummary {
   teacher_comment: string;
   review_comment: string | null;
   published_at: string | null;
+  payload_json?: {
+    components?: {
+      assessment_id: string;
+      title: string;
+      status: string;
+      obtained: string;
+      max_marks: string;
+    }[];
+  };
 }
 
 export function listGradingScales(schoolId: string): Promise<GradingScaleSummary[]> {
@@ -1187,8 +1258,30 @@ export function upsertExamScores(
   });
 }
 
-export function listResultSnapshots(schoolId: string): Promise<ResultSnapshotSummary[]> {
-  return apiRequest<ResultSnapshotSummary[]>(`/schools/${schoolId}/results`);
+export function listExamScores(schoolId: string, assessmentId: string): Promise<ScoreEntrySummary[]> {
+  return apiRequest<ScoreEntrySummary[]>(`/schools/${schoolId}/exams/assessments/${assessmentId}/scores`);
+}
+
+export function getClassResults(
+  schoolId: string,
+  sessionId: string,
+  sectionId: string
+): Promise<ClassResultsOut> {
+  return apiRequest<ClassResultsOut>(
+    `/schools/${schoolId}/exams/sessions/${sessionId}/sections/${sectionId}/results`
+  );
+}
+
+export function saveAssessmentWeights(
+  schoolId: string,
+  sessionId: string,
+  sectionId: string,
+  weights: { assessment_id: string; weight_percent: number }[]
+): Promise<AssessmentOut[]> {
+  return apiRequest<AssessmentOut[]>(
+    `/schools/${schoolId}/exams/sessions/${sessionId}/sections/${sectionId}/weights`,
+    { method: "PUT", body: JSON.stringify({ weights }) }
+  );
 }
 
 export function submitResultSnapshot(
@@ -1210,6 +1303,26 @@ export function approveResultSnapshot(
     method: "POST",
     body: JSON.stringify({ comment }),
   });
+}
+
+export function rejectResultSnapshot(
+  schoolId: string,
+  snapshotId: string,
+  comment: string
+): Promise<ResultSnapshotSummary> {
+  return apiRequest<ResultSnapshotSummary>(`/schools/${schoolId}/results/${snapshotId}/reject`, {
+    method: "POST",
+    body: JSON.stringify({ comment }),
+  });
+}
+
+export async function previewReportCard(schoolId: string, snapshotId: string): Promise<Blob> {
+  const origin = import.meta.env.VITE_API_ORIGIN ?? "";
+  const res = await fetch(`${origin}/api/v1/schools/${schoolId}/results/${snapshotId}/report-card/preview`, {
+    credentials: "include",
+  });
+  if (!res.ok) throw new Error(`The report card could not be shown (${res.status})`);
+  return res.blob();
 }
 
 export function publishResultSnapshot(
@@ -1404,14 +1517,23 @@ export function listStaffLeaveRequests(schoolId: string): Promise<StaffLeaveRequ
   return apiRequest<StaffLeaveRequestSummary[]>(`/schools/${schoolId}/staff-ops/leave-requests`);
 }
 
-export function approveStaffLeaveRequest(
-  schoolId: string,
-  requestId: string
-): Promise<StaffLeaveRequestSummary> {
-  return apiRequest<StaffLeaveRequestSummary>(
-    `/schools/${schoolId}/staff-ops/leave-requests/${requestId}/approve`,
-    { method: "POST" }
-  );
+export type LeaveType = MyLeaveCreate["leave_type"] & string;
+
+export function getMyLeave(schoolId: string, year: number): Promise<MyLeaveOut> {
+  return apiRequest<MyLeaveOut>(`/schools/${schoolId}/staff-ops/my-leave?year=${year}`);
+}
+
+export function requestMyLeave(schoolId: string, payload: MyLeaveCreate): Promise<StaffLeaveRequestSummary> {
+  return apiRequest<StaffLeaveRequestSummary>(`/schools/${schoolId}/staff-ops/my-leave`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function withdrawMyLeave(schoolId: string, requestId: string): Promise<StaffLeaveRequestSummary> {
+  return apiRequest<StaffLeaveRequestSummary>(`/schools/${schoolId}/staff-ops/my-leave/${requestId}/withdraw`, {
+    method: "POST",
+  });
 }
 
 export function listTimetableSlots(schoolId: string): Promise<TimetableSlotSummary[]> {
@@ -1433,26 +1555,6 @@ export function cancelCoverAssignment(
 
 // --- Planning, Syllabus & Early Support Flags (T43) ---
 
-export interface LessonPlanSummary {
-  id: string;
-  section_id: string;
-  subject_id: string;
-  week_start: string;
-  version: number;
-  planned_content: string;
-  actual_covered: string;
-  status: string;
-  review_comment: string | null;
-}
-
-export interface SyllabusTopicSummary {
-  id: string;
-  term: string;
-  title: string;
-  total_topics: number;
-  covered_topics: number;
-}
-
 export interface EarlySupportFlagSummary {
   id: string;
   student_id: string;
@@ -1462,34 +1564,59 @@ export interface EarlySupportFlagSummary {
   decision_note: string | null;
 }
 
-export function listLessonPlans(schoolId: string): Promise<LessonPlanSummary[]> {
-  return apiRequest<LessonPlanSummary[]>(`/schools/${schoolId}/planning/lesson-plans`);
+export function listLessonPlans(schoolId: string): Promise<LessonPlanOut[]> {
+  return apiRequest<LessonPlanOut[]>(`/schools/${schoolId}/planning/lesson-plans`);
+}
+
+export function saveLessonPlans(schoolId: string, payload: LessonPlanSave): Promise<LessonPlanOut[]> {
+  return apiRequest<LessonPlanOut[]>(`/schools/${schoolId}/planning/lesson-plans`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function listLessonPlanHistory(schoolId: string, weekKey: string): Promise<LessonPlanOut[]> {
+  return apiRequest<LessonPlanOut[]>(`/schools/${schoolId}/planning/lesson-plans/${weekKey}/history`);
 }
 
 export function reviewLessonPlan(
   schoolId: string,
   planId: string,
-  comment: string
-): Promise<LessonPlanSummary> {
-  return apiRequest<LessonPlanSummary>(`/schools/${schoolId}/planning/lesson-plans/${planId}/review`, {
+  payload: { decision: "reviewed" | "returned"; comment: string }
+): Promise<LessonPlanOut> {
+  return apiRequest<LessonPlanOut>(`/schools/${schoolId}/planning/lesson-plans/${planId}/review`, {
     method: "POST",
-    body: JSON.stringify({ comment }),
+    body: JSON.stringify(payload),
   });
 }
 
-export function listSyllabusTopics(schoolId: string): Promise<SyllabusTopicSummary[]> {
-  return apiRequest<SyllabusTopicSummary[]>(`/schools/${schoolId}/planning/syllabus`);
+export function listSyllabusTopics(schoolId: string): Promise<SyllabusTopicOut[]> {
+  return apiRequest<SyllabusTopicOut[]>(`/schools/${schoolId}/planning/syllabus`);
+}
+
+export function createSyllabusTopic(
+  schoolId: string,
+  payload: SyllabusTopicCreate
+): Promise<SyllabusTopicOut> {
+  return apiRequest<SyllabusTopicOut>(`/schools/${schoolId}/planning/syllabus`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
 }
 
 export function updateSyllabusProgress(
   schoolId: string,
   topicId: string,
-  coveredTopics: number
-): Promise<SyllabusTopicSummary> {
-  return apiRequest<SyllabusTopicSummary>(`/schools/${schoolId}/planning/syllabus/${topicId}/progress`, {
+  coveragePercent: number
+): Promise<SyllabusTopicOut> {
+  return apiRequest<SyllabusTopicOut>(`/schools/${schoolId}/planning/syllabus/${topicId}/progress`, {
     method: "PATCH",
-    body: JSON.stringify({ covered_topics: coveredTopics }),
+    body: JSON.stringify({ coverage_percent: coveragePercent }),
   });
+}
+
+export function deleteSyllabusTopic(schoolId: string, topicId: string): Promise<void> {
+  return apiRequest<void>(`/schools/${schoolId}/planning/syllabus/${topicId}`, { method: "DELETE" });
 }
 
 export function listEarlySupportFlags(schoolId: string): Promise<EarlySupportFlagSummary[]> {
@@ -1510,33 +1637,6 @@ export function decideEarlySupportFlag(
   );
 }
 
-// --- Meetings & Private Complaints (T44) ---
-
-export interface MeetingSlotSummary {
-  id: string;
-  staff_id: string;
-  slot_date: string;
-  starts_at: string;
-  ends_at: string;
-  status: string;
-  agreed_actions: string;
-}
-
-export function listMeetingSlots(schoolId: string): Promise<MeetingSlotSummary[]> {
-  return apiRequest<MeetingSlotSummary[]>(`/schools/${schoolId}/meetings/slots`);
-}
-
-export function bookMeetingSlot(
-  schoolId: string,
-  slotId: string,
-  studentId: string
-): Promise<MeetingSlotSummary> {
-  return apiRequest<MeetingSlotSummary>(`/schools/${schoolId}/meetings/slots/${slotId}/book`, {
-    method: "POST",
-    body: JSON.stringify({ student_id: studentId }),
-  });
-}
-
 // --- Payroll (T45) ---
 
 export interface PayslipSummary {
@@ -1555,12 +1655,64 @@ export interface PayrollRunSummary {
   period_key: string;
   status: string;
   total_net_paisa: number;
+  /** How much of this month is already in the cashbook as an expense. */
+  cashbook_paisa: number;
   posted_at: string | null;
   payslips: PayslipSummary[];
 }
 
 export function listPayrollRuns(schoolId: string): Promise<PayrollRunSummary[]> {
   return apiRequest<PayrollRunSummary[]>(`/schools/${schoolId}/payroll/runs`);
+}
+
+export interface MyPayslip extends PayslipSummary {
+  period_key: string;
+  posted_at: string | null;
+}
+
+export interface SalarySummary {
+  id: string;
+  staff_id: string;
+  base_salary_paisa: number;
+  allowances_paisa: number;
+  deductions_paisa: number;
+}
+
+export function listMyPayslips(schoolId: string): Promise<MyPayslip[]> {
+  return apiRequest<MyPayslip[]>(`/schools/${schoolId}/payroll/my-payslips`);
+}
+
+export function listSalaries(schoolId: string): Promise<SalarySummary[]> {
+  return apiRequest<SalarySummary[]>(`/schools/${schoolId}/payroll/salaries`);
+}
+
+export function addMissingPayslips(schoolId: string, runId: string, paidOn: string): Promise<PayrollRunSummary> {
+  return apiRequest<PayrollRunSummary>(`/schools/${schoolId}/payroll/runs/${runId}/add-missing`, {
+    method: "POST",
+    body: JSON.stringify({ paid_on: paidOn }),
+  });
+}
+
+/** For a month posted before salaries went into the cashbook by themselves. */
+export function recordSalariesPaid(schoolId: string, runId: string, paidOn: string): Promise<PayrollRunSummary> {
+  return apiRequest<PayrollRunSummary>(`/schools/${schoolId}/payroll/runs/${runId}/record-paid`, {
+    method: "POST",
+    body: JSON.stringify({ paid_on: paidOn }),
+  });
+}
+
+export function downloadPayslipPdf(schoolId: string, payslipId: string, month: string): Promise<void> {
+  return downloadFinanceBlob(`/schools/${schoolId}/payroll/payslips/${payslipId}/pdf`, `payslip-${month}.pdf`);
+}
+
+/** "2026-12" reads as "December 2026"; anything else is shown as it is. */
+export function monthName(periodKey: string): string {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(periodKey)) return periodKey;
+  return new Date(`${periodKey}-01T00:00:00Z`).toLocaleDateString("en-GB", {
+    timeZone: "UTC",
+    month: "long",
+    year: "numeric",
+  });
 }
 
 export function preparePayrollRun(
@@ -1575,10 +1727,12 @@ export function preparePayrollRun(
 
 export function postPayrollRun(
   schoolId: string,
-  runId: string
+  runId: string,
+  paidOn: string
 ): Promise<PayrollRunSummary> {
   return apiRequest<PayrollRunSummary>(`/schools/${schoolId}/payroll/runs/${runId}/post`, {
     method: "POST",
+    body: JSON.stringify({ paid_on: paidOn }),
   });
 }
 
@@ -1644,6 +1798,31 @@ export interface ConductCaseSummary {
   guardian_summary: string;
   share_with_guardian: boolean;
   status: string;
+  student_name: string;
+  actions: { id: string; action_taken: string; created_at: string }[];
+}
+
+/** What a verified guardian sees: never the private narrative or the staff's follow-ups. */
+export interface FamilyConductMessage {
+  id: string;
+  incident_date: string;
+  category: string;
+  guardian_summary: string;
+}
+
+export function getFamilyChildConduct(schoolId: string, studentId: string): Promise<FamilyConductMessage[]> {
+  return apiRequest<FamilyConductMessage[]>(`/schools/${schoolId}/family/children/${studentId}/conduct`);
+}
+
+export function setConductGuardianMessage(
+  schoolId: string,
+  caseId: string,
+  payload: { guardian_summary: string; share_with_guardian: boolean }
+): Promise<void> {
+  return apiRequest<void>(`/schools/${schoolId}/conduct/cases/${caseId}/guardian-message`, {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
 }
 
 export interface BulkDocumentBatchOutSummary {
@@ -1824,25 +2003,6 @@ export interface OnlineIntentSummary {
   status: string;
 }
 
-export interface OcrRowSummary {
-  id: string;
-  row_number: number;
-  raw_text: string;
-  confidence_score: number;
-  needs_review: boolean;
-  human_verified: boolean;
-  corrected_json: Record<string, unknown>;
-}
-
-export interface OcrBatchSummary {
-  id: string;
-  batch_type: string;
-  source_filename: string;
-  status: string;
-  expires_at: string;
-  rows: OcrRowSummary[];
-}
-
 export function listProviderBindings(schoolId: string): Promise<ProviderBindingSummary[]> {
   return apiRequest<ProviderBindingSummary[]>(`/schools/${schoolId}/finance/providers`);
 }
@@ -1862,36 +2022,62 @@ export function createOnlinePaymentIntent(
   });
 }
 
-export function stageOcrRegisterBatch(
+const ocrBase = (schoolId: string) => `/schools/${schoolId}/imports/ocr`;
+
+export const getOcrOverview = (schoolId: string) => apiRequest<OcrOverview>(ocrBase(schoolId));
+
+export const uploadOcrRegister = (schoolId: string, payload: OcrBatchCreateRequest) =>
+  apiRequest<OcrBatchOut>(ocrBase(schoolId), { method: "POST", body: JSON.stringify(payload) });
+
+export const getOcrRegister = (schoolId: string, batchId: string) =>
+  apiRequest<OcrBatchOut>(`${ocrBase(schoolId)}/${batchId}`);
+
+export const discardOcrRegister = (schoolId: string, batchId: string) =>
+  apiRequest<void>(`${ocrBase(schoolId)}/${batchId}`, { method: "DELETE" });
+
+export const readOcrPage = (schoolId: string, batchId: string, page: number) =>
+  apiRequest<OcrBatchOut>(`${ocrBase(schoolId)}/${batchId}/pages/${page}/read`, { method: "POST" });
+
+export async function fetchOcrPage(
   schoolId: string,
-  payload: {
-    batch_type: "students" | "fees";
-    source_filename: string;
-    rows: Array<{ raw_text: string; parsed_json: Record<string, unknown>; confidence_score: number }>;
+  batchId: string,
+  page: number
+): Promise<Blob> {
+  const origin = import.meta.env.VITE_API_ORIGIN ?? "";
+  const response = await fetch(`${origin}/api/v1${ocrBase(schoolId)}/${batchId}/pages/${page}`, {
+    credentials: "include",
+  });
+  if (!response.ok) {
+    throw new Error(`The page could not be loaded (${response.status})`);
   }
-): Promise<OcrBatchSummary> {
-  return apiRequest<OcrBatchSummary>(`/schools/${schoolId}/imports/ocr`, {
+  return response.blob();
+}
+
+export const addOcrRow = (
+  schoolId: string,
+  batchId: string,
+  page: number,
+  record: Partial<OcrRecord>
+) =>
+  apiRequest<OcrBatchOut>(`${ocrBase(schoolId)}/${batchId}/pages/${page}/rows`, {
     method: "POST",
+    body: JSON.stringify(record),
+  });
+
+export const saveOcrRow = (schoolId: string, rowId: string, payload: OcrRowVerifyRequest) =>
+  apiRequest<OcrBatchOut>(`${ocrBase(schoolId)}/rows/${rowId}`, {
+    method: "PATCH",
     body: JSON.stringify(payload),
   });
-}
 
-export function verifyOcrRow(
-  schoolId: string,
-  rowId: string,
-  correctedJson: Record<string, unknown>
-): Promise<OcrRowSummary> {
-  return apiRequest<OcrRowSummary>(`/schools/${schoolId}/imports/ocr/rows/${rowId}`, {
-    method: "PATCH",
-    body: JSON.stringify({ corrected_json: correctedJson, human_verified: true }),
-  });
-}
+export const deleteOcrRow = (schoolId: string, rowId: string) =>
+  apiRequest<OcrBatchOut>(`${ocrBase(schoolId)}/rows/${rowId}`, { method: "DELETE" });
 
-export function commitOcrBatch(schoolId: string, batchId: string): Promise<OcrBatchSummary> {
-  return apiRequest<OcrBatchSummary>(`/schools/${schoolId}/imports/ocr/${batchId}/commit`, {
-    method: "POST",
-  });
-}
+export const approveOcrRegister = (schoolId: string, batchId: string) =>
+  apiRequest<OcrBatchOut>(`${ocrBase(schoolId)}/${batchId}/approve`, { method: "POST" });
+
+export const commitOcrRegister = (schoolId: string, batchId: string) =>
+  apiRequest<OcrBatchOut>(`${ocrBase(schoolId)}/${batchId}/commit`, { method: "POST" });
 
 // --- Weekly Summaries, Scheduling Assistant & Custom Forms/Reports (T56, T57, T58) ---
 
@@ -2072,19 +2258,15 @@ export function previewRolloverBatch(
 
 export function upsertSalaryStructure(
   schoolId: string,
-  payload: { staff_id: string; base_salary_paisa: number; allowance_paisa: number; deduction_paisa: number }
+  payload: {
+    staff_id: string;
+    base_salary_paisa: number;
+    allowances_paisa: number;
+    deductions_paisa: number;
+    effective_from: string;
+  }
 ): Promise<unknown> {
-  return apiRequest(`/schools/${schoolId}/payroll/structures`, {
-    method: "PUT",
-    body: JSON.stringify(payload),
-  });
-}
-
-export function createLessonPlanVersion(
-  schoolId: string,
-  payload: { section_id: string; subject_id: string; week_start: string; objectives: string; activities: string }
-): Promise<unknown> {
-  return apiRequest(`/schools/${schoolId}/planning/lesson-plans`, {
+  return apiRequest(`/schools/${schoolId}/payroll/salaries`, {
     method: "POST",
     body: JSON.stringify(payload),
   });
@@ -2104,7 +2286,7 @@ export function submitCustomForm(
 export function addConductAction(
   schoolId: string,
   caseId: string,
-  payload: { action_type: string; notes: string; follow_up_on?: string | null }
+  payload: { action_taken: string; follow_up_date?: string | null }
 ): Promise<unknown> {
   return apiRequest(`/schools/${schoolId}/conduct/cases/${caseId}/actions`, {
     method: "POST",
@@ -2114,19 +2296,12 @@ export function addConductAction(
 
 export function submitStaffLeaveRequest(
   schoolId: string,
-  payload: { staff_id: string; leave_type: string; starts_on: string; ends_on: string; reason: string }
-): Promise<unknown> {
-  return apiRequest(`/schools/${schoolId}/staff-ops/leave`, {
+  payload: { staff_id: string; leave_type: string; start_date: string; end_date: string; reason: string }
+): Promise<StaffLeaveRequestSummary> {
+  return apiRequest<StaffLeaveRequestSummary>(`/schools/${schoolId}/staff-ops/leave-requests`, {
     method: "POST",
     body: JSON.stringify(payload),
   });
-}
-
-export function compareCampuses(
-  schoolId: string,
-  periodKey: string
-): Promise<Array<{ campus_id: string; campus_name: string; student_count: number; collected_paisa: number }>> {
-  return apiRequest(`/schools/${schoolId}/dashboards/campus-comparison?period_key=${encodeURIComponent(periodKey)}`);
 }
 
 // --- Operations Module Write Helpers (BUG-01) ---

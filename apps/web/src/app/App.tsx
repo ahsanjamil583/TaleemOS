@@ -5,6 +5,27 @@ import { fetchSchoolContext } from "../features/rbac/api";
 import { Button, Card, ErrorBoundary, LoadingSkeleton } from "../shared/ui";
 import { AppLayout } from "./AppLayout";
 
+const AdminLoginPage = lazy(() =>
+  import("../features/admin/AdminLoginPage").then((m) => ({ default: m.AdminLoginPage }))
+);
+const RegisterSchoolPage = lazy(() =>
+  import("../features/registration/RegisterSchoolPage").then((m) => ({
+    default: m.RegisterSchoolPage,
+  }))
+);
+const RegistrationStatusPage = lazy(() =>
+  import("../features/registration/RegistrationStatusPage").then((m) => ({
+    default: m.RegistrationStatusPage,
+  }))
+);
+const ParentInvitePage = lazy(() =>
+  import("../features/auth/ParentInvitePage").then((m) => ({ default: m.ParentInvitePage }))
+);
+const ActivateAccountPage = lazy(() =>
+  import("../features/registration/ActivateAccountPage").then((m) => ({
+    default: m.ActivateAccountPage,
+  }))
+);
 const ChooseSchoolPage = lazy(() =>
   import("../features/auth/ChooseSchoolPage").then((m) => ({ default: m.ChooseSchoolPage }))
 );
@@ -15,7 +36,7 @@ const Admissions = lazy(() =>
   import("../features/admissions/Website").then((m) => ({ default: m.Admissions }))
 );
 const PublicPage = lazy(() =>
-  import("../features/admissions/Website").then((m) => ({ default: m.PublicPage }))
+  import("../features/admissions/PublicPage").then((m) => ({ default: m.PublicPage }))
 );
 const LandingPage = lazy(() =>
   import("../features/marketing/LandingPage").then((m) => ({ default: m.LandingPage }))
@@ -103,6 +124,20 @@ const TeachTodayPage = lazy(() =>
   import("../features/teach/TeachTodayPage").then((m) => ({ default: m.TeachTodayPage }))
 );
 
+const TimetablePage = lazy(() =>
+  import("../features/timetable/TimetablePage").then((m) => ({ default: m.TimetablePage }))
+);
+const MyLeavePage = lazy(() => import("../features/teach/MyLeavePage").then((m) => ({ default: m.MyLeavePage })));
+const MyPayslipsPage = lazy(() =>
+  import("../features/teach/MyPayslipsPage").then((m) => ({ default: m.MyPayslipsPage }))
+);
+const MyMessagesPage = lazy(() =>
+  import("../features/teach/MyMessagesPage").then((m) => ({ default: m.MyMessagesPage }))
+);
+const MyTimetablePage = lazy(() =>
+  import("../features/timetable/MyTimetablePage").then((m) => ({ default: m.MyTimetablePage }))
+);
+
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
@@ -120,6 +155,11 @@ type AppRoute =
   | "/platform"
   | "/setup"
   | "/teach"
+  | "/my-timetable"
+  | "/my-leave"
+  | "/my-payslips"
+  | "/my-messages"
+  | "/office/timetable"
   | "/principal"
   | "/office/admissions"
   | "/office/students"
@@ -153,6 +193,11 @@ function normalizeRoute(pathname: string): AppRoute {
   if (pathname === "/platform") return "/platform";
   if (pathname === "/setup") return "/setup";
   if (pathname === "/teach") return "/teach";
+  if (pathname === "/my-timetable") return "/my-timetable";
+  if (pathname === "/my-leave") return "/my-leave";
+  if (pathname === "/my-payslips") return "/my-payslips";
+  if (pathname === "/my-messages") return "/my-messages";
+  if (pathname === "/office/timetable") return "/office/timetable";
   if (pathname === "/principal") return "/principal";
   if (pathname === "/office/admissions") return "/office/admissions";
   if (pathname === "/office/students") return "/office/students";
@@ -208,9 +253,9 @@ function AppShell() {
       window.history.pushState({}, "", target);
     }
     setRoute(target);
-    // "/" is owned by the marketing page, which lives above this component.
-    // Without this the URL would change but AppShell would stay mounted.
-    if (target === "/") {
+    // These pages live above this component. Without this the URL would
+    // change but AppShell would stay mounted.
+    if (target === "/" || target === "/login") {
       window.dispatchEvent(new PopStateEvent("popstate"));
     }
   }
@@ -218,6 +263,8 @@ function AppShell() {
   const serverMenuItems = contextQuery.data?.menu_items ?? [];
   const allowedSchoolPaths = new Set(serverMenuItems.map((m) => m.path));
   const isSignedIn = Boolean(meQuery.data);
+  // Hides what the API would refuse anyway; the backend makes the decision.
+  const isPlatformSession = meQuery.data?.audience === "platform";
   const isGuardian = meQuery.data?.active_context_type === "guardian";
   const isSchoolScopedRoute =
     route !== "/" &&
@@ -240,6 +287,7 @@ function AppShell() {
       menuItems={serverMenuItems}
       isSignedIn={isSignedIn}
       isGuardian={isGuardian}
+      isPlatformSession={isPlatformSession}
       userEmail={meQuery.data?.email ?? meQuery.data?.phone}
       contextLabel={
         meQuery.data?.active_context_type
@@ -274,16 +322,31 @@ function AppShell() {
           </Card>
         ) : (
           <>
-            {route === "/login" ? (
-              <LoginPage onSuccess={() => navigate("/choose-school")} />
-            ) : null}
             {route === "/choose-school" ? (
-              <ChooseSchoolPage onSignedOut={() => navigate("/login")} />
+              <ChooseSchoolPage
+                onSignedOut={() => (isPlatformSession ? navigateTop("/admin/login") : navigate("/login"))}
+              />
             ) : null}
             {route === "/roles" ? <RolesPage /> : null}
-            {route === "/platform" ? <PlatformPage /> : null}
+            {route === "/platform" && isPlatformSession ? <PlatformPage /> : null}
+            {route === "/platform" && !isPlatformSession && !meQuery.isLoading ? (
+              <Card className="mx-auto max-w-xl text-center space-y-3">
+                <h2 className="text-xl font-bold text-ink">Platform operators only</h2>
+                <p className="text-sm text-ink-secondary">
+                  This area needs a separate operator sign-in with two-factor authentication.
+                </p>
+                <div>
+                  <Button onClick={() => navigateTop("/admin/login")}>Operator sign-in</Button>
+                </div>
+              </Card>
+            ) : null}
             {route === "/setup" ? <SetupWizardPage /> : null}
             {route === "/teach" ? <TeachTodayPage /> : null}
+            {route === "/my-timetable" ? <MyTimetablePage /> : null}
+            {route === "/my-leave" ? <MyLeavePage /> : null}
+            {route === "/my-payslips" ? <MyPayslipsPage /> : null}
+            {route === "/my-messages" ? <MyMessagesPage /> : null}
+            {route === "/office/timetable" ? <TimetablePage /> : null}
             {route === "/principal" ? <PrincipalOverviewPage /> : null}
             {route === "/office/admissions" && contextQuery.data && meQuery.data?.active_context_type === "staff" ? (
               <Admissions key={activeSchoolId + ":" + meQuery.data.user_id} actor={meQuery.data.user_id} school={contextQuery.data} />
@@ -336,10 +399,17 @@ function usePathname(): string {
 }
 
 function navigateTop(path: string) {
-  if (window.location.pathname !== path) {
+  if (window.location.pathname + window.location.search !== path) {
     window.history.pushState({}, "", path);
+    window.scrollTo(0, 0);
   }
   window.dispatchEvent(new PopStateEvent("popstate"));
+}
+
+/** Where to go after sign-in. Allow-listed, so a crafted link cannot redirect elsewhere. */
+function afterLoginPath(): string {
+  const next = new URLSearchParams(window.location.search).get("next");
+  return next === "/setup" ? next : "/choose-school";
 }
 
 export function App() {
@@ -357,9 +427,23 @@ export function App() {
         ) : pathname === "/login" ? (
           // Split-screen Forest Green auth layout: outside AppLayout (no sidebar/topbar).
           <LoginPage
-            onSuccess={() => navigateTop("/choose-school")}
+            onSuccess={() => navigateTop(afterLoginPath())}
+            onBackHome={() => navigateTop("/")}
+            onNavigate={navigateTop}
+          />
+        ) : pathname === "/admin/login" ? (
+          <AdminLoginPage
+            onSuccess={() => navigateTop("/platform")}
             onBackHome={() => navigateTop("/")}
           />
+        ) : pathname === "/register-school" ? (
+          <RegisterSchoolPage onNavigate={navigateTop} />
+        ) : pathname === "/registration-status" ? (
+          <RegistrationStatusPage onNavigate={navigateTop} />
+        ) : pathname === "/activate" ? (
+          <ActivateAccountPage onNavigate={navigateTop} />
+        ) : pathname === "/parent-invite" ? (
+          <ParentInvitePage onNavigate={navigateTop} />
         ) : (
           <AppShell />
         )}

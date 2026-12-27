@@ -2,8 +2,8 @@ import base64
 import binascii
 import hashlib
 import uuid
-from datetime import UTC, datetime, timedelta, timezone
-from decimal import Decimal
+from datetime import datetime, timezone
+from typing import Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Response, status
 from fastapi.responses import JSONResponse, PlainTextResponse
@@ -16,10 +16,15 @@ from app.core.idempotency import (
     compute_request_hash,
     store_idempotency_receipt,
 )
-from app.core.policy import has_permission, require_permission
+from app.core.policy import has_permission
 from app.core.tenancy import TenantContext, get_tenant_db
-from app.modules.imports.models import ImportBatch, ImportRow, OcrRegisterBatch, OcrRegisterRow
+from app.modules.imports.models import ImportBatch, ImportRow
 from app.modules.imports.parser import parse_spreadsheet
+from app.modules.imports.roster_lookup import (
+    build_staff_sample,
+    build_student_sample,
+    load_roster_lookup,
+)
 from app.modules.imports.schemas import (
     ImportBatchCreateRequest,
     ImportBatchDetailResponse,
@@ -27,18 +32,17 @@ from app.modules.imports.schemas import (
     ImportCommitResponse,
     ImportMappingRequest,
     ImportRowPreview,
-    OcrBatchCreateRequest,
-    OcrBatchOut,
-    OcrRowOut,
-    OcrRowVerifyRequest,
 )
 from app.modules.imports.service import (
+    STAFF_TARGET_FIELDS,
+    STUDENT_TARGET_FIELDS,
     build_error_csv,
     build_safe_normalized_preview,
     commit_approved_batch,
     suggest_column_mapping,
     validate_and_map_batch,
 )
+from app.modules.students.models import school_day
 
 router = APIRouter(prefix="/schools/{school_id}", tags=["imports"])
 
@@ -125,6 +129,33 @@ async def list_import_batches(
     return [ImportBatchSummary.model_validate(b) for b in batches]
 
 
+# Declared before /imports/{batch_id}, which would otherwise capture this path.
+@router.get(
+    "/imports/sample.csv",
+    response_class=PlainTextResponse,
+    operation_id="downloadImportSampleCsv",
+)
+async def download_import_sample_csv(
+    import_type: Literal["students", "staff"] = "students",
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(get_tenant_db),
+) -> PlainTextResponse:
+    session, tenant = tenant_db
+    await _require_import_permission(session, tenant, import_type)
+    if import_type == "students":
+        lookup = await load_roster_lookup(session, tenant.school_id)
+        today = await session.scalar(select(school_day(tenant.school_id)))
+        csv_text = build_student_sample(STUDENT_TARGET_FIELDS, lookup, today)
+    else:
+        csv_text = build_staff_sample(STAFF_TARGET_FIELDS)
+    return PlainTextResponse(
+        content=csv_text,
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="sample-{import_type}-import.csv"'
+        },
+    )
+
+
 @router.post(
     "/imports",
     response_model=ImportBatchDetailResponse,
@@ -152,7 +183,7 @@ async def create_import_batch(
             request_hash=req_hash,
         )
         if replay is not None:
-            return JSONResponse(status_code=replay.status_code, content=replay.body)
+            return JSONResponse(status_code=replay.response_status, content=replay.response_body)
 
     try:
         raw_bytes = base64.b64decode(body.content_base64, validate=True)
@@ -240,7 +271,7 @@ async def create_import_batch(
             operation="imports.create",
             idempotency_key=idempotency_key,
             request_hash=req_hash,
-            status_code=status.HTTP_201_CREATED,
+            response_status=status.HTTP_201_CREATED,
             response_body=payload,
         )
     return JSONResponse(status_code=status.HTTP_201_CREATED, content=payload)
@@ -356,7 +387,7 @@ async def commit_import_batch(
             request_hash=req_hash,
         )
         if replay is not None:
-            return JSONResponse(status_code=replay.status_code, content=replay.body)
+            return JSONResponse(status_code=replay.response_status, content=replay.response_body)
 
     if batch.status not in ("approved", "committed"):
         raise HTTPException(
@@ -382,7 +413,7 @@ async def commit_import_batch(
             operation=f"imports.commit.{batch_id}",
             idempotency_key=idempotency_key,
             request_hash=req_hash,
-            status_code=status.HTTP_200_OK,
+            response_status=status.HTTP_200_OK,
             response_body=payload,
         )
     return JSONResponse(status_code=status.HTTP_200_OK, content=payload)
@@ -416,151 +447,4 @@ async def download_import_errors_csv(
         headers={
             "Content-Disposition": f'attachment; filename="import-{batch.id}-errors.csv"'
         },
-    )
-
-
-ALLOWED_OCR_EXTENSIONS = (".png", ".jpg", ".jpeg", ".pdf", ".webp")
-
-
-@router.post("/imports/ocr", response_model=OcrBatchOut, status_code=status.HTTP_201_CREATED)
-async def stage_ocr_register_batch(
-    body: OcrBatchCreateRequest,
-    tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("students.manage")),
-) -> OcrBatchOut:
-    session, tenant = tenant_db
-    if not body.source_filename.lower().endswith(ALLOWED_OCR_EXTENSIONS):
-        raise HTTPException(
-            status_code=422,
-            detail="Rejected file type: only PNG, JPG, JPEG, WEBP, or PDF scans are accepted",
-        )
-    batch = OcrRegisterBatch(
-        school_id=tenant.school_id,
-        batch_type=body.batch_type,
-        source_filename=body.source_filename,
-        status="staged",
-        expires_at=datetime.now(UTC) + timedelta(days=7),
-        created_by_user_id=tenant.user_id,
-    )
-    session.add(batch)
-    await session.flush()
-
-    row_models: list[OcrRegisterRow] = []
-    for idx, r in enumerate(body.rows, start=1):
-        row = OcrRegisterRow(
-            school_id=tenant.school_id,
-            batch_id=batch.id,
-            row_number=idx,
-            raw_text=r.raw_text,
-            parsed_json=r.parsed_json,
-            confidence_score=Decimal(str(round(r.confidence_score, 3))),
-            needs_review=r.confidence_score < 0.85,
-            human_verified=False,
-            corrected_json=r.parsed_json,
-        )
-        session.add(row)
-        row_models.append(row)
-    await session.commit()
-    return OcrBatchOut(
-        id=batch.id,
-        batch_type=batch.batch_type,
-        source_filename=batch.source_filename,
-        status=batch.status,
-        expires_at=batch.expires_at,
-        rows=[
-            OcrRowOut(
-                id=rm.id,
-                row_number=rm.row_number,
-                raw_text=rm.raw_text,
-                parsed_json=rm.parsed_json,
-                confidence_score=float(rm.confidence_score),
-                needs_review=rm.needs_review,
-                human_verified=rm.human_verified,
-                corrected_json=rm.corrected_json,
-            )
-            for rm in row_models
-        ],
-    )
-
-
-@router.patch("/imports/ocr/rows/{row_id}", response_model=OcrRowOut)
-async def verify_ocr_row(
-    row_id: uuid.UUID,
-    body: OcrRowVerifyRequest,
-    tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("students.manage")),
-) -> OcrRowOut:
-    session, tenant = tenant_db
-    row = await session.scalar(
-        select(OcrRegisterRow).where(
-            OcrRegisterRow.school_id == tenant.school_id, OcrRegisterRow.id == row_id
-        )
-    )
-    if row is None:
-        raise HTTPException(status_code=404, detail="OCR row not found")
-    row.corrected_json = body.corrected_json
-    row.human_verified = body.human_verified
-    row.needs_review = not body.human_verified
-    await session.commit()
-    return OcrRowOut(
-        id=row.id,
-        row_number=row.row_number,
-        raw_text=row.raw_text,
-        parsed_json=row.parsed_json,
-        confidence_score=float(row.confidence_score),
-        needs_review=row.needs_review,
-        human_verified=row.human_verified,
-        corrected_json=row.corrected_json,
-    )
-
-
-@router.post("/imports/ocr/{batch_id}/commit", response_model=OcrBatchOut)
-async def commit_ocr_batch(
-    batch_id: uuid.UUID,
-    tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("students.manage")),
-) -> OcrBatchOut:
-    session, tenant = tenant_db
-    batch = await session.scalar(
-        select(OcrRegisterBatch).where(
-            OcrRegisterBatch.school_id == tenant.school_id, OcrRegisterBatch.id == batch_id
-        )
-    )
-    if batch is None:
-        raise HTTPException(status_code=404, detail="OCR batch not found")
-    if batch.expires_at < datetime.now(UTC):
-        batch.status = "expired"
-        await session.commit()
-        raise HTTPException(status_code=409, detail="Staged OCR batch has expired")
-
-    rows = list(
-        await session.scalars(
-            select(OcrRegisterRow)
-            .where(OcrRegisterRow.school_id == tenant.school_id, OcrRegisterRow.batch_id == batch.id)
-            .order_by(OcrRegisterRow.row_number.asc())
-        )
-    )
-    if any(not r.human_verified for r in rows):
-        raise HTTPException(
-            status_code=409,
-            detail="Unverified OCR output cannot create a pupil or fee entry; verify all rows first",
-        )
-    batch.status = "committed"
-    await session.commit()
-    return OcrBatchOut(
-        id=batch.id,
-        batch_type=batch.batch_type,
-        source_filename=batch.source_filename,
-        status=batch.status,
-        expires_at=batch.expires_at,
-        rows=[
-            OcrRowOut(
-                id=rm.id,
-                row_number=rm.row_number,
-                raw_text=rm.raw_text,
-                parsed_json=rm.parsed_json,
-                confidence_score=float(rm.confidence_score),
-                needs_review=rm.needs_review,
-                human_verified=rm.human_verified,
-                corrected_json=rm.corrected_json,
-            )
-            for rm in rows
-        ],
     )

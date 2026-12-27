@@ -7,11 +7,13 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     ForeignKeyConstraint,
+    Index,
     Integer,
     String,
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -53,7 +55,7 @@ class ApprovalRequest(Base):
     __table_args__ = (
         UniqueConstraint("school_id", "id", name="uq_approval_requests_school_id_id"),
         CheckConstraint(
-            "status IN ('pending', 'approved', 'rejected', 'returned', 'expired')",
+            "status IN ('pending', 'approved', 'rejected', 'returned', 'expired', 'cancelled')",
             name="ck_approval_requests_status",
         ),
         ForeignKeyConstraint(
@@ -61,6 +63,15 @@ class ApprovalRequest(Base):
             ["approval_policies.school_id", "approval_policies.id"],
             name="fk_approval_requests_policy_school",
             ondelete="RESTRICT",
+        ),
+        # One record can wait for only one decision at a time.
+        Index(
+            "uq_approval_requests_one_waiting",
+            "school_id",
+            "target_type",
+            "target_id",
+            unique=True,
+            postgresql_where=text("status = 'pending'"),
         ),
     )
 

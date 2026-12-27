@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from decimal import Decimal, ROUND_HALF_UP
 
 from fastapi import HTTPException
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,7 +14,15 @@ from app.core.audit import record_audit_event
 from app.core.policy import has_permission
 from app.core.tenancy import TenantContext
 from app.modules.attendance.models import AttendanceMark
-from app.modules.documents.service import _resolve_template_snapshot
+from app.modules.approvals.service import (
+    ALREADY_WAITING,
+    ask_approval,
+    status_of,
+    waiting_request,
+    withdraw_request,
+)
+from app.modules.documents import designs
+from app.modules.documents.service import _resolve_template_snapshot, build_letterhead, load_people
 from app.modules.exams import schemas as s
 from app.modules.exams.models import (
     ExamAssessment,
@@ -22,12 +31,12 @@ from app.modules.exams.models import (
     ResultSnapshot,
     ScoreEntry,
 )
-from app.modules.finance.service import _build_simple_pdf
 from app.modules.guardians.models import Guardian, StudentGuardianLink
 from app.modules.imports.parser import sanitize_csv_cell
 from app.modules.setup.models import Section, Subject
 from app.modules.students.models import Enrolment, Student
-from app.modules.tenancy.models import SchoolYear
+from app.modules.students.service import scoped_sections
+from app.modules.tenancy.models import SchoolYear, User
 
 
 def validate_grade_bands(bands: list[s.GradeBandInput]) -> list[dict]:
@@ -75,13 +84,16 @@ def calculate_weighted_result(
     if not items:
         raise HTTPException(status_code=422, detail="No assessments found for calculation")
 
-    active_items = [(a, e) for a, e in items if e is None or e.status != "exempt"]
-    total_weight = sum((a.weight_percent for a, _ in active_items), Decimal("0"))
-    if active_items and total_weight != Decimal("100"):
+    total_weight = sum((a.weight_percent for a, _ in items), Decimal("0"))
+    if total_weight != Decimal("100"):
         raise HTTPException(
             status_code=422,
-            detail=f"Component weights must sum to 100% (got {total_weight}%)",
+            detail=f"This class's assessment weights add up to {total_weight.normalize():f}%, but they must total 100%",
         )
+    # An exempt paper is left out, and the other papers share its weight.
+    counted = sum((a.weight_percent for a, e in items if e is None or e.status != "exempt"), Decimal("0"))
+    if counted == 0:
+        raise HTTPException(status_code=422, detail="The student is exempt from every assessment")
 
     total_points = Decimal("0")
     has_missing = False
@@ -105,7 +117,7 @@ def calculate_weighted_result(
             p_marks = entry.practical_marks or Decimal("0") if entry else Decimal("0")
             obtained = t_marks + p_marks
             contribution = (
-                (obtained / max_total) * assessment.weight_percent
+                (obtained / max_total) * assessment.weight_percent * 100 / counted
                 if max_total > 0
                 else Decimal("0")
             )
@@ -234,13 +246,68 @@ async def update_assessment_date(
     return row
 
 
+async def update_assessment_weights(
+    db: AsyncSession,
+    actor: TenantContext,
+    exam_session_id: uuid.UUID,
+    section_id: uuid.UUID,
+    body: s.AssessmentWeightsUpdate,
+) -> list[ExamAssessment]:
+    """Set the weights of all of a class's papers together, so that they always total 100%."""
+    rows = list(
+        await db.scalars(
+            select(ExamAssessment)
+            .where(
+                ExamAssessment.school_id == actor.school_id,
+                ExamAssessment.exam_session_id == exam_session_id,
+                ExamAssessment.section_id == section_id,
+            )
+            .order_by(ExamAssessment.exam_date.asc(), ExamAssessment.title.asc())
+            .with_for_update()
+        )
+    )
+    if not rows:
+        raise HTTPException(status_code=404, detail="No assessments found for this class")
+    weights = {w.assessment_id: w.weight_percent for w in body.weights}
+    if len(weights) != len(body.weights) or set(weights) != {row.id for row in rows}:
+        raise HTTPException(status_code=422, detail="Give one weight for every assessment of this class")
+    total = sum(weights.values(), Decimal("0"))
+    if total != Decimal("100"):
+        raise HTTPException(
+            status_code=422, detail=f"Weights add up to {total.normalize():f}%, but they must total 100%"
+        )
+    before = {str(row.id): str(row.weight_percent) for row in rows}
+    for row in rows:
+        if row.weight_percent != weights[row.id]:
+            row.weight_percent = weights[row.id]
+            row.revision += 1
+    await db.flush()
+    await record_audit_event(
+        db,
+        school_id=actor.school_id,
+        actor_user_id=actor.user_id,
+        actor_context=actor.context_type,
+        action="exams.assessment_weights.updated",
+        target_type="exam_session",
+        target_id=str(exam_session_id),
+        metadata={
+            "section_id": str(section_id),
+            "before": before,
+            "after": {str(row.id): str(weights[row.id]) for row in rows},
+        },
+    )
+    return rows
+
+
 async def list_assessments(
     db: AsyncSession, school_id: uuid.UUID, exam_session_id: uuid.UUID | None = None
 ) -> list[ExamAssessment]:
     stmt = select(ExamAssessment).where(ExamAssessment.school_id == school_id)
     if exam_session_id:
         stmt = stmt.where(ExamAssessment.exam_session_id == exam_session_id)
-    rows = await db.scalars(stmt.order_by(ExamAssessment.exam_date.asc(), ExamAssessment.title.asc()))
+    rows = await db.scalars(
+        stmt.order_by(ExamAssessment.exam_date.asc(), ExamAssessment.title.asc(), ExamAssessment.id)
+    )
     return list(rows)
 
 
@@ -273,18 +340,16 @@ async def render_roll_slip_pdf(
             .order_by(ExamAssessment.exam_date.asc())
         )
     )
-    _, _, _, header, sig, _ = await _resolve_template_snapshot(db, school_id, "exam_slip")
-    lines = [
-        f"Exam: {session_obj.name if session_obj else exam_session_id}",
-        f"Student: {student.full_name} ({student.admission_no})   Roll No: {enr.roll_no}",
-        "------------------------------------------------------------------",
-    ]
-    for a in assessments:
-        lines.append(
-            f"{a.exam_date.isoformat()} | {a.title} ({a.assessment_type}) | Room: {a.room or 'TBA'} | rev {a.revision}"
-        )
-    lines.extend(["------------------------------------------------------------------", f"Authorized: {sig}"])
-    return _build_simple_pdf(f"{header} - Examination Roll Slip", lines)
+    _, _, logo_url, header, sig, wording = await _resolve_template_snapshot(db, school_id, "exam_slip")
+    head = await build_letterhead(db, school_id, "exam_slip", header, sig, logo_url, wording)
+    person = (await load_people(db, school_id, [student]))[student.id]
+    return await run_in_threadpool(
+        designs.exam_slip,
+        head,
+        person,
+        exam=session_obj.name if session_obj else "",
+        papers=[(a.exam_date, a.title, a.assessment_type, a.room or "") for a in assessments],
+    )
 
 
 async def upsert_scores_batch(
@@ -297,8 +362,19 @@ async def upsert_scores_batch(
     if assessment is None:
         raise HTTPException(status_code=404, detail="Assessment not found")
 
+    enrolled = set(
+        await db.scalars(
+            select(Enrolment.student_id).where(
+                Enrolment.school_id == sid,
+                Enrolment.section_id == assessment.section_id,
+                Enrolment.status == "active",
+            )
+        )
+    )
     saved: list[ScoreEntry] = []
     for item in body.entries:
+        if item.student_id not in enrolled:
+            raise HTTPException(status_code=422, detail="This student is not in the class that takes this assessment")
         if item.status == "scored":
             if item.theory_marks is not None and (
                 item.theory_marks < 0 or item.theory_marks > assessment.theory_max_marks
@@ -351,6 +427,8 @@ async def upsert_scores_batch(
         saved.append(existing)
 
     await db.flush()
+    for row in saved:  # a changed row's updated_at is set by the database
+        await db.refresh(row)
     return saved
 
 
@@ -426,9 +504,19 @@ async def preview_student_weighted_result(
             GradingScale.school_id == school_id, GradingScale.id == session_obj.grading_scale_id
         )
     )
+    # With more than one active class, use the newest one that sits this exam.
     enr = await db.scalar(
         select(Enrolment)
         .where(Enrolment.school_id == school_id, Enrolment.student_id == student_id, Enrolment.status == "active")
+        .order_by(
+            Enrolment.section_id.in_(
+                select(ExamAssessment.section_id).where(
+                    ExamAssessment.school_id == school_id, ExamAssessment.exam_session_id == exam_session_id
+                )
+            ).desc(),
+            Enrolment.starts_on.desc(),
+            Enrolment.id,
+        )
         .limit(1)
     )
     if enr is None:
@@ -442,7 +530,7 @@ async def preview_student_weighted_result(
                 ExamAssessment.exam_session_id == exam_session_id,
                 ExamAssessment.section_id == enr.section_id,
             )
-            .order_by(ExamAssessment.exam_date.asc())
+            .order_by(ExamAssessment.exam_date.asc(), ExamAssessment.title.asc(), ExamAssessment.id)
         )
     )
     a_ids = [a.id for a in assessments]
@@ -474,6 +562,166 @@ async def preview_student_weighted_result(
     )
 
 
+async def list_class_results(
+    db: AsyncSession, actor: TenantContext, exam_session_id: uuid.UUID, section_id: uuid.UUID
+) -> s.ClassResultsOut:
+    """Each student's calculated result and newest snapshot, for review by staff."""
+    sid = actor.school_id
+    session_obj = await db.scalar(
+        select(ExamSession).where(ExamSession.school_id == sid, ExamSession.id == exam_session_id)
+    )
+    in_reach = select(Section.id).where(Section.school_id == sid, Section.id == section_id)
+    scope = await scoped_sections(db, actor, "students.read")
+    if scope is not None:
+        in_reach = in_reach.where(Section.id.in_(scope))
+    if session_obj is None or await db.scalar(in_reach) is None:
+        raise HTTPException(status_code=404, detail="Exam session or class not found")
+    scale = await db.scalar(
+        select(GradingScale).where(GradingScale.school_id == sid, GradingScale.id == session_obj.grading_scale_id)
+    )
+    assessments = [
+        a for a in await list_assessments(db, sid, exam_session_id=exam_session_id) if a.section_id == section_id
+    ]
+    roster = (
+        await db.execute(
+            select(Student, Enrolment.roll_no)
+            .join(Enrolment, and_(Enrolment.school_id == Student.school_id, Enrolment.student_id == Student.id))
+            .where(Student.school_id == sid, Enrolment.section_id == section_id, Enrolment.status == "active")
+            .order_by(Student.full_name.asc(), Student.id.asc())
+        )
+    ).all()
+    ids = [student.id for student, _ in roster]
+    scores = {
+        (e.student_id, e.assessment_id): e
+        for e in await db.scalars(
+            select(ScoreEntry).where(
+                ScoreEntry.school_id == sid,
+                ScoreEntry.student_id.in_(ids),
+                ScoreEntry.assessment_id.in_([a.id for a in assessments]),
+            )
+        )
+    }
+    newest = {
+        snap.student_id: (snap, name)
+        for snap, name in await db.execute(
+            select(ResultSnapshot, User.full_name)
+            .outerjoin(User, User.id == ResultSnapshot.submitted_by_user_id)
+            .where(
+                ResultSnapshot.school_id == sid,
+                ResultSnapshot.exam_session_id == exam_session_id,
+                ResultSnapshot.student_id.in_(ids),
+            )
+            .order_by(ResultSnapshot.snapshot_version.asc())
+        )
+    }
+    parents = {
+        student_id: count
+        for student_id, count in await db.execute(
+            select(StudentGuardianLink.student_id, func.count(func.distinct(Guardian.user_id)))
+            .join(
+                Guardian,
+                and_(
+                    Guardian.school_id == StudentGuardianLink.school_id,
+                    Guardian.id == StudentGuardianLink.guardian_id,
+                ),
+            )
+            .where(
+                StudentGuardianLink.school_id == sid,
+                StudentGuardianLink.student_id.in_(ids),
+                StudentGuardianLink.verification_status == "verified",
+                StudentGuardianLink.revoked_at.is_(None),
+                StudentGuardianLink.can_view_academics.is_(True),
+                Guardian.user_id.is_not(None),
+            )
+            .group_by(StudentGuardianLink.student_id)
+        )
+    }
+
+    rows: list[s.StudentResultRow] = []
+    for student, roll_no in roster:
+        items = [(a, scores.get((student.id, a.id))) for a in assessments]
+        try:
+            percentage, grade, _, components = calculate_weighted_result(
+                items, scale.bands_json, scale.rounding_decimals
+            )
+        except HTTPException:  # weights are not 100% yet, or every paper is exempt
+            percentage, grade, components = None, None, []
+        missing = [a.title for a, e in items if e is None or e.status == "missing"]
+        snap, submitted_by = newest.get(student.id, (None, None))
+        entries = [e for _, e in items if e is not None]
+        rows.append(
+            s.StudentResultRow(
+                student_id=student.id,
+                full_name=student.full_name,
+                admission_no=student.admission_no,
+                roll_no=roll_no,
+                percentage=None if missing else percentage,
+                grade_label=None if missing else grade,
+                missing=missing,
+                components=components,
+                snapshot=s.ResultSnapshotOut.model_validate(snap, from_attributes=True) if snap else None,
+                submitted_by=submitted_by,
+                submitted_by_me=snap is not None and snap.submitted_by_user_id == actor.user_id,
+                out_of_date=snap is not None
+                and _marks_changed(snap, compute_marks_version_hash(entries), components),
+                parents_with_access=parents.get(student.id, 0),
+            )
+        )
+    return s.ClassResultsOut(
+        exam_session_id=exam_session_id,
+        section_id=section_id,
+        require_approval=session_obj.require_approval,
+        total_weight=sum((a.weight_percent for a in assessments), Decimal("0")),
+        assessments=[s.AssessmentOut.model_validate(a, from_attributes=True) for a in assessments],
+        students=rows,
+    )
+
+
+def _marks_changed(snap: ResultSnapshot, marks_hash: str, components: list[dict]) -> bool:
+    """Whether marks, or the weights and totals they count against, differ from what was submitted."""
+
+    def by_paper(rows: list[dict]) -> list[dict]:
+        return sorted(rows, key=lambda row: str(row.get("assessment_id")))
+
+    # Papers can share a date, so their order alone does not mean anything changed.
+    return marks_hash != snap.marks_version_hash or by_paper(components) != by_paper(
+        snap.payload_json.get("components", [])
+    )
+
+
+async def _assert_marks_unchanged(db: AsyncSession, snap: ResultSnapshot, detail: str) -> None:
+    preview, current_hash = await preview_student_weighted_result(
+        db, snap.school_id, snap.exam_session_id, snap.student_id
+    )
+    if _marks_changed(snap, current_hash, preview.components):
+        raise HTTPException(status_code=409, detail=detail)
+
+
+async def _draw_report_card(db: AsyncSession, snap: ResultSnapshot, *, draft: bool = False) -> bytes:
+    sid = snap.school_id
+    student = await db.scalar(select(Student).where(Student.school_id == sid, Student.id == snap.student_id))
+    session_obj = await db.scalar(
+        select(ExamSession).where(ExamSession.school_id == sid, ExamSession.id == snap.exam_session_id)
+    )
+    if student is None:
+        raise HTTPException(status_code=404, detail="Student not found")
+    _, _, logo_url, header, _, _ = await _resolve_template_snapshot(db, sid, "report_card")
+    head = await build_letterhead(db, sid, "report_card", header, snap.signature_snapshot, logo_url)
+    head.number = f"RC-{str(snap.id)[:8].upper()}-V{snap.snapshot_version}"
+    head.draft = draft
+    return await run_in_threadpool(
+        designs.report_card,
+        head,
+        (await load_people(db, sid, [student]))[student.id],
+        exam=session_obj.name if session_obj else "",
+        percentage=snap.percentage_text,
+        grade=snap.grade_label,
+        components=snap.payload_json.get("components", []),
+        attendance=snap.attendance_summary_json or {},
+        comment=snap.teacher_comment,
+    )
+
+
 async def submit_result_snapshot(
     db: AsyncSession, actor: TenantContext, body: s.ResultSubmitRequest
 ) -> ResultSnapshot:
@@ -487,13 +735,32 @@ async def submit_result_snapshot(
     session_obj = await db.scalar(
         select(ExamSession).where(ExamSession.school_id == sid, ExamSession.id == body.exam_session_id)
     )
-    max_ver = await db.scalar(
-        select(func.coalesce(func.max(ResultSnapshot.snapshot_version), 0)).where(
+    # Locking the pupil makes a double click wait, so the second one finds the first.
+    await db.execute(
+        select(Student.id).where(Student.school_id == sid, Student.id == body.student_id).with_for_update()
+    )
+    previous = await db.scalar(
+        select(ResultSnapshot)
+        .where(
             ResultSnapshot.school_id == sid,
             ResultSnapshot.exam_session_id == body.exam_session_id,
             ResultSnapshot.student_id == body.student_id,
         )
+        .order_by(ResultSnapshot.snapshot_version.desc())
+        .limit(1)
     )
+    needs_approval = bool(session_obj and session_obj.require_approval)
+    if needs_approval and previous is not None and previous.status == "submitted":
+        waiting = await waiting_request(db, sid, "result_snapshot", previous.id)
+        if (
+            waiting is not None
+            and status_of(waiting) == "pending"
+            and previous.submitted_by_user_id == actor.user_id
+            and previous.teacher_comment == body.teacher_comment
+            and not _marks_changed(previous, marks_hash, preview.components)
+        ):
+            raise HTTPException(409, ALREADY_WAITING)
+        await withdraw_request(db, actor, "result_snapshot", previous.id, "Replaced by a newer submission")
     marks_counts = (
         await db.execute(
             select(AttendanceMark.status, func.count())
@@ -504,13 +771,13 @@ async def submit_result_snapshot(
     att_summary = {str(st): int(cnt) for st, cnt in marks_counts}
 
     tmpl_id, tmpl_ver, _, _, sig, _ = await _resolve_template_snapshot(db, sid, "report_card")
-    initial_status = "submitted" if (session_obj and session_obj.require_approval) else "approved"
+    initial_status = "submitted" if needs_approval else "approved"
 
     snap = ResultSnapshot(
         school_id=sid,
         exam_session_id=body.exam_session_id,
         student_id=body.student_id,
-        snapshot_version=(max_ver or 0) + 1,
+        snapshot_version=(previous.snapshot_version if previous else 0) + 1,
         marks_version_hash=marks_hash,
         status=initial_status,
         percentage_text=str(preview.percentage),
@@ -536,11 +803,18 @@ async def submit_result_snapshot(
         target_id=str(snap.id),
         revision=snap.snapshot_version,
     )
+    if needs_approval:
+        await ask_approval(db, actor, "results", "result_snapshot", snap.id)
     return snap
 
 
 async def approve_result_snapshot(
-    db: AsyncSession, actor: TenantContext, snapshot_id: uuid.UUID, body: s.ResultReviewDecisionRequest
+    db: AsyncSession,
+    actor: TenantContext,
+    snapshot_id: uuid.UUID,
+    body: s.ResultReviewDecisionRequest,
+    *,
+    self_allowed: bool = False,
 ) -> ResultSnapshot:
     sid = actor.school_id
     snap = await db.scalar(
@@ -552,17 +826,10 @@ async def approve_result_snapshot(
         raise HTTPException(status_code=404, detail="Result snapshot not found")
     if snap.status != "submitted":
         raise HTTPException(status_code=409, detail="Only submitted snapshots can be approved")
-    if snap.submitted_by_user_id == actor.user_id:
-        raise HTTPException(status_code=403, detail="Submitter cannot self-approve their own result snapshot")
+    if snap.submitted_by_user_id == actor.user_id and not self_allowed:
+        raise HTTPException(status_code=403, detail="You submitted this result, so someone else must approve it")
 
-    _, current_hash = await preview_student_weighted_result(
-        db, sid, snap.exam_session_id, snap.student_id
-    )
-    if current_hash != snap.marks_version_hash:
-        raise HTTPException(
-            status_code=409,
-            detail="Stale review snapshot: marks were edited after submission; resubmit a fresh snapshot",
-        )
+    await _assert_marks_unchanged(db, snap, "Marks or weights changed after this was submitted. Submit the result again")
 
     snap.status = "approved"
     snap.approved_by_user_id = actor.user_id
@@ -586,13 +853,40 @@ async def reject_result_snapshot(
 ) -> ResultSnapshot:
     sid = actor.school_id
     snap = await db.scalar(
-        select(ResultSnapshot).where(ResultSnapshot.school_id == sid, ResultSnapshot.id == snapshot_id)
+        select(ResultSnapshot)
+        .where(ResultSnapshot.school_id == sid, ResultSnapshot.id == snapshot_id)
+        .with_for_update()
     )
     if snap is None:
         raise HTTPException(status_code=404, detail="Result snapshot not found")
+    if snap.status not in ("submitted", "approved"):
+        raise HTTPException(status_code=409, detail="Only a result that is not published yet can be rejected")
+    if not body.comment.strip():
+        raise HTTPException(status_code=422, detail="Give a reason for rejecting the result")
     snap.status = "rejected"
-    snap.review_comment = body.comment
+    snap.review_comment = body.comment.strip()
     await db.flush()
+    await record_audit_event(
+        db,
+        school_id=sid,
+        actor_user_id=actor.user_id,
+        actor_context=actor.context_type,
+        action="exams.result_snapshot.rejected",
+        target_type="result_snapshot",
+        target_id=str(snap.id),
+        revision=snap.snapshot_version,
+    )
+    return snap
+
+
+async def get_result_snapshot(db: AsyncSession, school_id: uuid.UUID, snapshot_id: uuid.UUID) -> ResultSnapshot:
+    snap = await db.scalar(
+        select(ResultSnapshot)
+        .where(ResultSnapshot.school_id == school_id, ResultSnapshot.id == snapshot_id)
+        .execution_options(populate_existing=True)
+    )
+    if snap is None:
+        raise HTTPException(status_code=404, detail="Result snapshot not found")
     return snap
 
 
@@ -610,37 +904,9 @@ async def publish_result_snapshot(
     if snap.status != "approved":
         raise HTTPException(status_code=409, detail="Snapshot must be approved before publication")
 
-    _, current_hash = await preview_student_weighted_result(
-        db, sid, snap.exam_session_id, snap.student_id
-    )
-    if current_hash != snap.marks_version_hash:
-        raise HTTPException(
-            status_code=409,
-            detail="Stale snapshot: marks were edited after approval; resubmit before publishing",
-        )
+    await _assert_marks_unchanged(db, snap, "Marks or weights changed after this was approved. Submit the result again")
 
-    student = await db.scalar(select(Student).where(Student.school_id == sid, Student.id == snap.student_id))
-    session_obj = await db.scalar(
-        select(ExamSession).where(ExamSession.school_id == sid, ExamSession.id == snap.exam_session_id)
-    )
-    _, _, _, header, _, _ = await _resolve_template_snapshot(db, sid, "report_card")
-
-    lines = [
-        f"Exam: {session_obj.name if session_obj else snap.exam_session_id}   Version: v{snap.snapshot_version}",
-        f"Student: {student.full_name if student else snap.student_id} ({student.admission_no if student else ''})",
-        f"Overall: {snap.percentage_text}%   Grade: {snap.grade_label}",
-        f"Attendance: {snap.attendance_summary_json}",
-        "------------------------------------------------------------------",
-    ]
-    for comp in snap.payload_json.get("components", []):
-        lines.append(
-            f"{comp['title']} ({comp['type']}): {comp['obtained']}/{comp['max_marks']} (Weight {comp['weight_percent']}%)"
-        )
-    if snap.teacher_comment:
-        lines.append(f"Teacher Comment: {snap.teacher_comment}")
-    lines.extend(["------------------------------------------------------------------", f"Authorized Signature: {snap.signature_snapshot}"])
-
-    snap.pdf_bytes = _build_simple_pdf(f"{header} - Official Report Card", lines)
+    snap.pdf_bytes = await _draw_report_card(db, snap)
     snap.status = "published"
     snap.published_at = datetime.now(UTC)
     await db.flush()
@@ -724,13 +990,13 @@ async def get_report_card_pdf(
             ResultSnapshot.school_id == actor.school_id, ResultSnapshot.id == snapshot_id
         )
     )
-    if snap is None or snap.pdf_bytes is None:
+    # Families never learn that an unpublished result exists; staff may preview it as a draft.
+    if snap is None or (actor.context_type != "staff" and snap.status != "published"):
         raise HTTPException(status_code=404, detail="Published report card not found")
-    if actor.context_type == "guardian":
-        await assert_guardian_can_view_academics(db, actor, snap.student_id)
-        if snap.status != "published":
-            raise HTTPException(status_code=403, detail="Only published report cards are visible to guardians")
-    return snap.pdf_bytes
+    await assert_guardian_can_view_academics(db, actor, snap.student_id)
+    if snap.status == "published" and snap.pdf_bytes is not None:
+        return snap.pdf_bytes
+    return await _draw_report_card(db, snap, draft=True)
 
 
 def compute_comparable_trends(

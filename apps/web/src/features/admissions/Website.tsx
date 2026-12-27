@@ -1,7 +1,8 @@
 import { ApplicationDesk, Apply } from "./Applications"
+import { SchoolSite } from "./SchoolSite"
 import { useState } from "react"
 import { useQuery } from "@tanstack/react-query"
-import type { Editor, PageContent, PublicSite, Queue, Reference, SchoolContextResponse } from "../../generated/schema"
+import type { Editor, PageContent, Queue, Reference, SchoolContextResponse } from "../../generated/schema"
 import {read,write,useSave} from "./api"
 import "./office.css"
 
@@ -10,11 +11,7 @@ const fields=["information","facilities","fees","notices","contact"] as const
 export function Feedback({save}:{save:ReturnType<typeof useSave>}){
  return <p role="status">{save.isPending?"Saving…":save.error?.message??save.data}</p>
 }
-function Preview({name,page}:PublicSite){
- return <article style={{borderTop:"6px solid "+page.color}}><h1 dir="auto">{name}</h1>
- {fields.map(k=>page[k]&&<section key={k}><h3 className="capitalize">{k}</h3><p dir="auto" className="whitespace-pre-wrap">{page[k]}</p></section>)}</article>
-}
-function ContactForm({base,staff=false}:{base:string,staff?:boolean}){
+export function ContactForm({base,staff=false}:{base:string,staff?:boolean}){
  const save=useSave()
  return <form onSubmit={e=>{
  e.preventDefault()
@@ -25,18 +22,13 @@ function ContactForm({base,staff=false}:{base:string,staff?:boolean}){
  return "Recorded · Private reference "+r.reference
  })
  }}>
- <h2>{staff?"Record enquiry":"Contact the school"}</h2>
+ <h2>{staff?"Record enquiry":"Send us a message"}</h2>
  {staff&&<label>Source<select name="source"><option>call</option><option>visit</option><option>referral</option></select></label>}
- <label>Name<input required name="name" minLength={2} dir="auto"/></label>
- <label>Phone<input required type="tel" name="phone" minLength={7} maxLength={30}/></label>
+ <label>Name<input required name="name" minLength={2} dir="auto" autoComplete={staff?"off":"name"}/></label>
+ <label>Phone<input required type="tel" name="phone" autoComplete={staff?"off":"tel"} minLength={7} maxLength={30}/></label>
  <label>Message<textarea required name="message" maxLength={1500} dir="auto"/></label>
  <label><input type="checkbox" name="consent"/> Permission to call back</label>
  <button disabled={save.isPending}>Send enquiry</button><Feedback save={save}/></form>
-}
-export function PublicPage({slug}:{slug:string}){
- const base="/public/"+encodeURIComponent(slug)
- const q=useQuery({queryKey:["site",slug],queryFn:read<PublicSite>(base),enabled:/^[a-zA-Z0-9_-]+$/.test(slug)})
- return <main className="intake">{q.data?<><Preview {...q.data}/><Apply base={base}/><ContactForm base={base}/></>:q.isLoading?"Loading…":"Page unavailable"}</main>
 }
 function EditorPanel({school,actor}:OfficeProps){
  const path="/schools/"+school.school_id+"/website"
@@ -58,7 +50,7 @@ function EditorPanel({school,actor}:OfficeProps){
  await write(path+"/publish",{expected_version});return "Published"
  })}>Publish saved draft</button><Feedback save={save}/>
  {q.data.published&&<a href={"/public/"+school.school_slug}>View public site</a>}</form>
- <div><h2>Draft preview</h2><Preview name={school.school_name} page={page}/></div></div></details>
+ <div><h2>Draft preview</h2><div className="overflow-hidden rounded-xl border"><SchoolSite name={school.school_name} page={page}/></div></div></div></details>
 }
 function Enquiries({school,actor}:OfficeProps){
  const base="/schools/"+school.school_id

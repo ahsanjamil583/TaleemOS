@@ -82,7 +82,7 @@ async def create_homework_task(
             request_hash=req_hash,
         )
         if replay is not None:
-            return JSONResponse(status_code=replay.status_code, content=replay.body)
+            return JSONResponse(status_code=replay.response_status, content=replay.response_body)
 
     today = date.today()
     await _assert_section_access(session, tenant, body.section_id, today)
@@ -94,6 +94,7 @@ async def create_homework_task(
         subject_id=body.subject_id,
         title=body.title.strip(),
         instructions=body.instructions.strip(),
+        starts_on=body.starts_on or min(today, body.due_date),
         due_date=body.due_date,
         locale=body.locale,
         status="published" if body.publish_now else "draft",
@@ -108,6 +109,17 @@ async def create_homework_task(
     if body.publish_now:
         # Freeze all active enrolments in the section (including absent pupils!)
         enrolments = await _load_active_enrolments(session, tenant.school_id, body.section_id, today)
+        if not enrolments and body.due_date > today:
+            # Homework set before the term starts goes to those enrolled when it is due.
+            enrolments = await _load_active_enrolments(
+                session, tenant.school_id, body.section_id, body.due_date
+            )
+        if not enrolments:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="No students are enrolled in this class today or on the due date, "
+                "so nobody would receive this homework.",
+            )
         for enr, stu in enrolments:
             session.add(
                 HomeworkCompletion(
@@ -162,7 +174,7 @@ async def create_homework_task(
             operation="homework.create",
             idempotency_key=idempotency_key,
             request_hash=req_hash,
-            status_code=status.HTTP_201_CREATED,
+            response_status=status.HTTP_201_CREATED,
             response_body=payload,
         )
     return JSONResponse(status_code=status.HTTP_201_CREATED, content=payload)
@@ -194,6 +206,12 @@ async def amend_homework_task(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Homework not found")
     if hw.version != body.expected_version:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Homework version conflict")
+
+    if hw.starts_on and body.due_date < hw.starts_on:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="The end date must be on or after the start date",
+        )
 
     hw.title = body.title.strip()
     hw.instructions = body.instructions.strip()
@@ -401,6 +419,7 @@ async def get_family_child_homework(
             homework_id=hw.id,
             title=hw.title,
             instructions=hw.instructions,
+            starts_on=hw.starts_on,
             due_date=hw.due_date,
             locale=hw.locale,
             status=hw.status,

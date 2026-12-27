@@ -3,6 +3,7 @@ import type {
   ModuleToggleResponse,
   PlanSummary,
   PlatformSchoolCreateRequest,
+  PlatformSchoolCreateResponse,
   PlatformSchoolSummary,
   PlatformSubscriptionUpdateRequest,
   PlatformUsageSchoolRow,
@@ -28,8 +29,8 @@ export function listPlatformSchools(): Promise<PlatformSchoolSummary[]> {
 
 export function createPlatformSchool(
   payload: PlatformSchoolCreateRequest
-): Promise<PlatformSchoolSummary> {
-  return apiRequest<PlatformSchoolSummary>("/platform/schools", {
+): Promise<PlatformSchoolCreateResponse> {
+  return apiRequest<PlatformSchoolCreateResponse>("/platform/schools", {
     method: "POST",
     body: JSON.stringify(payload),
   });

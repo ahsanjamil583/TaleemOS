@@ -63,6 +63,10 @@ export function ChooseSchoolPage({ onSignedOut }: ChooseSchoolPageProps) {
 
   async function handleSwitchSchool(schoolId: string, contextType: "staff" | "guardian") {
     setActionError(null);
+    // Already here. Clearing the cache would empty the menu, and with nothing
+    // changed nothing would load it again.
+    const me = meQuery.data;
+    if (me?.active_school_id === schoolId && me.active_context_type === contextType) return;
     setSwitching(true);
     try {
       await queryClient.cancelQueries();
@@ -126,7 +130,7 @@ export function ChooseSchoolPage({ onSignedOut }: ChooseSchoolPageProps) {
   if (meQuery.isLoading) {
     return (
       <main className="mx-auto max-w-4xl px-4 py-10">
-        <div role="status" className="rounded-lg border border-edge bg-white p-6 text-sm text-ink-secondary">
+        <div role="status" className="rounded-[var(--radius-button)] border border-edge bg-white p-6 text-sm text-ink-secondary">
           Loading account and school memberships...
         </div>
       </main>
@@ -136,7 +140,7 @@ export function ChooseSchoolPage({ onSignedOut }: ChooseSchoolPageProps) {
   if (meQuery.error || !meQuery.data) {
     return (
       <main className="mx-auto max-w-4xl px-4 py-10">
-        <div role="alert" className="rounded-[var(--radius-card)] border border-amber-200 bg-[var(--warning-bg)] p-6 text-sm text-[var(--warning-text)]">
+        <div role="alert" className="rounded-[var(--radius-card)] border border-status-warning bg-[var(--warning-bg)] p-6 text-sm text-[var(--warning-text)]">
           <p className="font-semibold">Not Signed In</p>
           <p className="mt-1">
             {meQuery.error instanceof Error ? meQuery.error.message : "Sign in to select a school."}
@@ -144,7 +148,7 @@ export function ChooseSchoolPage({ onSignedOut }: ChooseSchoolPageProps) {
           <button
             type="button"
             onClick={onSignedOut}
-            className="mt-4 rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-primary-hover"
+            className="mt-4 rounded-[var(--radius-button)] bg-primary px-4 py-2 text-xs font-semibold text-white hover:bg-primary-hover"
           >
             Go to Sign In
           </button>
@@ -158,7 +162,7 @@ export function ChooseSchoolPage({ onSignedOut }: ChooseSchoolPageProps) {
   return (
     <main className="mx-auto max-w-4xl space-y-6 px-4 py-8">
       {actionError ? (
-        <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-900">
+        <div role="alert" className="rounded-[var(--radius-button)] border border-status-error bg-status-error-bg p-4 text-sm text-status-error-text">
           {actionError}
         </div>
       ) : null}
@@ -181,7 +185,7 @@ export function ChooseSchoolPage({ onSignedOut }: ChooseSchoolPageProps) {
               <button
                 type="button"
                 onClick={() => void handleRequestEmailVerification()}
-                className="rounded-lg border border-edge px-3 py-2 text-xs font-medium text-ink-secondary hover:bg-surface-hover"
+                className="rounded-[var(--radius-input)] border border-edge px-3 py-2 text-xs font-medium text-ink-secondary hover:bg-surface-hover"
               >
                 Verify Email
               </button>
@@ -189,7 +193,7 @@ export function ChooseSchoolPage({ onSignedOut }: ChooseSchoolPageProps) {
             <button
               type="button"
               onClick={() => void handleLogout()}
-              className="rounded-lg border border-edge px-3 py-2 text-xs font-medium text-ink-secondary hover:bg-surface-hover"
+              className="rounded-[var(--radius-input)] border border-edge px-3 py-2 text-xs font-medium text-ink-secondary hover:bg-surface-hover"
             >
               Sign Out
             </button>
@@ -197,7 +201,7 @@ export function ChooseSchoolPage({ onSignedOut }: ChooseSchoolPageProps) {
         </div>
 
         {devCode ? (
-          <div className="mt-4 flex flex-wrap items-center gap-3 rounded-lg border border-emerald-200 bg-[var(--success-bg)] p-3 text-xs text-[var(--success-text)]">
+          <div className="mt-4 flex flex-wrap items-center gap-3 rounded-[var(--radius-button)] border border-light-sage bg-[var(--success-bg)] p-3 text-xs text-[var(--success-text)]">
             <span>
               Local verification code: <strong>{devCode}</strong>
             </span>
@@ -206,7 +210,7 @@ export function ChooseSchoolPage({ onSignedOut }: ChooseSchoolPageProps) {
               value={verifyCode}
               onChange={(e) => setVerifyCode(e.target.value)}
               placeholder="Enter 6-digit code"
-              className="rounded border border-emerald-300 bg-white px-2 py-1 text-xs"
+              className="rounded border border-light-sage bg-white px-2 py-1 text-xs"
             />
             <button
               type="button"
@@ -238,9 +242,9 @@ export function ChooseSchoolPage({ onSignedOut }: ChooseSchoolPageProps) {
                   type="button"
                   disabled={switching}
                   onClick={() => void handleSwitchSchool(m.school_id, m.context_type)}
-                  className={`rounded-lg border p-4 text-left transition ${
+                  className={`rounded-[var(--radius-button)] border p-4 text-left transition ${
                     isSelected
-                      ? "border-emerald-600 bg-[var(--success-bg)] ring-1 ring-emerald-600"
+                      ? "border-primary bg-[var(--success-bg)] ring-1 ring-sage"
                       : "border-edge bg-white hover:bg-surface-secondary"
                   }`}
                 >
@@ -266,7 +270,7 @@ export function ChooseSchoolPage({ onSignedOut }: ChooseSchoolPageProps) {
           {campusesQuery.isLoading ? (
             <p className="mt-2 text-sm text-ink-muted">Loading campuses...</p>
           ) : campusesQuery.error ? (
-            <p className="mt-2 text-sm text-red-700">
+            <p className="mt-2 text-sm text-status-error-text">
               {campusesQuery.error instanceof Error ? campusesQuery.error.message : "Failed to load"}
             </p>
           ) : (
@@ -274,7 +278,7 @@ export function ChooseSchoolPage({ onSignedOut }: ChooseSchoolPageProps) {
               {(campusesQuery.data ?? []).map((campus) => (
                 <li
                   key={campus.id}
-                  className="flex items-center justify-between rounded-lg border border-edge bg-surface-secondary px-3 py-2"
+                  className="flex items-center justify-between rounded-[var(--radius-input)] border border-edge bg-surface-secondary px-3 py-2"
                 >
                   <span className="font-medium text-ink">{campus.name}</span>
                   <span className="font-mono text-xs text-ink-secondary">{campus.code}</span>
@@ -308,9 +312,9 @@ export function ChooseSchoolPage({ onSignedOut }: ChooseSchoolPageProps) {
                   type="button"
                   disabled={modKey === "core"}
                   onClick={() => void handleToggleModule(modKey, !enabled)}
-                  className={`rounded-md border px-3 py-1.5 font-mono text-xs transition ${
+                  className={`rounded-[var(--radius-button)] border px-3 py-1.5 font-mono text-xs transition ${
                     enabled
-                      ? "border-emerald-600 bg-[var(--success-bg)] text-[var(--success-text)]"
+                      ? "border-primary bg-[var(--success-bg)] text-[var(--success-text)]"
                       : "border-edge bg-white text-ink-muted hover:bg-surface-secondary"
                   } disabled:opacity-60`}
                 >
@@ -328,7 +332,7 @@ export function ChooseSchoolPage({ onSignedOut }: ChooseSchoolPageProps) {
           <button
             type="button"
             onClick={() => void handleRevokeAll()}
-            className="rounded-lg border border-red-300 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50"
+            className="rounded-[var(--radius-button)] border border-status-error px-3 py-1.5 text-xs font-medium text-status-error-text hover:bg-status-error-bg"
           >
             Revoke All Sessions
           </button>
@@ -337,17 +341,17 @@ export function ChooseSchoolPage({ onSignedOut }: ChooseSchoolPageProps) {
           {(sessionsQuery.data ?? []).map((sess) => (
             <div
               key={sess.id}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-edge px-3 py-2"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-input)] border border-edge px-3 py-2"
             >
               <div>
                 <span className="font-mono text-ink">{sess.id}</span>
                 {sess.is_current ? (
-                  <span className="ml-2 rounded bg-emerald-100 px-1.5 py-0.5 font-semibold text-primary">
+                  <span className="ml-2 rounded bg-soft-accent px-1.5 py-0.5 font-semibold text-primary">
                     current
                   </span>
                 ) : null}
                 {sess.revoked_at ? (
-                  <span className="ml-2 rounded bg-slate-200 px-1.5 py-0.5 text-ink-secondary">
+                  <span className="ml-2 rounded bg-surface-secondary px-1.5 py-0.5 text-ink-secondary">
                     revoked
                   </span>
                 ) : null}

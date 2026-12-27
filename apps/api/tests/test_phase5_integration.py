@@ -98,14 +98,23 @@ async def test_authorization_matrix_guardian_and_missing_perm_blocked() -> None:
 @pytest.mark.anyio
 async def test_authorization_matrix_non_platform_operator_blocked() -> None:
     """Non-platform operator must receive 403 from require_platform_operator."""
+    platform_sess = MagicMock(audience="platform")
+
     non_op = MagicMock(is_platform_operator=False)
-    auth_sess = MagicMock()
     with pytest.raises(HTTPException) as exc:
-        await require_platform_operator(verified=(auth_sess, non_op))
+        await require_platform_operator(verified=(platform_sess, non_op))
     assert exc.value.status_code == 403
 
     op = MagicMock(is_platform_operator=True)
-    assert await require_platform_operator(verified=(auth_sess, op)) is op
+    assert await require_platform_operator(verified=(platform_sess, op)) is op
+
+    # Hybrid auth: the operator flag alone is no longer enough. A session minted
+    # at the ordinary school login must not reach platform endpoints.
+    school_sess = MagicMock(audience="school")
+    with pytest.raises(HTTPException) as exc:
+        await require_platform_operator(verified=(school_sess, op))
+    assert exc.value.status_code == 403
+    assert "platform administrator page" in exc.value.detail
 
 
 @pytest.mark.anyio

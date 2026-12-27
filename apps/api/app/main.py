@@ -27,7 +27,9 @@ from app.modules.forms.router import router as forms_router
 from app.modules.guardians.router import router as guardians_router
 from app.modules.health.router import router as health_router
 from app.modules.homework.router import router as homework_router
+from app.modules.imports.ocr_router import router as ocr_router
 from app.modules.imports.router import router as imports_router
+from app.modules.notifications.messages import router as messages_router
 from app.modules.notifications.router import router as notifications_router
 from app.modules.operations.router import router as operations_router
 from app.modules.payroll.router import router as payroll_router
@@ -37,6 +39,10 @@ from app.modules.platform.router import platform_router, school_subscription_rou
 from app.modules.rbac.router import (
     router as rbac_router,
     staff_invite_public_router,
+)
+from app.modules.registration.router import (
+    operator_router as registration_operator_router,
+    public_router as registration_public_router,
 )
 from app.modules.rollover.router import router as rollover_router
 from app.modules.setup.router import router as setup_router
@@ -121,6 +127,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(auth_router, prefix="/api/v1")
     app.include_router(platform_router, prefix="/api/v1")
     app.include_router(school_subscription_router, prefix="/api/v1")
+    app.include_router(registration_public_router, prefix="/api/v1")
+    app.include_router(registration_operator_router, prefix="/api/v1")
     app.include_router(rbac_router, prefix="/api/v1")
     app.include_router(staff_invite_public_router, prefix="/api/v1")
     app.include_router(rollover_router, prefix="/api/v1")
@@ -143,8 +151,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         prefix="/api/v1",
         dependencies=[Depends(require_module("exams"))],
     )
+    # Before imports_router, whose /imports/{batch_id} would capture /imports/ocr.
+    app.include_router(ocr_router, prefix="/api/v1")
     app.include_router(imports_router, prefix="/api/v1")
     app.include_router(notifications_router, prefix="/api/v1")
+    app.include_router(messages_router, prefix="/api/v1")
     app.include_router(
         operations_router,
         prefix="/api/v1",

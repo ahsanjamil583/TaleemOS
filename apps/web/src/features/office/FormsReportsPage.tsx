@@ -83,7 +83,7 @@ export function FormsReportsPage() {
       </header>
 
       {banner ? (
-        <div className="rounded-lg border border-sky-200 bg-sky-50 px-4 py-2.5 text-sm text-sky-900">
+        <div className="rounded-[var(--radius-button)] border border-status-info bg-status-info-bg px-4 py-2.5 text-sm text-status-info-text">
           {banner}
         </div>
       ) : null}
@@ -91,11 +91,11 @@ export function FormsReportsPage() {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <section className="space-y-3 rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm">
           <h2 className="text-base font-semibold text-ink">Versioned Form Definitions</h2>
-          <div className="flex flex-wrap gap-2 border-b border-slate-100 pb-3">
+          <div className="flex flex-wrap gap-2 border-b border-edge pb-3">
             <select
               value={submitFormId}
               onChange={(e) => setSubmitFormId(e.target.value)}
-              className="rounded-lg border border-edge px-2 py-1.5 text-xs"
+              className="rounded-[var(--radius-input)] border border-edge px-2 py-1.5 text-xs"
             >
               <option value="">Select form to submit...</option>
               {(formsQuery.data ?? []).map((f) => (
@@ -106,13 +106,13 @@ export function FormsReportsPage() {
               value={submitNotes}
               onChange={(e) => setSubmitNotes(e.target.value)}
               placeholder="Response notes"
-              className="flex-1 rounded-lg border border-edge px-2.5 py-1.5 text-xs"
+              className="flex-1 rounded-[var(--radius-input)] border border-edge px-2.5 py-1.5 text-xs"
             />
             <button
               type="button"
               disabled={!submitFormId || !submitNotes.trim()}
               onClick={() => submitFormMut.mutate()}
-              className="rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
+              className="rounded-[var(--radius-button)] bg-primary px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
             >
               Submit Response
             </button>
@@ -122,18 +122,18 @@ export function FormsReportsPage() {
               value={formKey}
               onChange={(e) => setFormKey(e.target.value)}
               placeholder="Form key"
-              className="rounded-lg border border-edge px-3 py-1.5 text-sm"
+              className="rounded-[var(--radius-input)] border border-edge px-3 py-1.5 text-sm"
             />
             <input
               value={formTitle}
               onChange={(e) => setFormTitle(e.target.value)}
               placeholder="Form title"
-              className="flex-1 rounded-lg border border-edge px-3 py-1.5 text-sm"
+              className="flex-1 rounded-[var(--radius-input)] border border-edge px-3 py-1.5 text-sm"
             />
             <button
               type="button"
               onClick={() => createFormMut.mutate()}
-              className="rounded-lg bg-slate-900 px-3 py-1.5 text-sm font-medium text-white"
+              className="rounded-[var(--radius-button)] bg-primary px-3 py-1.5 text-sm font-medium text-white"
             >
               Save Form Version
             </button>
@@ -152,7 +152,7 @@ export function FormsReportsPage() {
             <select
               value={dataset}
               onChange={(e) => setDataset(e.target.value as typeof dataset)}
-              className="flex-1 rounded-lg border border-edge px-2 py-1.5 text-sm"
+              className="flex-1 rounded-[var(--radius-input)] border border-edge px-2 py-1.5 text-sm"
             >
               <option value="students">Students (Safe Fields)</option>
               <option value="fee_invoices">Fee Invoices</option>
@@ -161,7 +161,7 @@ export function FormsReportsPage() {
             <button
               type="button"
               onClick={() => reportMut.mutate()}
-              className="rounded-lg bg-slate-900 px-3 py-1.5 text-sm font-medium text-white"
+              className="rounded-[var(--radius-button)] bg-primary px-3 py-1.5 text-sm font-medium text-white"
             >
               Run Report
             </button>

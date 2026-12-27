@@ -2,7 +2,7 @@ import uuid
 from datetime import date, datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 CompletionStatus = Literal["unreviewed", "completed", "late", "incomplete", "exempt"]
 
@@ -18,10 +18,18 @@ class HomeworkCreateRequest(BaseModel):
     subject_id: uuid.UUID | None = None
     title: str = Field(min_length=2, max_length=200)
     instructions: str = Field(min_length=2, max_length=4000)
+    # Left out: the homework starts today.
+    starts_on: date | None = None
     due_date: date
     locale: Literal["en", "ur"] = "en"
     attachments: list[HomeworkAttachmentInput] = Field(default_factory=list)
     publish_now: bool = True
+
+    @model_validator(mode="after")
+    def check_dates(self) -> "HomeworkCreateRequest":
+        if self.starts_on and self.due_date < self.starts_on:
+            raise ValueError("The end date must be on or after the start date")
+        return self
 
 
 class HomeworkAmendRequest(BaseModel):
@@ -52,6 +60,7 @@ class HomeworkSummary(BaseModel):
     subject_id: uuid.UUID | None
     title: str
     instructions: str
+    starts_on: date | None
     due_date: date
     locale: str
     status: str
@@ -78,6 +87,7 @@ class FamilyHomeworkItem(BaseModel):
     homework_id: uuid.UUID
     title: str
     instructions: str
+    starts_on: date | None
     due_date: date
     locale: str
     status: str

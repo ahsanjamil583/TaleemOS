@@ -1,606 +1,565 @@
-import { useEffect, useState } from "react";
+import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { PORTAL_MESSAGES, type SupportedLocale } from "../../i18n/messages";
+import { Icon, type IconName } from "../../shared/ui/Icon";
+import { AttendanceCard, attendanceRate } from "./family/AttendanceCard";
+import { CalendarCard } from "./family/CalendarCard";
+import { ConductCard } from "./family/ConductCard";
+import { FeesCard, isOpen } from "./family/FeesCard";
+import { HomeworkCard, isToDo } from "./family/HomeworkCard";
+import { MeetingsCard } from "./family/MeetingsCard";
+import { MessagesCard } from "./family/MessagesCard";
+import { NoticesCard, ReplyCard, type TripAnswer } from "./family/NoticesCard";
+import { ResultsCard, currentReports } from "./family/ResultsCard";
+import { FIELD, MAIN_BUTTON, Section, formatDay, money, today } from "./family/shared";
 import {
   acknowledgeCircular,
-  applyFamilyStudentLeave,
-  downloadReceiptPdf,
-  downloadReportCardPdf,
-  getFamilyChildAttendance,
+  bookMeetingSlot,
+  cancelMeetingSlot,
   getFamilyChildCalendar,
+  listCirculars,
+  listFamilyMeetings,
+  listTripConsentForms,
+  respondTripConsentForm,
+  saveAttachment,
+  type AttachmentOut,
+  type CircularSummary,
+} from "./comms/api";
+import {
+  applyFamilyStudentLeave,
+  getFamilyChildAttendance,
+  getFamilyChildConduct,
   getFamilyChildDetail,
   getFamilyChildHomework,
   getFamilyPublishedResults,
   getFamilyStudentBilling,
-  listCirculars,
   listFamilyChildren,
-  listTripConsentForms,
+  listFamilyMessages,
   redeemGuardianInvitation,
-  respondTripConsentForm,
-  type FamilyChildSummary,
 } from "./api";
+
+const initials = (name: string) =>
+  name
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((word) => word[0] ?? "")
+    .join("")
+    .toUpperCase();
 
 export function FamilyPortalPage() {
   const queryClient = useQueryClient();
-  const [inviteToken, setInviteToken] = useState("");
-  const [selectedChild, setSelectedChild] = useState<{
-    schoolId: string;
-    studentId: string;
-  } | null>(null);
+  const [pickedLink, setPickedLink] = useState<string | null>(null);
   const [localeOverride, setLocaleOverride] = useState<SupportedLocale | null>(null);
-  const [leaveReason, setLeaveReason] = useState("");
-  const [leaveDate, setLeaveDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [feedback, setFeedback] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [inviteToken, setInviteToken] = useState("");
+  const [leave, setLeave] = useState(() => ({ from: today(), to: today(), reason: "" }));
+  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
 
-  const childrenQuery = useQuery({
-    queryKey: ["family", "children"],
-    queryFn: listFamilyChildren,
-  });
+  const childrenQuery = useQuery({ queryKey: ["family", "children"], queryFn: listFamilyChildren });
+  const children = childrenQuery.data ?? [];
+  const child = children.find((c) => c.link_id === pickedLink) ?? children[0] ?? null;
 
-  const childrenList = childrenQuery.data ?? [];
-
-  useEffect(() => {
-    if (!selectedChild && childrenList.length > 0) {
-      setSelectedChild({
-        schoolId: childrenList[0].school_id,
-        studentId: childrenList[0].student_id,
-      });
-    }
-  }, [selectedChild, childrenList]);
-
-  const activeChildSummary: FamilyChildSummary | null = selectedChild
-    ? childrenList.find(
-        (c) =>
-          c.school_id === selectedChild.schoolId && c.student_id === selectedChild.studentId
-      ) ?? null
-    : null;
-
-  const schoolLocale: SupportedLocale =
-    activeChildSummary?.school_locale === "ur" ? "ur" : "en";
-  const locale: SupportedLocale = localeOverride ?? schoolLocale;
+  const locale: SupportedLocale = localeOverride ?? (child?.school_locale === "ur" ? "ur" : "en");
   const t = PORTAL_MESSAGES[locale];
-  const isRtl = locale === "ur";
 
+  // Every key names the child, so one child's data can never show under another.
+  const key = (what: string) => ["family", what, child?.school_id, child?.student_id];
+  const sid = child?.school_id ?? "";
+  const pid = child?.student_id ?? "";
   const detailQuery = useQuery({
-    queryKey: ["family", "child-detail", selectedChild?.schoolId, selectedChild?.studentId],
-    queryFn: () => getFamilyChildDetail(selectedChild!.schoolId, selectedChild!.studentId),
-    enabled: Boolean(selectedChild),
-    placeholderData: undefined,
+    queryKey: key("child-detail"),
+    queryFn: () => getFamilyChildDetail(sid, pid),
+    enabled: Boolean(child),
   });
+  // A failed re-check hides the page: the school may have withdrawn access.
+  const detail = detailQuery.isError ? null : detailQuery.data ?? null;
+
+  const attendanceQuery = useQuery({
+    queryKey: key("child-attendance"),
+    queryFn: () => getFamilyChildAttendance(sid, pid),
+    enabled: Boolean(detail?.can_view_attendance),
+  });
+  const homeworkQuery = useQuery({
+    queryKey: key("child-homework"),
+    queryFn: () => getFamilyChildHomework(sid, pid),
+    enabled: Boolean(detail?.can_view_academics),
+  });
+  const resultsQuery = useQuery({
+    queryKey: key("results"),
+    queryFn: () => getFamilyPublishedResults(sid, pid),
+    enabled: Boolean(detail?.can_view_academics),
+  });
+  const billingQuery = useQuery({
+    queryKey: key("billing"),
+    queryFn: () => getFamilyStudentBilling(sid, pid),
+    enabled: Boolean(detail?.can_view_fees),
+  });
+  const calendarQuery = useQuery({
+    queryKey: key("child-calendar"),
+    queryFn: () => getFamilyChildCalendar(sid, pid),
+    enabled: Boolean(detail),
+  });
+  const conductQuery = useQuery({
+    queryKey: key("child-conduct"),
+    queryFn: () => getFamilyChildConduct(sid, pid),
+    enabled: Boolean(detail),
+  });
+  const messagesQuery = useQuery({
+    queryKey: key("messages"),
+    queryFn: () => listFamilyMessages(sid, pid),
+    enabled: Boolean(detail),
+  });
+  const circularsQuery = useQuery({
+    queryKey: key("circulars"),
+    queryFn: () => listCirculars(sid, pid),
+    enabled: Boolean(detail),
+  });
+  const tripsQuery = useQuery({
+    queryKey: key("trip-consent"),
+    queryFn: () => listTripConsentForms(sid, pid),
+    enabled: Boolean(detail),
+  });
+
+  const meetingsQuery = useQuery({
+    queryKey: key("meetings"),
+    queryFn: () => listFamilyMeetings(sid, pid),
+    enabled: Boolean(detail),
+  });
+
+  const fail = (err: unknown) =>
+    setNotice({ ok: false, text: err instanceof Error ? err.message : t.failed });
 
   const redeemMutation = useMutation({
     mutationFn: () => redeemGuardianInvitation(inviteToken.trim()),
     onSuccess: (res) => {
       setInviteToken("");
-      setError(null);
-      setFeedback(`Linked to ${res.school_name}.`);
+      setNotice({ ok: true, text: t.linked(res.school_name) });
       void queryClient.invalidateQueries({ queryKey: ["family", "children"] });
       void queryClient.invalidateQueries({ queryKey: ["auth", "me"] });
     },
-    onError: (err) => setError(err instanceof Error ? err.message : "Redemption failed"),
+    onError: fail,
   });
-
-  function handleSelectChild(child: FamilyChildSummary) {
-    setSelectedChild({ schoolId: child.school_id, studentId: child.student_id });
-    setLocaleOverride(null);
-  }
-
-  // Strictly guard against stale child data flashing during rapid sibling/school switching
-  const verifiedDetail =
-    selectedChild &&
-    !detailQuery.isFetching &&
-    detailQuery.data &&
-    detailQuery.data.student_id === selectedChild.studentId &&
-    detailQuery.data.school_id === selectedChild.schoolId
-      ? detailQuery.data
-      : null;
-
-  const attendanceQuery = useQuery({
-    queryKey: ["family", "child-attendance", selectedChild?.schoolId, selectedChild?.studentId],
-    queryFn: () => getFamilyChildAttendance(selectedChild!.schoolId, selectedChild!.studentId),
-    enabled: Boolean(verifiedDetail?.can_view_attendance),
-    placeholderData: undefined,
-  });
-
-  const liveAttendance =
-    verifiedDetail &&
-    attendanceQuery.data &&
-    attendanceQuery.data.student_id === verifiedDetail.student_id
-      ? attendanceQuery.data
-      : null;
-
-  const homeworkQuery = useQuery({
-    queryKey: ["family", "child-homework", selectedChild?.schoolId, selectedChild?.studentId],
-    queryFn: () => getFamilyChildHomework(selectedChild!.schoolId, selectedChild!.studentId),
-    enabled: Boolean(verifiedDetail?.can_view_academics),
-    placeholderData: undefined,
-  });
-
-  const calendarQuery = useQuery({
-    queryKey: ["family", "child-calendar", selectedChild?.schoolId, selectedChild?.studentId],
-    queryFn: () => getFamilyChildCalendar(selectedChild!.schoolId, selectedChild!.studentId),
-    enabled: Boolean(verifiedDetail),
-    placeholderData: undefined,
-  });
-
-  const circularsQuery = useQuery({
-    queryKey: ["family", "circulars", selectedChild?.schoolId],
-    queryFn: () => listCirculars(selectedChild!.schoolId),
-    enabled: Boolean(verifiedDetail),
-  });
-
-  const consentQuery = useQuery({
-    queryKey: ["family", "trip-consent", selectedChild?.schoolId, selectedChild?.studentId],
-    queryFn: () => listTripConsentForms(selectedChild!.schoolId, selectedChild!.studentId),
-    enabled: Boolean(verifiedDetail),
-  });
-
   const leaveMutation = useMutation({
     mutationFn: () =>
-      applyFamilyStudentLeave(verifiedDetail!.school_id, verifiedDetail!.student_id, {
-        starts_on: leaveDate,
-        ends_on: leaveDate,
-        reason: leaveReason.trim(),
+      applyFamilyStudentLeave(sid, pid, {
+        starts_on: leave.from,
+        ends_on: leave.to,
+        reason: leave.reason.trim(),
       }),
     onSuccess: () => {
-      setLeaveReason("");
-      setError(null);
-      setFeedback("Leave request submitted for school approval.");
+      setLeave({ from: today(), to: today(), reason: "" });
+      setNotice({ ok: true, text: t.leaveSent });
     },
-    onError: (err) => setError(err instanceof Error ? err.message : "Leave submission failed"),
+    onError: fail,
   });
-
-  const ackMutation = useMutation({
-    mutationFn: (circularId: string) => acknowledgeCircular(verifiedDetail!.school_id, circularId),
+  const readMutation = useMutation({
+    mutationFn: (id: string) => acknowledgeCircular(sid, id, pid),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["family", "circulars"] }),
+    onError: fail,
+  });
+  const tripMutation = useMutation({
+    mutationFn: ({ formId, decision, note }: TripAnswer) =>
+      respondTripConsentForm(sid, formId, { student_id: pid, decision, note: note || null }),
     onSuccess: () => {
-      void queryClient.invalidateQueries({
-        queryKey: ["family", "circulars", selectedChild?.schoolId],
-      });
+      setNotice({ ok: true, text: t.answerSaved });
+      return queryClient.invalidateQueries({ queryKey: ["family", "trip-consent"] });
     },
+    onError: fail,
   });
-
-  const billingQuery = useQuery({
-    queryKey: ["family", "billing", selectedChild?.schoolId, selectedChild?.studentId],
-    queryFn: () => getFamilyStudentBilling(selectedChild!.schoolId, selectedChild!.studentId),
-    enabled: Boolean(
-      selectedChild &&
-        verifiedDetail?.student_id === selectedChild.studentId &&
-        verifiedDetail.can_view_fees
-    ),
+  const meetingMutation = useMutation({
+    mutationFn: ({ slot, book }: { slot: string; book: boolean }) =>
+      book ? bookMeetingSlot(sid, slot, pid) : cancelMeetingSlot(sid, slot),
+    onSuccess: (_, { book }) => setNotice({ ok: true, text: book ? t.booked : t.bookingCancelled }),
+    onError: fail,
+    // Also after a refusal: someone else may just have taken that time.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["family", "meetings"] }),
   });
+  const openFile = (circular: CircularSummary, file: AttachmentOut) =>
+    void saveAttachment(sid, circular.id, file, pid).catch(fail);
 
-  const resultsQuery = useQuery({
-    queryKey: ["family", "results", selectedChild?.schoolId, selectedChild?.studentId],
-    queryFn: () => getFamilyPublishedResults(selectedChild!.schoolId, selectedChild!.studentId),
-    enabled: Boolean(
-      selectedChild &&
-        verifiedDetail?.student_id === selectedChild.studentId &&
-        verifiedDetail.can_view_academics
-    ),
-  });
+  const rate = attendanceRate(attendanceQuery.data);
+  const toDo = homeworkQuery.data?.filter(isToDo).length;
+  const latest = currentReports(resultsQuery.data)[0];
+  const bill = billingQuery.data;
+  const nextBill = bill?.invoices
+    .filter(isOpen)
+    .sort((a, b) => a.due_date.localeCompare(b.due_date))[0];
+  const trips = (tripsQuery.data ?? []).filter(
+    (f) => f.event_date >= today() && (f.my_decision || f.open)
+  );
 
-  const consentMutation = useMutation({
-    mutationFn: (input: { formId: string; decision: "approved" | "declined" }) =>
-      respondTripConsentForm(verifiedDetail!.school_id, input.formId, {
-        student_id: verifiedDetail!.student_id,
-        decision: input.decision,
-      }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({
-        queryKey: ["family", "trip-consent", selectedChild?.schoolId, selectedChild?.studentId],
-      });
-    },
-  });
+  const tiles: { id: string; icon: IconName; label: string; value: string; hint: string }[] = detail
+    ? [
+        ...(detail.can_view_attendance
+          ? [
+              {
+                id: "family-attendance",
+                icon: "approvals" as const,
+                label: t.attendance,
+                value: rate === null ? "–" : `${rate}%`,
+                hint: attendanceQuery.data ? t.attendanceDays(attendanceQuery.data.total_sessions) : "",
+              },
+            ]
+          : []),
+        ...(detail.can_view_academics
+          ? [
+              {
+                id: "family-homework",
+                icon: "planning" as const,
+                label: t.homeworkToDo,
+                value: toDo === undefined ? "–" : String(toDo),
+                hint: toDo === undefined ? "" : t.homeworkToDoHint(toDo),
+              },
+              {
+                id: "family-results",
+                icon: "exams" as const,
+                label: t.latestResult,
+                value: latest ? `${latest.percentage_text}%` : "–",
+                hint: latest ? `${t.grade} ${latest.grade_label}` : "",
+              },
+            ]
+          : []),
+        ...(detail.can_view_fees
+          ? [
+              {
+                id: "family-fees",
+                icon: "finance" as const,
+                label: t.feesDue,
+                value: !bill ? "–" : bill.balance_due_paisa > 0 ? money(bill.balance_due_paisa) : t.feesClear,
+                hint: !nextBill
+                  ? ""
+                  : nextBill.due_date < today()
+                    ? t.feesOverdue
+                    : `${t.feesNext} ${formatDay(nextBill.due_date, locale)}`,
+              },
+            ]
+          : []),
+      ]
+    : [];
 
-  const branding = verifiedDetail?.branding ?? activeChildSummary?.branding;
-  const primaryColor = branding?.primary_color ?? "#0f172a";
-  const accentColor = branding?.accent_color ?? "#0284c7";
+  function submitLeave(e: FormEvent) {
+    e.preventDefault();
+    leaveMutation.mutate();
+  }
+
+  const branding = detail?.branding ?? child?.branding;
+  const contact = [branding?.contact_phone, branding?.contact_email].filter(Boolean).join(" • ");
 
   return (
     <main
-      dir={isRtl ? "rtl" : "ltr"}
+      dir={locale === "ur" ? "rtl" : "ltr"}
       lang={locale}
-      className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:py-8"
+      className={`mx-auto max-w-6xl space-y-5 px-4 py-6 sm:space-y-6 sm:py-8 ${locale === "ur" ? "leading-loose" : ""}`}
     >
       <header
-        className="rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm"
-        style={{ borderTopWidth: "4px", borderTopColor: primaryColor }}
+        className="rounded-[var(--radius-card)] p-5 text-white shadow-card-md sm:p-7"
+        style={{ background: "var(--featured-gradient)" }}
       >
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-2.5">
             {branding?.logo_url ? (
-              <img
-                src={branding.logo_url}
-                alt={activeChildSummary?.school_name ?? "School logo"}
-                className="h-11 w-11 rounded-lg border border-edge object-cover"
-              />
+              <img src={branding.logo_url} alt="" className="h-9 w-9 shrink-0 rounded-[10px] bg-white object-cover" />
             ) : (
-              <div
-                className="flex h-11 w-11 items-center justify-center rounded-lg text-sm font-bold text-white"
-                style={{ backgroundColor: accentColor }}
-              >
-                {(activeChildSummary?.school_name ?? "TO").slice(0, 2).toUpperCase()}
-              </div>
+              <Icon name="family" size={20} className="shrink-0" />
             )}
-            <div>
-              <h1 className="text-xl font-semibold text-ink sm:text-2xl">
-                {activeChildSummary?.school_name ?? t.familyPortalTitle}
-              </h1>
-              <p className="text-xs text-ink-secondary sm:text-sm">
-                {branding?.document_header ?? t.familyPortalSubtitle}
-              </p>
-              {branding?.contact_phone || branding?.contact_email ? (
-                <p className="mt-1 text-xs text-ink-muted">
-                  {t.contactLabel}:{" "}
-                  {[branding.contact_phone, branding.contact_email].filter(Boolean).join(" • ")}
-                </p>
-              ) : null}
-            </div>
+            <p dir="auto" className="min-w-0 break-words text-sm font-semibold">
+              {child?.school_name ?? t.portal}
+            </p>
           </div>
-
-          <div className="flex items-center gap-2" role="group" aria-label={t.languageLabel}>
-            <button
-              type="button"
-              onClick={() => setLocaleOverride("en")}
-              className={`rounded-md px-3 py-1.5 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 ${
-                locale === "en"
-                  ? "bg-primary text-white"
-                  : "border border-edge bg-white text-ink-secondary hover:bg-surface-secondary"
-              }`}
-            >
-              English
-            </button>
-            <button
-              type="button"
-              onClick={() => setLocaleOverride("ur")}
-              className={`rounded-md px-3 py-1.5 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 ${
-                locale === "ur"
-                  ? "bg-primary text-white"
-                  : "border border-edge bg-white text-ink-secondary hover:bg-surface-secondary"
-              }`}
-            >
-              اردو
-            </button>
+          <div role="group" aria-label={t.language} className="flex rounded-full bg-white/15 p-1">
+            {(
+              [
+                ["en", "English"],
+                ["ur", "اردو"],
+              ] as const
+            ).map(([code, label]) => (
+              <button
+                key={code}
+                type="button"
+                lang={code}
+                aria-pressed={locale === code}
+                onClick={() => setLocaleOverride(code)}
+                className={`min-h-8 rounded-full px-3.5 text-xs font-semibold ${
+                  locale === code ? "bg-white text-primary" : "text-white hover:bg-white/10"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
           </div>
         </div>
+
+        {child ? (
+          <div className="mt-6 flex items-center gap-4">
+            <span
+              aria-hidden
+              className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-white/20 text-xl font-bold ring-2 ring-white/40"
+            >
+              {initials(child.full_name)}
+            </span>
+            <div className="min-w-0">
+              <h1 dir="auto" className="break-words text-2xl font-bold sm:text-3xl">
+                {child.full_name}
+              </h1>
+              <p className="mt-1 text-sm text-white">
+                {[
+                  detail?.current_section_name,
+                  detail?.current_roll_no ? `${t.rollNo} ${detail.current_roll_no}` : null,
+                  `${t.admissionNo} ${child.admission_no}`,
+                ]
+                  .filter(Boolean)
+                  .join(" • ")}
+              </p>
+            </div>
+          </div>
+        ) : (
+          <h1 className="mt-5 text-2xl font-bold">{t.portal}</h1>
+        )}
+
+        {children.length > 1 ? (
+          <div role="group" aria-label={t.yourChildren} className="mt-5 flex flex-wrap gap-2">
+            {children.map((c) => (
+              <button
+                key={c.link_id}
+                type="button"
+                aria-pressed={c === child}
+                onClick={() => {
+                  setPickedLink(c.link_id);
+                  setLocaleOverride(null);
+                  setNotice(null);
+                  setLeave({ from: today(), to: today(), reason: "" });
+                }}
+                className={`min-h-10 rounded-full px-4 text-sm font-semibold ${
+                  c === child ? "bg-white text-primary" : "bg-white/15 text-white hover:bg-white/25"
+                }`}
+              >
+                {c.full_name}
+              </button>
+            ))}
+          </div>
+        ) : null}
       </header>
 
-      {error ? (
-        <div className="rounded-lg border border-rose-200 bg-[var(--error-bg)] px-4 py-3 text-sm text-rose-800">
-          {error}
-        </div>
-      ) : null}
-      {feedback ? (
-        <div className="rounded-lg border border-emerald-200 bg-[var(--success-bg)] px-4 py-3 text-sm text-primary">
-          {feedback}
-        </div>
-      ) : null}
-
-      <section className="rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm">
-        <h2 className="text-sm font-semibold text-ink">{t.redeemTitle}</h2>
-        <div className="mt-3 flex flex-col gap-3 sm:flex-row">
-          <input
-            type="text"
-            placeholder={t.redeemPlaceholder}
-            value={inviteToken}
-            onChange={(e) => setInviteToken(e.target.value)}
-            className="flex-1 rounded-md border border-edge px-3 py-2 text-sm font-mono focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
-          />
-          <button
-            type="button"
-            disabled={!inviteToken.trim() || redeemMutation.isPending}
-            onClick={() => redeemMutation.mutate()}
-            className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 disabled:opacity-50"
-          >
-            {redeemMutation.isPending ? t.redeemingButton : t.redeemButton}
-          </button>
-        </div>
-      </section>
-
-      <div className="grid gap-6 lg:grid-cols-3">
-        <section className="rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm">
-          <h2 className="text-base font-semibold text-ink">{t.childrenHeading}</h2>
-          {childrenQuery.isLoading ? (
-            <p className="mt-3 text-sm text-ink-muted">{t.loadingChildren}</p>
-          ) : childrenList.length === 0 ? (
-            <p className="mt-3 text-sm text-ink-muted">{t.noChildren}</p>
-          ) : (
-            <div role="tablist" aria-label={t.childrenHeading} className="mt-3 space-y-2">
-              {childrenList.map((child) => {
-                const isSelected =
-                  selectedChild?.studentId === child.student_id &&
-                  selectedChild?.schoolId === child.school_id;
-                return (
-                  <button
-                    key={child.link_id}
-                    type="button"
-                    role="tab"
-                    aria-selected={isSelected}
-                    onClick={() => handleSelectChild(child)}
-                    className={`w-full rounded-lg border px-3 py-2.5 text-start text-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 ${
-                      isSelected
-                        ? "border-slate-900 bg-surface-secondary shadow-sm"
-                        : "border-edge hover:bg-surface-secondary"
-                    }`}
-                  >
-                    <div className="font-semibold text-ink">
-                      {child.full_name} ({child.admission_no})
-                    </div>
-                    <div className="mt-0.5 text-xs text-ink-secondary">
-                      {child.school_name} • {child.relationship_type}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </section>
-
-        <section
-          key={selectedChild ? `${selectedChild.schoolId}:${selectedChild.studentId}` : "none"}
-          className="space-y-4 rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm lg:col-span-2"
+      {notice ? (
+        <p
+          role={notice.ok ? "status" : "alert"}
+          className={`rounded-[var(--radius-button)] border px-4 py-3 text-sm ${
+            notice.ok
+              ? "border-light-sage bg-status-success-bg text-status-success-text"
+              : "border-status-error bg-status-error-bg text-status-error-text"
+          }`}
         >
-          {!selectedChild ? (
-            <p className="text-sm text-ink-muted">{t.selectChildPrompt}</p>
-          ) : detailQuery.isFetching ? (
-            <p className="text-sm text-ink-muted">{t.loadingChildDetail}</p>
-          ) : detailQuery.isError || !verifiedDetail ? (
-            <p className="text-sm text-rose-700">{t.accessDeniedChild}</p>
-          ) : (
-            <>
-              <div className="border-b border-edge pb-4">
-                <h2 className="text-lg font-semibold text-ink">{verifiedDetail.full_name}</h2>
-                <p className="mt-1 text-xs text-ink-secondary">
-                  {verifiedDetail.school_name} • {t.admissionLabel}: {verifiedDetail.admission_no} •{" "}
-                  {t.relationshipLabel}: {verifiedDetail.relationship_type}
-                </p>
-                {verifiedDetail.current_section_name ? (
-                  <p className="mt-1 text-xs font-medium text-ink-secondary">
-                    {t.sectionLabel}: {verifiedDetail.current_section_name}
-                    {verifiedDetail.current_roll_no
-                      ? ` (${t.rollNoLabel}: ${verifiedDetail.current_roll_no})`
-                      : ""}
-                  </p>
-                ) : null}
-              </div>
+          {notice.text}
+        </p>
+      ) : null}
 
-              <div>
-                <h3 className="text-sm font-semibold text-ink">{t.permissionsHeading}</h3>
-                <div className="mt-2 grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
-                  <div className="rounded-lg bg-surface-secondary p-2.5">
-                    <div className="text-ink-muted">{t.attendanceRight}</div>
-                    <div className="mt-0.5 font-semibold text-ink">
-                      {verifiedDetail.can_view_attendance ? t.allowed : t.restricted}
-                    </div>
-                  </div>
-                  <div className="rounded-lg bg-surface-secondary p-2.5">
-                    <div className="text-ink-muted">{t.academicsRight}</div>
-                    <div className="mt-0.5 font-semibold text-ink">
-                      {verifiedDetail.can_view_academics ? t.allowed : t.restricted}
-                    </div>
-                  </div>
-                  <div className="rounded-lg bg-surface-secondary p-2.5">
-                    <div className="text-ink-muted">{t.feesRight}</div>
-                    <div className="mt-0.5 font-semibold text-ink">
-                      {verifiedDetail.can_view_fees ? t.allowed : t.restricted}
-                    </div>
-                  </div>
-                  <div className="rounded-lg bg-surface-secondary p-2.5">
-                    <div className="text-ink-muted">{t.pickupRight}</div>
-                    <div className="mt-0.5 font-semibold text-ink">
-                      {verifiedDetail.pickup_authorized ? t.authorized : t.notAuthorized}
-                    </div>
-                  </div>
-                </div>
-              </div>
+      {childrenQuery.isError ? (
+        <p role="alert" className="text-sm text-status-error-text">
+          {t.loadFailed}
+        </p>
+      ) : childrenQuery.isLoading || (child && detailQuery.isLoading) ? (
+        <p role="status" className="text-sm text-ink-secondary">
+          {t.loading}
+        </p>
+      ) : !child ? (
+        <div className="rounded-[var(--radius-card)] border border-edge bg-white p-8 text-center">
+          <h2 className="text-lg font-semibold text-ink">{t.noChildrenTitle}</h2>
+          <p className="mt-2 text-sm text-ink-secondary">{t.noChildrenBody}</p>
+        </div>
+      ) : !detail ? (
+        <p role="alert" className="rounded-[var(--radius-card)] border border-edge bg-white p-6 text-sm text-status-error-text">
+          {t.accessDenied}
+        </p>
+      ) : (
+        <>
+          {tiles.length > 0 ? (
+            <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+              {tiles.map((tile) => (
+                <button
+                  key={tile.id}
+                  type="button"
+                  onClick={() => document.getElementById(tile.id)?.scrollIntoView({ behavior: "smooth" })}
+                  className="min-w-0 rounded-[var(--radius-card)] border border-edge bg-white p-4 text-start shadow-card-sm transition-shadow hover:shadow-card-md sm:p-5"
+                >
+                  <span className="flex items-center gap-2 text-xs font-medium text-ink-secondary">
+                    <Icon name={tile.icon} size={16} className="shrink-0 text-sage" />
+                    {tile.label}
+                  </span>
+                  <span className="mt-2 block break-words text-xl font-bold text-ink sm:text-2xl">{tile.value}</span>
+                  <span className="mt-1 block text-xs text-ink-secondary">{tile.hint}</span>
+                </button>
+              ))}
+            </div>
+          ) : null}
 
-              <div className="rounded-lg border border-edge bg-surface-secondary p-4">
-                <h3 className="text-sm font-semibold text-ink">{t.attendancePanelTitle}</h3>
-                {!verifiedDetail.can_view_attendance ? (
-                  <p className="mt-2 text-xs text-ink-secondary">{t.attendanceRestricted}</p>
-                ) : !liveAttendance || liveAttendance.total_sessions === 0 ? (
-                  <div className="mt-2">
-                    <p className="text-sm font-medium text-ink">{t.attendanceEmptyTitle}</p>
-                    <p className="mt-1 text-xs text-ink-secondary">{t.attendanceEmptyBody}</p>
-                  </div>
-                ) : (
-                  <div className="mt-3 space-y-3">
-                    <div className="flex flex-wrap gap-2 text-xs">
-                      {Object.entries(liveAttendance.counts).map(([code, count]) => (
-                        <span
-                          key={code}
-                          className="rounded bg-white px-2.5 py-1 font-medium text-ink shadow-sm"
-                        >
-                          {code}: {String(count ?? 0)}
-                        </span>
-                      ))}
-                    </div>
-                    <ul className="space-y-1 text-xs text-ink-secondary">
-                      {liveAttendance.entries.slice(0, 10).map((entry) => (
-                        <li
-                          key={entry.register_id}
-                          className="flex items-center justify-between rounded bg-white px-3 py-1.5"
-                        >
-                          <span>
-                            {entry.date} • {entry.section_name}
-                          </span>
-                          <span className="font-mono font-semibold">{entry.status}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-              </div>
+          <ReplyCard
+            t={t}
+            locale={locale}
+            circulars={(circularsQuery.data ?? []).filter((c) => c.requires_acknowledgement && !c.acknowledged_by_me)}
+            trips={trips.filter((f) => !f.my_decision && f.open)}
+            busy={readMutation.isPending || tripMutation.isPending}
+            onRead={(id) => readMutation.mutate(id)}
+            onTrip={(answer) => tripMutation.mutate(answer)}
+            onFile={openFile}
+          />
 
-              {verifiedDetail.can_view_fees ? (
-                <div className="space-y-2 rounded-lg border border-edge p-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="text-sm font-semibold text-ink">Billing &amp; Receipts</h3>
-                    {billingQuery.data ? (
-                      <span className="text-xs font-semibold text-ink-secondary">
-                        Balance Due: PKR {(billingQuery.data.balance_due_paisa / 100).toLocaleString("en-PK", { minimumFractionDigits: 2 })}
-                      </span>
-                    ) : null}
-                  </div>
-                  {(billingQuery.data?.invoices ?? []).slice(0, 4).map((inv) => (
-                    <div key={inv.id} className="flex justify-between rounded bg-surface-secondary px-2.5 py-1.5 text-xs">
-                      <span>{inv.invoice_number} ({inv.period_key}) • Due {inv.due_date}</span>
-                      <span className="font-semibold">
-                        PKR {(inv.net_amount_paisa / 100).toLocaleString("en-PK", { minimumFractionDigits: 2 })} ({inv.status})
-                      </span>
-                    </div>
-                  ))}
-                  {(billingQuery.data?.payments ?? []).slice(0, 4).map((p) => (
-                    <div key={p.id} className="flex items-center justify-between rounded bg-[var(--success-bg)] px-2.5 py-1.5 text-xs text-[var(--success-text)]">
-                      <span>Receipt {p.receipt_number} • {p.payment_date}</span>
-                      <button
-                        type="button"
-                        onClick={() => void downloadReceiptPdf(verifiedDetail.school_id, p.id)}
-                        className="rounded border border-emerald-300 bg-white px-2 py-0.5 font-medium text-[var(--success-text)]"
-                      >
-                        Download Receipt PDF
-                      </button>
-                    </div>
-                  ))}
-                </div>
+          <MeetingsCard
+            key={`meetings-${child.link_id}`}
+            query={meetingsQuery}
+            busy={meetingMutation.isPending}
+            onBook={(slot) => meetingMutation.mutate({ slot, book: true })}
+            onCancel={(slot) => meetingMutation.mutate({ slot, book: false })}
+            t={t}
+            locale={locale}
+          />
+
+          <MessagesCard key={`messages-${child.link_id}`} query={messagesQuery} t={t} locale={locale} />
+
+          <ConductCard query={conductQuery} t={t} locale={locale} />
+
+          <div className="grid grid-cols-1 items-start gap-5 sm:gap-6 lg:grid-cols-3">
+            <div className="min-w-0 space-y-5 sm:space-y-6 lg:col-span-2">
+              {detail.can_view_academics ? (
+                <>
+                  <HomeworkCard key={child.link_id} query={homeworkQuery} t={t} locale={locale} />
+                  <ResultsCard query={resultsQuery} schoolId={sid} onError={fail} t={t} locale={locale} />
+                </>
+              ) : null}
+              <NoticesCard
+                calendar={calendarQuery}
+                circulars={circularsQuery}
+                answeredTrips={trips.filter((f) => f.my_decision)}
+                busy={tripMutation.isPending}
+                onTrip={(answer) => tripMutation.mutate(answer)}
+                onFile={openFile}
+                t={t}
+                locale={locale}
+              />
+              <CalendarCard key={`calendar-${child.link_id}`} query={calendarQuery} t={t} locale={locale} />
+            </div>
+
+            <div className="min-w-0 space-y-5 sm:space-y-6">
+              {detail.can_view_attendance ? (
+                <AttendanceCard key={child.link_id} query={attendanceQuery} t={t} locale={locale} />
+              ) : null}
+              {detail.can_view_fees ? (
+                <FeesCard query={billingQuery} schoolId={sid} onError={fail} t={t} locale={locale} />
               ) : null}
 
-              {verifiedDetail.can_view_academics ? (
-                <div className="rounded-lg border border-edge bg-white p-4 space-y-2">
-                  <h3 className="text-sm font-semibold text-ink">
-                    {t.academicsPanelTitle}
-                  </h3>
-                  {(resultsQuery.data ?? []).map((res) => (
-                    <div key={res.id} className="flex items-center justify-between rounded bg-[var(--success-bg)] px-3 py-2 text-xs text-[var(--success-text)]">
-                      <span>
-                        <strong>Report Card v{res.snapshot_version}</strong> • {res.percentage_text}% ({res.grade_label})
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => void downloadReportCardPdf(verifiedDetail.school_id, res.id)}
-                        className="rounded border border-emerald-300 bg-white px-2 py-0.5 font-medium text-[var(--success-text)]"
-                      >
-                        Download Report Card PDF
-                      </button>
-                    </div>
-                  ))}
-                  {(homeworkQuery.data ?? []).length === 0 ? (
-                    <p className="text-xs text-ink-secondary">{t.academicsEmptyBody}</p>
-                  ) : (
-                    <ul className="space-y-1.5 text-xs">
-                      {(homeworkQuery.data ?? []).map((hw) => (
-                        <li
-                          key={hw.homework_id}
-                          className="flex flex-wrap items-center justify-between gap-2 rounded bg-surface-secondary px-3 py-2"
-                        >
-                          <span>
-                            <strong>{hw.title}</strong> (Due {hw.due_date}) • {hw.status}
-                          </span>
-                          <span className="font-medium capitalize">{hw.completion_status}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              ) : null}
-
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="rounded-lg border border-edge bg-white p-4 space-y-2">
-                  <h3 className="text-sm font-semibold text-ink">Calendar &amp; Circulars</h3>
-                  {(calendarQuery.data ?? []).slice(0, 4).map((ev) => (
-                    <div key={ev.id} className="text-xs text-ink-secondary">
-                      {ev.starts_on} • <strong>{ev.title}</strong>
-                    </div>
-                  ))}
-                  {(circularsQuery.data ?? []).slice(0, 3).map((c) => (
-                    <div
-                      key={c.id}
-                      className="flex items-center justify-between gap-2 rounded bg-surface-secondary px-2.5 py-1.5 text-xs"
-                    >
-                      <span>
-                        {c.title} (v{c.version})
-                      </span>
-                      {c.requires_acknowledgement && !c.acknowledged_by_me ? (
-                        <button
-                          type="button"
-                          onClick={() => ackMutation.mutate(c.id)}
-                          className="rounded bg-slate-900 px-2 py-0.5 text-white"
-                        >
-                          Acknowledge
-                        </button>
-                      ) : (
-                        <span className="text-sage">Acknowledged</span>
-                      )}
-                    </div>
-                  ))}
-                </div>
-
-                <div className="rounded-lg border border-edge bg-white p-4 space-y-2">
-                  <h3 className="text-sm font-semibold text-ink">Leave &amp; Trip Consent</h3>
-                  <div className="flex gap-2">
-                    <input
-                      type="date"
-                      value={leaveDate}
-                      onChange={(e) => setLeaveDate(e.target.value)}
-                      className="rounded border border-edge px-2 py-1 text-xs"
-                    />
+              <Section icon="timetable" title={t.leave}>
+                <form onSubmit={submitLeave} className="space-y-3">
+                  <div className="grid grid-cols-2 gap-3 lg:grid-cols-1 xl:grid-cols-2">
+                    <label className="min-w-0 text-xs font-medium text-ink-secondary">
+                      {t.leaveFrom}
+                      <input
+                        type="date"
+                        required
+                        value={leave.from}
+                        onChange={(e) => {
+                          const from = e.target.value;
+                          setLeave((l) => ({ ...l, from, to: l.to < from ? from : l.to }));
+                        }}
+                        className={FIELD}
+                      />
+                    </label>
+                    <label className="min-w-0 text-xs font-medium text-ink-secondary">
+                      {t.leaveTo}
+                      <input
+                        type="date"
+                        required
+                        min={leave.from}
+                        value={leave.to}
+                        onChange={(e) => setLeave((l) => ({ ...l, to: e.target.value }))}
+                        className={FIELD}
+                      />
+                    </label>
+                  </div>
+                  <label className="block text-xs font-medium text-ink-secondary">
+                    {t.leaveReason}
                     <input
                       type="text"
-                      placeholder="Leave reason..."
-                      value={leaveReason}
-                      onChange={(e) => setLeaveReason(e.target.value)}
-                      className="flex-1 rounded border border-edge px-2 py-1 text-xs"
+                      dir="auto"
+                      required
+                      minLength={2}
+                      maxLength={300}
+                      placeholder={t.leavePlaceholder}
+                      value={leave.reason}
+                      onChange={(e) => setLeave((l) => ({ ...l, reason: e.target.value }))}
+                      className={FIELD}
                     />
-                    <button
-                      type="button"
-                      disabled={!leaveReason.trim()}
-                      onClick={() => leaveMutation.mutate()}
-                      className="rounded bg-slate-900 px-2.5 py-1 text-xs text-white disabled:opacity-50"
-                    >
-                      Apply
-                    </button>
-                  </div>
-                  {(consentQuery.data ?? []).slice(0, 3).map((f) => (
-                    <div
-                      key={f.id}
-                      className="flex items-center justify-between gap-2 rounded bg-surface-secondary px-2.5 py-1.5 text-xs"
-                    >
-                      <span>
-                        {f.title} (v{f.version})
-                      </span>
-                      {f.my_decision ? (
-                        <span className="uppercase font-semibold">{f.my_decision}</span>
-                      ) : (
-                        <div className="flex gap-1">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              consentMutation.mutate({ formId: f.id, decision: "approved" })
-                            }
-                            className="rounded bg-primary px-2 py-0.5 text-white"
-                          >
-                            Approve
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              consentMutation.mutate({ formId: f.id, decision: "declined" })
-                            }
-                            className="rounded bg-rose-700 px-2 py-0.5 text-white"
-                          >
-                            Decline
-                          </button>
-                        </div>
-                      )}
+                  </label>
+                  <button
+                    type="submit"
+                    disabled={leave.reason.trim().length < 2 || leaveMutation.isPending}
+                    className={`${MAIN_BUTTON} w-full`}
+                  >
+                    {t.leaveSend}
+                  </button>
+                </form>
+              </Section>
+
+              <Section icon="roles" title={t.access}>
+                <dl className="divide-y divide-edge text-sm">
+                  {(
+                    [
+                      [t.attendance, detail.can_view_attendance],
+                      [`${t.homework}, ${t.results}`, detail.can_view_academics],
+                      [t.fees, detail.can_view_fees],
+                      [t.pickup, detail.pickup_authorized],
+                    ] as const
+                  ).map(([label, on]) => (
+                    <div key={label} className="flex justify-between gap-3 py-2.5">
+                      <dt className="text-ink-secondary">{label}</dt>
+                      <dd className="font-semibold text-ink">{on ? t.yes : t.no}</dd>
                     </div>
                   ))}
-                </div>
-              </div>
-            </>
-          )}
-        </section>
-      </div>
+                </dl>
+                <p className="mt-2 text-xs text-ink-muted">{t.accessNote}</p>
+                {contact ? (
+                  <p className="mt-3 break-words text-xs text-ink-secondary">
+                    {t.schoolContact}: <bdi>{contact}</bdi>
+                  </p>
+                ) : null}
+              </Section>
+            </div>
+          </div>
+        </>
+      )}
+
+      {childrenQuery.isSuccess ? (
+        <details
+          key={child ? "linked" : "empty"}
+          open={!child}
+          className="rounded-[var(--radius-card)] border border-edge bg-white px-5 py-4"
+        >
+          <summary className="cursor-pointer text-sm font-semibold text-primary">{t.addChild}</summary>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              redeemMutation.mutate();
+            }}
+            className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-end"
+          >
+            <label className="min-w-0 flex-1 text-xs font-medium text-ink-secondary">
+              {t.addChildHint}
+              <input
+                type="text"
+                dir="ltr"
+                aria-label={t.inviteToken}
+                value={inviteToken}
+                onChange={(e) => setInviteToken(e.target.value)}
+                className={FIELD}
+              />
+            </label>
+            <button
+              type="submit"
+              disabled={inviteToken.trim().length < 10 || redeemMutation.isPending}
+              className={MAIN_BUTTON}
+            >
+              {t.addButton}
+            </button>
+          </form>
+        </details>
+      ) : null}
     </main>
   );
 }

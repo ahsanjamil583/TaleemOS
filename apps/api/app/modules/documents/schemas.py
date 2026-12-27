@@ -45,6 +45,27 @@ class PrintTemplateOut(BaseModel):
     created_at: datetime
 
 
+class DocumentDesignPreviewRequest(BaseModel):
+    """What is typed in the template form; fields left out use the active template."""
+
+    doc_type: Literal[
+        "id_card",
+        "admission_letter",
+        "leaving_certificate",
+        "character_certificate",
+        "achievement_award",
+        "staff_experience",
+        "report_card",
+        "exam_slip",
+        "challan",
+    ]
+    header_text: str = Field(default="", max_length=300)
+    body_wording: str | None = Field(default=None, max_length=2000)
+    logo_url: str | None = Field(default=None, max_length=500)
+    signature_label: str = Field(default="Principal", max_length=120)
+    authorized_signer_name: str | None = Field(default=None, max_length=120)
+
+
 class IdCardBatchRequest(BaseModel):
     subject_type: Literal["student", "staff"] = "student"
     section_id: uuid.UUID | None = None

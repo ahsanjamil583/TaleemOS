@@ -1,27 +1,37 @@
 import uuid
+from dataclasses import replace
 from datetime import date
 
+from pathlib import Path
+
 from fastapi import HTTPException
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import record_audit_event
+from app.core.config import get_settings
 from app.core.tenancy import TenantContext
+from app.modules.documents import designs, kit
 from app.modules.documents import schemas as s
 from app.modules.documents.models import BulkDocumentBatch, IssuedDocument, PrintTemplate
-from app.modules.finance.service import _build_simple_pdf
-from app.modules.setup.models import ClassLevel, Section
+from app.modules.files.models import StoredFile
+from app.modules.guardians.models import Guardian, StudentGuardianLink
+from app.modules.setup.models import ClassLevel, SchoolSetting, Section
 from app.modules.staff.models import StaffProfile
 from app.modules.students.models import Enrolment, Student
-from app.modules.tenancy.models import School
+from app.modules.tenancy.models import School, SchoolYear
 
 EXIT_STUDENT_STATUSES = frozenset({"withdrawn", "transferred", "graduated", "left"})
+LOGO_PREFIX = "file:"
 
 
 async def create_print_template(
     db: AsyncSession, actor: TenantContext, body: s.PrintTemplateCreate
 ) -> PrintTemplate:
     sid = actor.school_id
+    if body.logo_url and body.logo_url.startswith(LOGO_PREFIX) and await load_logo(db, sid, body.logo_url) is None:
+        raise HTTPException(status_code=422, detail="The logo must be a PNG or JPG picture uploaded by this school")
     max_ver = await db.scalar(
         select(func.coalesce(func.max(PrintTemplate.version), 0)).where(
             PrintTemplate.school_id == sid,
@@ -103,12 +113,154 @@ async def _resolve_template_snapshot(
     school_name = school.name if school else "TaleemOS School"
     if tmpl:
         sig = (
-            f"{tmpl.authorized_signer_name} ({tmpl.signature_label})"
-            if tmpl.authorized_signer_name
+            f"{tmpl.authorized_signer_name.strip()} ({tmpl.signature_label})"
+            if (tmpl.authorized_signer_name or "").strip()
             else tmpl.signature_label
         )
         return tmpl.id, tmpl.version, tmpl.logo_url, tmpl.header_text, sig, tmpl.body_wording
     return None, 1, None, school_name, "Principal", ""
+
+
+async def load_logo(db: AsyncSession, school_id: uuid.UUID, logo_url: str | None):
+    """Read a logo uploaded by this school. Web addresses are never fetched by the server."""
+    if not logo_url or not logo_url.startswith(LOGO_PREFIX):
+        return None
+    try:
+        file_id = uuid.UUID(logo_url.removeprefix(LOGO_PREFIX))
+    except ValueError:
+        return None
+    stored = await db.scalar(
+        select(StoredFile).where(
+            StoredFile.school_id == school_id, StoredFile.id == file_id, StoredFile.scan_status == "approved"
+        )
+    )
+    if stored is None:
+        return None
+    path = Path(get_settings().local_storage_root) / "approved" / stored.storage_key
+    raw = await run_in_threadpool(lambda: path.read_bytes() if path.is_file() else None)
+    return await run_in_threadpool(kit.open_logo, raw)
+
+
+async def school_contact(db: AsyncSession, school_id: uuid.UUID) -> str:
+    branding = await db.scalar(
+        select(SchoolSetting.value).where(
+            SchoolSetting.school_id == school_id, SchoolSetting.key == "branding_policy"
+        )
+    )
+    values = [(branding or {}).get(key) for key in ("contact_phone", "contact_email")]
+    return "  •  ".join(str(value) for value in values if value)
+
+
+async def build_letterhead(
+    db: AsyncSession, school_id: uuid.UUID, doc_type: str, header: str, sig: str, logo_url: str | None, wording: str = ""
+) -> designs.Letterhead:
+    school, title = designs.split_header(header, doc_type)
+    signer, role = designs.split_signature(sig)
+    return designs.Letterhead(
+        school=school,
+        title=title,
+        signer=signer,
+        role=role,
+        logo=await load_logo(db, school_id, logo_url),
+        contact=await school_contact(db, school_id),
+        wording=wording.strip(),
+    )
+
+
+async def load_people(
+    db: AsyncSession, school_id: uuid.UUID, students: list[Student]
+) -> dict[uuid.UUID, designs.Person]:
+    """Collect what the designs print about each student: class, dates and parent."""
+    ids = [student.id for student in students]
+    if not ids:
+        return {}
+    people = {
+        student.id: designs.Person(
+            name=student.full_name,
+            ref=student.admission_no,
+            active=student.status not in EXIT_STUDENT_STATUSES,
+            gender=student.gender or "",
+            born=student.date_of_birth,
+        )
+        for student in students
+    }
+    enrolments = await db.execute(
+        select(Enrolment, Section.name, ClassLevel.name, SchoolYear.ends_on)
+        .join(Section, and_(Section.school_id == Enrolment.school_id, Section.id == Enrolment.section_id))
+        .join(ClassLevel, and_(ClassLevel.school_id == Section.school_id, ClassLevel.id == Section.class_level_id))
+        .join(
+            SchoolYear,
+            and_(SchoolYear.school_id == Enrolment.school_id, SchoolYear.id == Enrolment.school_year_id),
+        )
+        .where(Enrolment.school_id == school_id, Enrolment.student_id.in_(ids))
+        # Oldest first and the active one last, so the current class wins.
+        .order_by((Enrolment.status == "active").asc(), Enrolment.starts_on.asc())
+    )
+    for enrolment, section, level, year_end in enrolments:
+        person = people[enrolment.student_id]
+        person.class_name = section if section.lower().startswith(level.lower()) else f"{level} - {section}"
+        person.roll = enrolment.roll_no
+        person.joined = min(filter(None, (person.joined, enrolment.starts_on)))
+        person.left = enrolment.ends_on
+        person.valid_until = year_end
+    links = await db.execute(
+        select(StudentGuardianLink.student_id, StudentGuardianLink.relationship_type, Guardian.full_name)
+        .join(
+            Guardian,
+            and_(Guardian.school_id == StudentGuardianLink.school_id, Guardian.id == StudentGuardianLink.guardian_id),
+        )
+        .where(
+            StudentGuardianLink.school_id == school_id,
+            StudentGuardianLink.student_id.in_(ids),
+            StudentGuardianLink.verification_status == "verified",
+            StudentGuardianLink.revoked_at.is_(None),
+        )
+        .order_by(StudentGuardianLink.created_at.asc())
+    )
+    for student_id, relation, name in links:
+        person = people[student_id]
+        if relation.strip().lower() == "father":
+            person.father = person.father or name
+        else:
+            person.guardian = person.guardian or name
+    return people
+
+
+def _staff_person(staff: StaffProfile) -> designs.Person:
+    return designs.Person(
+        name=staff.full_name,
+        ref=staff.employee_code,
+        staff=True,
+        active=staff.status == "active",
+        designation=staff.designation,
+        qualification=staff.qualification or "",
+        joined=staff.joined_on,
+    )
+
+
+async def _draw(
+    head: designs.Letterhead, doc_type: str, number: str, person: designs.Person, remarks: str = ""
+) -> bytes:
+    # Drawing is CPU work; a thread keeps the server answering during a large batch.
+    return await run_in_threadpool(designs.render, doc_type, replace(head, number=number), person, remarks)
+
+
+async def preview_template(db: AsyncSession, actor: TenantContext, body: s.DocumentDesignPreviewRequest) -> bytes:
+    """Draw the design with made-up details, as a picture. Nothing is saved."""
+    _, _, logo_url, header, sig, wording = await _resolve_template_snapshot(db, actor.school_id, body.doc_type)
+    if body.authorized_signer_name is not None:
+        signer = body.authorized_signer_name.strip()
+        sig = f"{signer} ({body.signature_label})" if signer else body.signature_label
+    head = await build_letterhead(
+        db,
+        actor.school_id,
+        body.doc_type,
+        body.header_text.strip() or header,
+        sig,
+        body.logo_url or logo_url,
+        wording if body.body_wording is None else body.body_wording,
+    )
+    return await run_in_threadpool(lambda: kit.picture(designs.sample(body.doc_type, head)))
 
 
 async def issue_id_card_batch(
@@ -118,6 +270,7 @@ async def issue_id_card_batch(
     tmpl_id, tmpl_ver, logo_url, header, sig, wording = await _resolve_template_snapshot(
         db, sid, "id_card"
     )
+    head = await build_letterhead(db, sid, "id_card", header, sig, logo_url, wording)
     issued: list[IssuedDocument] = []
 
     if body.subject_type == "student":
@@ -143,20 +296,10 @@ async def issue_id_card_batch(
         if body.subject_ids:
             stmt = stmt.where(Student.id.in_(body.subject_ids))
         rows = (await db.execute(stmt.order_by(Enrolment.roll_no.asc(), Student.full_name.asc()))).all()
+        people = await load_people(db, sid, [row[0] for row in rows])
         for student, enr, sec, cls in rows:
             doc_num = f"IDC-{date.today().strftime('%Y%m%d')}-{str(student.id)[:8].upper()}-{uuid.uuid4().hex[:4].upper()}"
-            lines = [
-                f"Header: {header}",
-                f"Logo: {logo_url or 'Default School Crest'}",
-                f"Card No: {doc_num}",
-                f"Student: {student.full_name}",
-                f"Admission No: {student.admission_no}",
-                f"Class / Section: {cls.name} - {sec.name} (Roll {enr.roll_no})",
-                f"Authorized Signature: {sig}",
-            ]
-            if wording:
-                lines.append(wording)
-            pdf = _build_simple_pdf(f"{header} - Student ID Card", lines)
+            pdf = await _draw(head, "id_card", doc_num, people[student.id])
             doc = IssuedDocument(
                 school_id=sid,
                 template_id=tmpl_id,
@@ -183,15 +326,7 @@ async def issue_id_card_batch(
         staff_rows = list(await db.scalars(stmt.order_by(StaffProfile.full_name.asc())))
         for staff in staff_rows:
             doc_num = f"EMP-{date.today().strftime('%Y%m%d')}-{str(staff.id)[:8].upper()}-{uuid.uuid4().hex[:4].upper()}"
-            lines = [
-                f"Header: {header}",
-                f"Logo: {logo_url or 'Default School Crest'}",
-                f"Card No: {doc_num}",
-                f"Employee: {staff.full_name}",
-                f"Code: {staff.employee_code}   Role: {staff.designation}",
-                f"Authorized Signature: {sig}",
-            ]
-            pdf = _build_simple_pdf(f"{header} - Staff ID Card", lines)
+            pdf = await _draw(head, "id_card", doc_num, _staff_person(staff))
             doc = IssuedDocument(
                 school_id=sid,
                 template_id=tmpl_id,
@@ -252,6 +387,7 @@ async def issue_certificate(
                 )
         subject_name = student.full_name
         ref_code = student.admission_no
+        person = (await load_people(db, sid, [student]))[student.id]
     else:
         staff = await db.scalar(
             select(StaffProfile).where(StaffProfile.school_id == sid, StaffProfile.id == body.subject_id)
@@ -260,26 +396,14 @@ async def issue_certificate(
             raise HTTPException(status_code=404, detail="Staff member not found")
         subject_name = staff.full_name
         ref_code = staff.employee_code
+        person = _staff_person(staff)
 
     tmpl_id, tmpl_ver, logo_url, header, sig, wording = await _resolve_template_snapshot(
         db, sid, body.doc_type
     )
     doc_num = f"CERT-{body.doc_type[:4].upper()}-{date.today().strftime('%Y%m%d')}-{uuid.uuid4().hex[:6].upper()}"
-    lines = [
-        f"Header: {header}",
-        f"Logo: {logo_url or 'Default School Crest'}",
-        f"Certificate No: {doc_num}   Template v{tmpl_ver}",
-        f"Type: {body.doc_type.replace('_', ' ').title()}",
-        f"Recipient: {subject_name} ({ref_code})",
-        f"Issued Date: {date.today().isoformat()}",
-        "------------------------------------------------------------------",
-        wording or "This is to certify the record above as verified by the school administration.",
-    ]
-    if body.remarks:
-        lines.append(f"Remarks: {body.remarks}")
-    lines.extend(["------------------------------------------------------------------", f"Authorized Signature: {sig}"])
-
-    pdf = _build_simple_pdf(f"{header} - {body.doc_type.replace('_', ' ').title()}", lines)
+    head = await build_letterhead(db, sid, body.doc_type, header, sig, logo_url, wording)
+    pdf = await _draw(head, body.doc_type, doc_num, person, body.remarks)
     doc = IssuedDocument(
         school_id=sid,
         template_id=tmpl_id,
@@ -377,9 +501,11 @@ async def run_resumable_bulk_batch(
         db.add(batch)
         await db.flush()
 
-    tmpl_id, tmpl_ver, logo_url, header, sig, _ = await _resolve_template_snapshot(
+    tmpl_id, tmpl_ver, logo_url, header, sig, wording = await _resolve_template_snapshot(
         db, sid, body.doc_type
     )
+    head = await build_letterhead(db, sid, body.doc_type, header, sig, logo_url, wording)
+    people = await load_people(db, sid, [row[0] for row in rows])
     newly_issued = 0
     for student, enr, sec in rows:
         doc_num = f"BLK-{body.batch_key}-{str(student.id)[:8].upper()}"
@@ -390,15 +516,7 @@ async def run_resumable_bulk_batch(
         )
         if exists is not None:
             continue
-        pdf = _build_simple_pdf(
-            f"{header} - {body.doc_type.replace('_', ' ').title()}",
-            [
-                f"Document No: {doc_num}",
-                f"Student: {student.full_name} ({student.admission_no})",
-                f"Section: {sec.name} (Roll {enr.roll_no})",
-                f"Authorized Signature: {sig}",
-            ],
-        )
+        pdf = await _draw(head, body.doc_type, doc_num, people[student.id])
         db.add(
             IssuedDocument(
                 school_id=sid,
