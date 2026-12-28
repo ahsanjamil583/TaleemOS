@@ -65,7 +65,11 @@ def test_long_urdu_and_markup_text_is_only_text(doc_type) -> None:
         else:
             pdf = designs.render(doc_type, letter, person, name * 3)
             assert pages(pdf) == (2 if doc_type == "id_card" else 1)
-        assert b"/URI" not in pdf
+        assert all(
+            "/URI" not in str(annot.get_object())
+            for page in PdfReader(io.BytesIO(pdf)).pages
+            for annot in (page.get("/Annots") or [])
+        )
 
 
 def test_long_tables_go_on_to_more_pages_without_losing_rows() -> None:
