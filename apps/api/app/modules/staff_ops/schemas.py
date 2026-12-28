@@ -14,6 +14,16 @@ class StaffAttendanceCreate(BaseModel):
     check_in_at: datetime | None = None
 
 
+class StaffAttendanceMark(BaseModel):
+    staff_id: uuid.UUID
+    status: Literal["present", "late", "absent", "on_leave"]
+
+
+class StaffAttendanceBulk(BaseModel):
+    attendance_date: date
+    entries: list[StaffAttendanceMark] = Field(min_length=1, max_length=1000)
+
+
 class StaffAttendanceCorrectRequest(BaseModel):
     status: Literal["present", "late", "absent", "on_leave"]
     reason: str = Field(min_length=3, max_length=300)
@@ -29,6 +39,22 @@ class StaffAttendanceOut(BaseModel):
     correction_reason: str | None
     corrected_by_user_id: uuid.UUID | None
     corrected_at: datetime | None
+
+
+class StaffDayRow(BaseModel):
+    staff_id: uuid.UUID
+    full_name: str
+    designation: str
+    # What really happened. None until someone marks it.
+    record: StaffAttendanceOut | None
+    # Approved leave covering this day, which is a plan and not attendance.
+    leave_type: str | None
+
+
+class StaffDayOut(BaseModel):
+    today: date
+    attendance_date: date
+    rows: list[StaffDayRow]
 
 
 class StaffLeaveBalanceOut(BaseModel):
@@ -80,6 +106,17 @@ class StaffLeaveRequestOut(BaseModel):
 class MyLeaveRequestOut(StaffLeaveRequestOut):
     # Who decides, what they said and whether it can be sent again. None without an approval rule.
     approval: ApprovalRequestSummary | None
+
+
+class StaffLeaveRow(MyLeaveRequestOut):
+    staff_name: str
+
+
+class StaffBalancesRow(BaseModel):
+    staff_id: uuid.UUID
+    full_name: str
+    designation: str
+    balances: list[MyLeaveBalance]
 
 
 class MyLeaveOut(BaseModel):

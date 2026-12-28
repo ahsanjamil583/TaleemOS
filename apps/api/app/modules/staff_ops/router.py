@@ -25,6 +25,24 @@ async def record_staff_attendance(
     return row
 
 
+@router.get("/attendance/day", response_model=s.StaffDayOut)
+async def get_staff_day(
+    attendance_date: date | None = None,
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("staff.read")),
+):
+    db, actor = tenant_db
+    return await service.staff_day(db, actor, attendance_date)
+
+
+@router.post("/attendance/bulk", response_model=list[s.StaffAttendanceOut])
+async def mark_staff_attendance(
+    body: s.StaffAttendanceBulk,
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("staff.manage")),
+):
+    db, actor = tenant_db
+    return await service.mark_staff_attendance(db, actor, body.attendance_date, body.entries)
+
+
 @router.post("/attendance/{record_id}/correct", response_model=s.StaffAttendanceOut)
 async def correct_staff_attendance(
     record_id: uuid.UUID,
@@ -43,18 +61,21 @@ async def list_staff_attendance(
     tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("staff.read")),
 ):
     db, actor = tenant_db
-    return await service.list_staff_attendance(db, actor.school_id, attendance_date=attendance_date)
+    return await service.list_staff_attendance(db, actor, attendance_date=attendance_date)
 
 
 @router.get("/leave-balances", response_model=s.StaffLeaveBalanceOut)
 async def get_leave_balance(
     staff_id: uuid.UUID,
     leave_type: str = "casual",
-    year: int = 2026,
+    year: int | None = None,
     tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("staff.read")),
 ):
     db, actor = tenant_db
-    bal = await service.get_or_init_leave_balance(db, actor.school_id, staff_id, leave_type, year)
+    await service.require_staff(db, actor, staff_id, "staff.read")
+    bal = await service.get_or_init_leave_balance(
+        db, actor.school_id, staff_id, leave_type, year or date.today().year
+    )
     await db.commit()
     return s.StaffLeaveBalanceOut(
         id=bal.id,
@@ -65,6 +86,15 @@ async def get_leave_balance(
         used_days=bal.used_days,
         remaining_days=max(0, bal.allocated_days - bal.used_days),
     )
+
+
+@router.get("/leave-balances/all", response_model=list[s.StaffBalancesRow])
+async def list_leave_balances(
+    year: int | None = None,
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("staff.read")),
+):
+    db, actor = tenant_db
+    return await service.staff_balances(db, actor, year or date.today().year)
 
 
 @router.get("/my-leave", response_model=s.MyLeaveOut, operation_id="getMyLeave")
@@ -98,17 +128,18 @@ async def submit_leave_request(
     tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("staff.manage")),
 ):
     db, actor = tenant_db
+    await service.require_staff(db, actor, body.staff_id, "staff.manage")
     row = await service.submit_leave_request(db, actor, body)
     await db.commit()
     return row
 
 
-@router.get("/leave-requests", response_model=list[s.StaffLeaveRequestOut])
+@router.get("/leave-requests", response_model=list[s.StaffLeaveRow])
 async def list_leave_requests(
     tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("staff.read")),
 ):
     db, actor = tenant_db
-    return await service.list_leave_requests(db, actor.school_id)
+    return await service.list_leave_requests(db, actor)
 
 
 @router.post("/leave-requests/{request_id}/approve", response_model=s.StaffLeaveRequestOut)
@@ -117,9 +148,10 @@ async def approve_leave_request(
     tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("staff.manage")),
 ):
     db, actor = tenant_db
+    leave = await service.get_leave_request(db, actor.school_id, request_id)
+    await service.require_staff(db, actor, leave.staff_id, "staff.manage")
     if not await decide_record(db, actor, "staff_leave_request", request_id, True):
         # No approval rule: the school's managers decide, but never on their own leave.
-        leave = await service.get_leave_request(db, actor.school_id, request_id)
         if leave.staff_id in await own_staff_ids(db, actor):
             raise HTTPException(403, "This is your own leave, so someone else must approve it")
         await service.approve_leave_request(db, actor, request_id)
@@ -134,6 +166,8 @@ async def cancel_leave_request(
     tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("staff.manage")),
 ):
     db, actor = tenant_db
+    leave = await service.get_leave_request(db, actor.school_id, request_id)
+    await service.require_staff(db, actor, leave.staff_id, "staff.manage")
     row = await service.cancel_leave_request(db, actor, request_id)
     await db.commit()
     return row

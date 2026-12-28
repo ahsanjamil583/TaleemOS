@@ -617,6 +617,48 @@ export interface CoverAssignmentOut {
   timetable_slot_id: string;
 }
 
+export interface CoverDayOut {
+  cover_date: string;
+  lessons: Array<CoverLesson>;
+  today: string;
+}
+
+export interface CoverLesson {
+  class_name: string;
+  cover_id: string | null;
+  ends_at: string;
+  free: Array<CoverPerson>;
+  period_label: string;
+  reason: string;
+  starts_at: string;
+  subject_name: string;
+  substitute_name: string | null;
+  teacher_name: string;
+  timetable_slot_id: string;
+}
+
+export interface CoverPerson {
+  designation: string;
+  full_name: string;
+  id: string;
+}
+
+export interface CoverRow {
+  absent_name: string;
+  absent_staff_id: string;
+  access_expires_at: string;
+  class_name: string;
+  cover_date: string;
+  id: string;
+  period_label: string;
+  school_id: string;
+  status: string;
+  subject_name: string;
+  substitute_name: string;
+  substitute_staff_id: string;
+  timetable_slot_id: string;
+}
+
 export interface CustomFormCreate {
   fields: Array<FormFieldSpec>;
   form_key: string;
@@ -3014,6 +3056,11 @@ export interface SetupStepStatus {
   label: string;
 }
 
+export interface StaffAttendanceBulk {
+  attendance_date: string;
+  entries: Array<StaffAttendanceMark>;
+}
+
 export interface StaffAttendanceCorrectRequest {
   reason: string;
   status: "present" | "late" | "absent" | "on_leave";
@@ -3022,6 +3069,11 @@ export interface StaffAttendanceCorrectRequest {
 export interface StaffAttendanceCreate {
   attendance_date: string;
   check_in_at?: string | null;
+  staff_id: string;
+  status: "present" | "late" | "absent" | "on_leave";
+}
+
+export interface StaffAttendanceMark {
   staff_id: string;
   status: "present" | "late" | "absent" | "on_leave";
 }
@@ -3036,6 +3088,27 @@ export interface StaffAttendanceOut {
   school_id: string;
   staff_id: string;
   status: string;
+}
+
+export interface StaffBalancesRow {
+  balances: Array<MyLeaveBalance>;
+  designation: string;
+  full_name: string;
+  staff_id: string;
+}
+
+export interface StaffDayOut {
+  attendance_date: string;
+  rows: Array<StaffDayRow>;
+  today: string;
+}
+
+export interface StaffDayRow {
+  designation: string;
+  full_name: string;
+  leave_type: string | null;
+  record: StaffAttendanceOut | null;
+  staff_id: string;
 }
 
 export interface StaffDirectoryItem {
@@ -3119,6 +3192,21 @@ export interface StaffLeaveRequestOut {
   reason: string;
   school_id: string;
   staff_id: string;
+  start_date: string;
+  status: string;
+}
+
+export interface StaffLeaveRow {
+  approval: ApprovalRequestSummary | null;
+  created_at: string;
+  days_count: number;
+  end_date: string;
+  id: string;
+  leave_type: string;
+  reason: string;
+  school_id: string;
+  staff_id: string;
+  staff_name: string;
   start_date: string;
   status: string;
 }

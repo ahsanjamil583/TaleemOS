@@ -232,7 +232,7 @@ async def test_discounts_leave_and_expiry(world, office) -> None:  # noqa: F811
         listed = await d.send(office.c, "GET", "/finance/concessions")
         assert {c["amount_paisa"]: c["status"] for c in listed} == {50_000: "approved", 90_000: "approved"}
 
-        # Staff leave: no longer lost, refused leave changes nothing, approved leave marks attendance.
+        # Staff leave: no longer lost, refused leave changes nothing, approved leave is shown but is not attendance.
         ask = {"staff_id": d.ids["t1"], "leave_type": "casual", "start_date": str(TODAY), "end_date": str(TODAY), "reason": "Unwell"}  # fmt: skip
         await d.send(office.c, "POST", "/staff-ops/leave-requests", ask)
         await d.send(office.c, "POST", "/staff-ops/leave-requests", ask, 409)
@@ -244,7 +244,9 @@ async def test_discounts_leave_and_expiry(world, office) -> None:  # noqa: F811
         await d.send(office.c, "POST", f"/staff-ops/leave-requests/{again['id']}/approve", status=403)
         ok = await d.send(principal, "POST", f"/staff-ops/leave-requests/{again['id']}/approve")
         assert ok["status"] == "approved"
-        assert (await d.send(office.c, "GET", "/staff-ops/attendance"))[0]["status"] == "on_leave"
+        assert await d.send(office.c, "GET", "/staff-ops/attendance") == []
+        day = await d.send(office.c, "GET", "/staff-ops/attendance/day")
+        assert {r["full_name"]: r["leave_type"] for r in day["rows"]}["Teacher t1"] == "casual"
         gone = await d.send(office.c, "POST", "/staff-ops/leave-requests", {**ask, "start_date": str(TODAY + timedelta(2)), "end_date": str(TODAY + timedelta(2))})  # fmt: skip
         await d.send(office.c, "POST", f"/staff-ops/leave-requests/{gone['id']}/cancel")
         assert {r["target_id"]: r["status"] for r in await d.requests(principal, "leave")}[gone["id"]] == "cancelled"

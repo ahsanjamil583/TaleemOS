@@ -3569,6 +3569,223 @@
         "title": "CoverAssignmentOut",
         "type": "object"
       },
+      "CoverDayOut": {
+        "properties": {
+          "cover_date": {
+            "format": "date",
+            "title": "Cover Date",
+            "type": "string"
+          },
+          "lessons": {
+            "items": {
+              "$ref": "#/components/schemas/CoverLesson"
+            },
+            "title": "Lessons",
+            "type": "array"
+          },
+          "today": {
+            "format": "date",
+            "title": "Today",
+            "type": "string"
+          }
+        },
+        "required": [
+          "today",
+          "cover_date",
+          "lessons"
+        ],
+        "title": "CoverDayOut",
+        "type": "object"
+      },
+      "CoverLesson": {
+        "description": "A lesson whose teacher is away that day, and who could take it.",
+        "properties": {
+          "class_name": {
+            "title": "Class Name",
+            "type": "string"
+          },
+          "cover_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Id"
+          },
+          "ends_at": {
+            "format": "time",
+            "title": "Ends At",
+            "type": "string"
+          },
+          "free": {
+            "items": {
+              "$ref": "#/components/schemas/CoverPerson"
+            },
+            "title": "Free",
+            "type": "array"
+          },
+          "period_label": {
+            "title": "Period Label",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "starts_at": {
+            "format": "time",
+            "title": "Starts At",
+            "type": "string"
+          },
+          "subject_name": {
+            "title": "Subject Name",
+            "type": "string"
+          },
+          "substitute_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Substitute Name"
+          },
+          "teacher_name": {
+            "title": "Teacher Name",
+            "type": "string"
+          },
+          "timetable_slot_id": {
+            "format": "uuid",
+            "title": "Timetable Slot Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "timetable_slot_id",
+          "period_label",
+          "starts_at",
+          "ends_at",
+          "class_name",
+          "subject_name",
+          "teacher_name",
+          "reason",
+          "cover_id",
+          "substitute_name",
+          "free"
+        ],
+        "title": "CoverLesson",
+        "type": "object"
+      },
+      "CoverPerson": {
+        "properties": {
+          "designation": {
+            "title": "Designation",
+            "type": "string"
+          },
+          "full_name": {
+            "title": "Full Name",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "full_name",
+          "designation"
+        ],
+        "title": "CoverPerson",
+        "type": "object"
+      },
+      "CoverRow": {
+        "properties": {
+          "absent_name": {
+            "title": "Absent Name",
+            "type": "string"
+          },
+          "absent_staff_id": {
+            "format": "uuid",
+            "title": "Absent Staff Id",
+            "type": "string"
+          },
+          "access_expires_at": {
+            "format": "date-time",
+            "title": "Access Expires At",
+            "type": "string"
+          },
+          "class_name": {
+            "title": "Class Name",
+            "type": "string"
+          },
+          "cover_date": {
+            "format": "date",
+            "title": "Cover Date",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "period_label": {
+            "title": "Period Label",
+            "type": "string"
+          },
+          "school_id": {
+            "format": "uuid",
+            "title": "School Id",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "subject_name": {
+            "title": "Subject Name",
+            "type": "string"
+          },
+          "substitute_name": {
+            "title": "Substitute Name",
+            "type": "string"
+          },
+          "substitute_staff_id": {
+            "format": "uuid",
+            "title": "Substitute Staff Id",
+            "type": "string"
+          },
+          "timetable_slot_id": {
+            "format": "uuid",
+            "title": "Timetable Slot Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "school_id",
+          "timetable_slot_id",
+          "cover_date",
+          "absent_staff_id",
+          "substitute_staff_id",
+          "status",
+          "access_expires_at",
+          "period_label",
+          "class_name",
+          "subject_name",
+          "absent_name",
+          "substitute_name"
+        ],
+        "title": "CoverRow",
+        "type": "object"
+      },
       "CustomFormCreate": {
         "properties": {
           "fields": {
@@ -16906,6 +17123,30 @@
         "title": "SetupStepStatus",
         "type": "object"
       },
+      "StaffAttendanceBulk": {
+        "properties": {
+          "attendance_date": {
+            "format": "date",
+            "title": "Attendance Date",
+            "type": "string"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/StaffAttendanceMark"
+            },
+            "maxItems": 1000,
+            "minItems": 1,
+            "title": "Entries",
+            "type": "array"
+          }
+        },
+        "required": [
+          "attendance_date",
+          "entries"
+        ],
+        "title": "StaffAttendanceBulk",
+        "type": "object"
+      },
       "StaffAttendanceCorrectRequest": {
         "properties": {
           "reason": {
@@ -16973,6 +17214,31 @@
           "status"
         ],
         "title": "StaffAttendanceCreate",
+        "type": "object"
+      },
+      "StaffAttendanceMark": {
+        "properties": {
+          "staff_id": {
+            "format": "uuid",
+            "title": "Staff Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "present",
+              "late",
+              "absent",
+              "on_leave"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "staff_id",
+          "status"
+        ],
+        "title": "StaffAttendanceMark",
         "type": "object"
       },
       "StaffAttendanceOut": {
@@ -17061,6 +17327,113 @@
           "corrected_at"
         ],
         "title": "StaffAttendanceOut",
+        "type": "object"
+      },
+      "StaffBalancesRow": {
+        "properties": {
+          "balances": {
+            "items": {
+              "$ref": "#/components/schemas/MyLeaveBalance"
+            },
+            "title": "Balances",
+            "type": "array"
+          },
+          "designation": {
+            "title": "Designation",
+            "type": "string"
+          },
+          "full_name": {
+            "title": "Full Name",
+            "type": "string"
+          },
+          "staff_id": {
+            "format": "uuid",
+            "title": "Staff Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "staff_id",
+          "full_name",
+          "designation",
+          "balances"
+        ],
+        "title": "StaffBalancesRow",
+        "type": "object"
+      },
+      "StaffDayOut": {
+        "properties": {
+          "attendance_date": {
+            "format": "date",
+            "title": "Attendance Date",
+            "type": "string"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/StaffDayRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "today": {
+            "format": "date",
+            "title": "Today",
+            "type": "string"
+          }
+        },
+        "required": [
+          "today",
+          "attendance_date",
+          "rows"
+        ],
+        "title": "StaffDayOut",
+        "type": "object"
+      },
+      "StaffDayRow": {
+        "properties": {
+          "designation": {
+            "title": "Designation",
+            "type": "string"
+          },
+          "full_name": {
+            "title": "Full Name",
+            "type": "string"
+          },
+          "leave_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Leave Type"
+          },
+          "record": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StaffAttendanceOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "staff_id": {
+            "format": "uuid",
+            "title": "Staff Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "staff_id",
+          "full_name",
+          "designation",
+          "record",
+          "leave_type"
+        ],
+        "title": "StaffDayRow",
         "type": "object"
       },
       "StaffDirectoryItem": {
@@ -17528,6 +17901,86 @@
           "created_at"
         ],
         "title": "StaffLeaveRequestOut",
+        "type": "object"
+      },
+      "StaffLeaveRow": {
+        "properties": {
+          "approval": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ApprovalRequestSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "days_count": {
+            "title": "Days Count",
+            "type": "integer"
+          },
+          "end_date": {
+            "format": "date",
+            "title": "End Date",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "leave_type": {
+            "title": "Leave Type",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "school_id": {
+            "format": "uuid",
+            "title": "School Id",
+            "type": "string"
+          },
+          "staff_id": {
+            "format": "uuid",
+            "title": "Staff Id",
+            "type": "string"
+          },
+          "staff_name": {
+            "title": "Staff Name",
+            "type": "string"
+          },
+          "start_date": {
+            "format": "date",
+            "title": "Start Date",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "school_id",
+          "staff_id",
+          "leave_type",
+          "start_date",
+          "end_date",
+          "days_count",
+          "reason",
+          "status",
+          "created_at",
+          "approval",
+          "staff_name"
+        ],
+        "title": "StaffLeaveRow",
         "type": "object"
       },
       "StaffMembershipSummary": {
@@ -39699,6 +40152,127 @@
         ]
       }
     },
+    "/api/v1/schools/{school_id}/staff-ops/attendance/bulk": {
+      "post": {
+        "operationId": "mark_staff_attendance_api_v1_schools__school_id__staff_ops_attendance_bulk_post",
+        "parameters": [
+          {
+            "description": "Candidate school identifier",
+            "in": "path",
+            "name": "school_id",
+            "required": true,
+            "schema": {
+              "description": "Candidate school identifier",
+              "format": "uuid",
+              "title": "School Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffAttendanceBulk"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/StaffAttendanceOut"
+                  },
+                  "title": "Response Mark Staff Attendance Api V1 Schools  School Id  Staff Ops Attendance Bulk Post",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Mark Staff Attendance",
+        "tags": [
+          "staff-ops"
+        ]
+      }
+    },
+    "/api/v1/schools/{school_id}/staff-ops/attendance/day": {
+      "get": {
+        "operationId": "get_staff_day_api_v1_schools__school_id__staff_ops_attendance_day_get",
+        "parameters": [
+          {
+            "description": "Candidate school identifier",
+            "in": "path",
+            "name": "school_id",
+            "required": true,
+            "schema": {
+              "description": "Candidate school identifier",
+              "format": "uuid",
+              "title": "School Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "attendance_date",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Attendance Date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffDayOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Staff Day",
+        "tags": [
+          "staff-ops"
+        ]
+      }
+    },
     "/api/v1/schools/{school_id}/staff-ops/attendance/{record_id}/correct": {
       "post": {
         "operationId": "correct_staff_attendance_api_v1_schools__school_id__staff_ops_attendance__record_id__correct_post",
@@ -39805,9 +40379,15 @@
             "name": "year",
             "required": false,
             "schema": {
-              "default": 2026,
-              "title": "Year",
-              "type": "integer"
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Year"
             }
           }
         ],
@@ -39839,6 +40419,71 @@
         ]
       }
     },
+    "/api/v1/schools/{school_id}/staff-ops/leave-balances/all": {
+      "get": {
+        "operationId": "list_leave_balances_api_v1_schools__school_id__staff_ops_leave_balances_all_get",
+        "parameters": [
+          {
+            "description": "Candidate school identifier",
+            "in": "path",
+            "name": "school_id",
+            "required": true,
+            "schema": {
+              "description": "Candidate school identifier",
+              "format": "uuid",
+              "title": "School Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "year",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Year"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/StaffBalancesRow"
+                  },
+                  "title": "Response List Leave Balances Api V1 Schools  School Id  Staff Ops Leave Balances All Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Leave Balances",
+        "tags": [
+          "staff-ops"
+        ]
+      }
+    },
     "/api/v1/schools/{school_id}/staff-ops/leave-requests": {
       "get": {
         "operationId": "list_leave_requests_api_v1_schools__school_id__staff_ops_leave_requests_get",
@@ -39862,7 +40507,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/StaffLeaveRequestOut"
+                    "$ref": "#/components/schemas/StaffLeaveRow"
                   },
                   "title": "Response List Leave Requests Api V1 Schools  School Id  Staff Ops Leave Requests Get",
                   "type": "array"
@@ -41204,6 +41849,23 @@
               "title": "School Id",
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "from_date",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From Date"
+            }
           }
         ],
         "responses": {
@@ -41212,7 +41874,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/CoverAssignmentOut"
+                    "$ref": "#/components/schemas/CoverRow"
                   },
                   "title": "Response List Covers Api V1 Schools  School Id  Timetable Covers Get",
                   "type": "array"
@@ -41286,6 +41948,68 @@
           }
         },
         "summary": "Assign Cover",
+        "tags": [
+          "timetable"
+        ]
+      }
+    },
+    "/api/v1/schools/{school_id}/timetable/covers/day": {
+      "get": {
+        "operationId": "get_cover_day_api_v1_schools__school_id__timetable_covers_day_get",
+        "parameters": [
+          {
+            "description": "Candidate school identifier",
+            "in": "path",
+            "name": "school_id",
+            "required": true,
+            "schema": {
+              "description": "Candidate school identifier",
+              "format": "uuid",
+              "title": "School Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cover_date",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cover Date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoverDayOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Cover Day",
         "tags": [
           "timetable"
         ]

@@ -117,6 +117,42 @@ class CoverAssignmentOut(BaseModel):
     access_expires_at: datetime
 
 
+class CoverRow(CoverAssignmentOut):
+    period_label: str
+    class_name: str
+    subject_name: str
+    absent_name: str
+    substitute_name: str
+
+
+class CoverPerson(BaseModel):
+    id: uuid.UUID
+    full_name: str
+    designation: str
+
+
+class CoverLesson(BaseModel):
+    """A lesson whose teacher is away that day, and who could take it."""
+
+    timetable_slot_id: uuid.UUID
+    period_label: str
+    starts_at: time
+    ends_at: time
+    class_name: str
+    subject_name: str
+    teacher_name: str
+    reason: str
+    cover_id: uuid.UUID | None
+    substitute_name: str | None
+    free: list[CoverPerson]
+
+
+class CoverDayOut(BaseModel):
+    today: date
+    cover_date: date
+    lessons: list[CoverLesson]
+
+
 class TeachingLoadRequirement(BaseModel):
     section_id: uuid.UUID
     subject_id: uuid.UUID

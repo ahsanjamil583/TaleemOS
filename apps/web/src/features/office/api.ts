@@ -9,6 +9,16 @@ import type {
   ApprovalSetupOut,
   MyLeaveCreate,
   MyLeaveOut,
+  CoverAssignmentOut,
+  CoverAssignRequest,
+  CoverDayOut,
+  CoverRow,
+  StaffAttendanceBulk,
+  StaffAttendanceCorrectRequest,
+  StaffAttendanceOut,
+  StaffBalancesRow,
+  StaffDayOut,
+  StaffLeaveRow,
   ApproverRole,
   ApprovalPolicyCreateRequest,
   ApprovalPolicySummary,
@@ -1458,14 +1468,6 @@ export function runSchoolCoreGate(schoolId: string): Promise<SchoolCoreGateRespo
 
 // --- Staff Ops, Timetable & Cover (T41, T42) ---
 
-export interface StaffAttendanceSummary {
-  id: string;
-  staff_id: string;
-  attendance_date: string;
-  status: string;
-  correction_reason: string | null;
-}
-
 export interface StaffLeaveRequestSummary {
   id: string;
   staff_id: string;
@@ -1489,32 +1491,34 @@ export interface TimetableSlotSummary {
   status: string;
 }
 
-export interface CoverAssignmentSummary {
-  id: string;
-  timetable_slot_id: string;
-  cover_date: string;
-  absent_staff_id: string;
-  substitute_staff_id: string;
-  status: string;
-  access_expires_at: string;
+export function getStaffDay(schoolId: string, day: string): Promise<StaffDayOut> {
+  return apiRequest<StaffDayOut>(`/schools/${schoolId}/staff-ops/attendance/day?attendance_date=${day}`);
 }
 
-export function listStaffAttendance(schoolId: string): Promise<StaffAttendanceSummary[]> {
-  return apiRequest<StaffAttendanceSummary[]>(`/schools/${schoolId}/staff-ops/attendance`);
-}
-
-export function recordStaffAttendance(
-  schoolId: string,
-  payload: { staff_id: string; attendance_date: string; status: "present" | "late" | "absent" | "on_leave" }
-): Promise<StaffAttendanceSummary> {
-  return apiRequest<StaffAttendanceSummary>(`/schools/${schoolId}/staff-ops/attendance`, {
+export function markStaffAttendance(schoolId: string, payload: StaffAttendanceBulk): Promise<StaffAttendanceOut[]> {
+  return apiRequest<StaffAttendanceOut[]>(`/schools/${schoolId}/staff-ops/attendance/bulk`, {
     method: "POST",
     body: JSON.stringify(payload),
   });
 }
 
-export function listStaffLeaveRequests(schoolId: string): Promise<StaffLeaveRequestSummary[]> {
-  return apiRequest<StaffLeaveRequestSummary[]>(`/schools/${schoolId}/staff-ops/leave-requests`);
+export function correctStaffAttendance(
+  schoolId: string,
+  recordId: string,
+  payload: StaffAttendanceCorrectRequest
+): Promise<StaffAttendanceOut> {
+  return apiRequest<StaffAttendanceOut>(`/schools/${schoolId}/staff-ops/attendance/${recordId}/correct`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function listStaffLeaveRequests(schoolId: string): Promise<StaffLeaveRow[]> {
+  return apiRequest<StaffLeaveRow[]>(`/schools/${schoolId}/staff-ops/leave-requests`);
+}
+
+export function listStaffBalances(schoolId: string, year: number): Promise<StaffBalancesRow[]> {
+  return apiRequest<StaffBalancesRow[]>(`/schools/${schoolId}/staff-ops/leave-balances/all?year=${year}`);
 }
 
 export type LeaveType = MyLeaveCreate["leave_type"] & string;
@@ -1540,15 +1544,23 @@ export function listTimetableSlots(schoolId: string): Promise<TimetableSlotSumma
   return apiRequest<TimetableSlotSummary[]>(`/schools/${schoolId}/timetable/slots`);
 }
 
-export function listCoverAssignments(schoolId: string): Promise<CoverAssignmentSummary[]> {
-  return apiRequest<CoverAssignmentSummary[]>(`/schools/${schoolId}/timetable/covers`);
+export function getCoverDay(schoolId: string, day: string): Promise<CoverDayOut> {
+  return apiRequest<CoverDayOut>(`/schools/${schoolId}/timetable/covers/day?cover_date=${day}`);
 }
 
-export function cancelCoverAssignment(
-  schoolId: string,
-  coverId: string
-): Promise<CoverAssignmentSummary> {
-  return apiRequest<CoverAssignmentSummary>(`/schools/${schoolId}/timetable/covers/${coverId}/cancel`, {
+export function listCovers(schoolId: string, from: string): Promise<CoverRow[]> {
+  return apiRequest<CoverRow[]>(`/schools/${schoolId}/timetable/covers?from_date=${from}`);
+}
+
+export function assignCover(schoolId: string, payload: CoverAssignRequest): Promise<CoverAssignmentOut> {
+  return apiRequest<CoverAssignmentOut>(`/schools/${schoolId}/timetable/covers`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function cancelCoverAssignment(schoolId: string, coverId: string): Promise<CoverAssignmentOut> {
+  return apiRequest<CoverAssignmentOut>(`/schools/${schoolId}/timetable/covers/${coverId}/cancel`, {
     method: "POST",
   });
 }

@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.tenancy import TenantContext, get_tenant_db
-from app.modules.tenancy.models import Membership, Role, RoleGrant, RolePermission, User
+from app.modules.tenancy.models import Campus, Membership, Role, RoleGrant, RolePermission, User
 from app.core.entitlements import get_school_entitlements
 
 
@@ -136,6 +136,17 @@ async def has_permission(
         require_school_wide=require_school_wide,
     )
     return action in perms
+
+
+async def campuses_in_scope(session: AsyncSession, tenant: TenantContext, action: str) -> set[uuid.UUID] | None:
+    """The campuses where this person holds `action`. None means the whole school."""
+    if await has_permission(session, tenant, action, require_school_wide=True):
+        return None
+    return {
+        campus
+        for campus in await session.scalars(select(Campus.id).where(Campus.school_id == tenant.school_id))
+        if await has_permission(session, tenant, action, campus_id=campus)
+    }
 
 
 def assert_can_delegate_permissions(

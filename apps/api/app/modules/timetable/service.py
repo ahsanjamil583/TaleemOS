@@ -5,12 +5,14 @@ from fastapi import HTTPException
 from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.core.audit import record_audit_event
-from app.core.policy import has_permission
+from app.core.policy import campuses_in_scope, has_permission
 from app.core.tenancy import TenantContext
 from app.modules.setup.models import ClassLevel, Section, Subject
 from app.modules.staff.models import StaffProfile
+from app.modules.staff_ops.service import away_on
 from app.modules.tenancy.models import SchoolYear
 from app.modules.students.models import school_day
 from app.modules.timetable import schemas as s
@@ -393,32 +395,137 @@ async def list_timetable_slots(db: AsyncSession, school_id: uuid.UUID) -> list[T
     )
 
 
+def _taught_on(school_id: uuid.UUID, day: date):
+    """Limits a TimetableSlot query to the lessons that really take place that day."""
+    return (
+        TimetableSlot.school_id == school_id,
+        TimetableSlot.status == "published",
+        TimetableSlot.day_of_week == day.isoweekday(),
+        TimetableSlot.effective_from <= day,
+        or_(TimetableSlot.effective_to.is_(None), TimetableSlot.effective_to >= day),
+    )
+
+
+async def _busy_on(db: AsyncSession, school_id: uuid.UUID, day: date) -> set[tuple[uuid.UUID, uuid.UUID]]:
+    """Every (period, teacher) already taken that day, by a lesson of their own or by cover."""
+    own = await db.execute(select(TimetableSlot.period_id, TimetableSlot.staff_id).where(*_taught_on(school_id, day)))
+    covering = await db.execute(
+        select(TimetableSlot.period_id, CoverAssignment.substitute_staff_id)
+        .join(TimetableSlot, TimetableSlot.id == CoverAssignment.timetable_slot_id)
+        .where(
+            CoverAssignment.school_id == school_id,
+            CoverAssignment.cover_date == day,
+            CoverAssignment.status == "active",
+        )
+    )
+    return {(period, staff) for rows in (own, covering) for period, staff in rows}
+
+
+async def cover_day(db: AsyncSession, actor: TenantContext, day: date | None) -> s.CoverDayOut:
+    """The lessons of everyone away that day, each with its substitute or the teachers who are free."""
+    sid = actor.school_id
+    today = await db.scalar(select(school_day(sid)))
+    day = day or today
+    away = await away_on(db, sid, day)
+    stmt = (
+        select(TimetableSlot, SchoolPeriod, ClassLevel.name, Section, Subject.name, StaffProfile.full_name)
+        .join(SchoolPeriod, SchoolPeriod.id == TimetableSlot.period_id)
+        .join(Section, Section.id == TimetableSlot.section_id)
+        .join(ClassLevel, ClassLevel.id == Section.class_level_id)
+        .join(Subject, Subject.id == TimetableSlot.subject_id)
+        .join(StaffProfile, StaffProfile.id == TimetableSlot.staff_id)
+        .where(*_taught_on(sid, day), TimetableSlot.staff_id.in_(list(away)))
+        .order_by(SchoolPeriod.starts_at, StaffProfile.full_name)
+    )
+    campuses = await campuses_in_scope(db, actor, "staff.read")
+    if campuses is not None:
+        stmt = stmt.where(Section.campus_id.in_(campuses))
+    busy = await _busy_on(db, sid, day)
+    people = list(
+        await db.scalars(
+            select(StaffProfile)
+            .where(StaffProfile.school_id == sid, StaffProfile.status == "active")
+            .order_by(StaffProfile.full_name, StaffProfile.id)
+        )
+    )
+    covers = {
+        slot_id: (cover_id, name)
+        for slot_id, cover_id, name in await db.execute(
+            select(CoverAssignment.timetable_slot_id, CoverAssignment.id, StaffProfile.full_name)
+            .join(StaffProfile, StaffProfile.id == CoverAssignment.substitute_staff_id)
+            .where(
+                CoverAssignment.school_id == sid,
+                CoverAssignment.cover_date == day,
+                CoverAssignment.status == "active",
+            )
+        )
+    }
+    lessons = []
+    for slot, period, class_name, section, subject_name, teacher_name in await db.execute(stmt):
+        cover_id, substitute = covers.get(slot.id, (None, None))
+        lessons.append(
+            s.CoverLesson(
+                timetable_slot_id=slot.id,
+                period_label=period.label,
+                starts_at=period.starts_at,
+                ends_at=period.ends_at,
+                class_name=f"{class_name} - {section.name}",
+                subject_name=subject_name,
+                teacher_name=teacher_name,
+                reason=away[slot.staff_id],
+                cover_id=cover_id,
+                substitute_name=substitute,
+                free=[
+                    s.CoverPerson(id=p.id, full_name=p.full_name, designation=p.designation)
+                    for p in people
+                    if cover_id is None
+                    and p.id not in away
+                    and (slot.period_id, p.id) not in busy
+                    and p.campus_id in (None, section.campus_id)
+                ],
+            )
+        )
+    return s.CoverDayOut(today=today, cover_date=day, lessons=lessons)
+
+
+async def _require_cover_campus(db: AsyncSession, actor: TenantContext, slot: TimetableSlot) -> None:
+    campus = await db.scalar(select(Section.campus_id).where(Section.id == slot.section_id))
+    if not await has_permission(db, actor, "staff.manage", campus_id=campus):
+        raise HTTPException(status_code=403, detail="You do not manage this section's campus")
+
+
 async def assign_cover(
     db: AsyncSession, actor: TenantContext, body: s.CoverAssignRequest
 ) -> CoverAssignment:
     sid = actor.school_id
+    # Two people assigning at once wait for each other, so no lesson or teacher is booked twice.
+    await _lock_timetable(db, sid)
+    if body.cover_date < await db.scalar(select(school_day(sid))):
+        raise HTTPException(status_code=422, detail="Cover cannot be arranged for a day that has passed")
     slot = await db.scalar(
         select(TimetableSlot).where(
-            TimetableSlot.school_id == sid, TimetableSlot.id == body.timetable_slot_id
+            TimetableSlot.id == body.timetable_slot_id, *_taught_on(sid, body.cover_date)
         )
     )
     if slot is None:
-        raise HTTPException(status_code=404, detail="Timetable slot not found")
+        raise HTTPException(status_code=404, detail="This lesson does not take place on that day")
+    await _require_cover_campus(db, actor, slot)
     if body.substitute_staff_id == slot.staff_id:
         raise HTTPException(status_code=422, detail="Substitute cannot be the absent teacher")
-
-    busy = await db.scalar(
-        select(TimetableSlot)
-        .where(
-            TimetableSlot.school_id == sid,
-            TimetableSlot.day_of_week == slot.day_of_week,
-            TimetableSlot.period_id == slot.period_id,
-            TimetableSlot.staff_id == body.substitute_staff_id,
-            TimetableSlot.status == "published",
+    await _require_active_teacher(db, actor, body.substitute_staff_id)
+    taken = await db.scalar(
+        select(CoverAssignment.id).where(
+            CoverAssignment.school_id == sid,
+            CoverAssignment.timetable_slot_id == slot.id,
+            CoverAssignment.cover_date == body.cover_date,
+            CoverAssignment.status == "active",
         )
-        .with_for_update()
     )
-    if busy is not None:
+    if taken is not None:
+        raise HTTPException(status_code=409, detail="This lesson already has a substitute")
+    if body.substitute_staff_id in await away_on(db, sid, body.cover_date):
+        raise HTTPException(status_code=409, detail="Selected substitute teacher is away that day")
+    if (slot.period_id, body.substitute_staff_id) in await _busy_on(db, sid, body.cover_date):
         raise HTTPException(
             status_code=409,
             detail="Selected substitute teacher has a conflicting class during this period",
@@ -459,9 +566,23 @@ async def cancel_cover(
     )
     if row is None:
         raise HTTPException(status_code=404, detail="Cover assignment not found")
+    slot = await db.get(TimetableSlot, row.timetable_slot_id)
+    await _require_cover_campus(db, actor, slot)
+    if row.status != "active":
+        raise HTTPException(status_code=409, detail="This cover has already ended")
     row.status = "cancelled"
     row.access_expires_at = datetime.now(UTC)
     await db.flush()
+    await record_audit_event(
+        db,
+        school_id=actor.school_id,
+        actor_user_id=actor.user_id,
+        actor_context=actor.context_type,
+        action="timetable.cover.cancelled",
+        target_type="cover_assignment",
+        target_id=str(row.id),
+        metadata={"substitute_staff_id": str(row.substitute_staff_id)},
+    )
     return row
 
 
@@ -471,14 +592,40 @@ def has_active_cover_access(cover: CoverAssignment, now: datetime | None = None)
     return cover.status == "active" and cover.access_expires_at >= check_time
 
 
-async def list_covers(db: AsyncSession, school_id: uuid.UUID) -> list[CoverAssignment]:
-    return list(
-        await db.scalars(
-            select(CoverAssignment)
-            .where(CoverAssignment.school_id == school_id)
-            .order_by(CoverAssignment.cover_date.desc())
+async def list_covers(
+    db: AsyncSession, actor: TenantContext, from_date: date | None = None
+) -> list[s.CoverRow]:
+    away, sub = aliased(StaffProfile), aliased(StaffProfile)
+    stmt = (
+        select(
+            CoverAssignment, SchoolPeriod.label, ClassLevel.name, Section.name, Subject.name, away.full_name, sub.full_name
         )
+        .join(TimetableSlot, TimetableSlot.id == CoverAssignment.timetable_slot_id)
+        .join(SchoolPeriod, SchoolPeriod.id == TimetableSlot.period_id)
+        .join(Section, Section.id == TimetableSlot.section_id)
+        .join(ClassLevel, ClassLevel.id == Section.class_level_id)
+        .join(Subject, Subject.id == TimetableSlot.subject_id)
+        .join(away, away.id == CoverAssignment.absent_staff_id)
+        .join(sub, sub.id == CoverAssignment.substitute_staff_id)
+        .where(CoverAssignment.school_id == actor.school_id)
+        .order_by(CoverAssignment.cover_date, SchoolPeriod.starts_at)
     )
+    if from_date:
+        stmt = stmt.where(CoverAssignment.cover_date >= from_date)
+    campuses = await campuses_in_scope(db, actor, "staff.read")
+    if campuses is not None:
+        stmt = stmt.where(Section.campus_id.in_(campuses))
+    return [
+        s.CoverRow(
+            **s.CoverAssignmentOut.model_validate(cover, from_attributes=True).model_dump(),
+            period_label=period,
+            class_name=f"{level} - {section}",
+            subject_name=subject,
+            absent_name=absent,
+            substitute_name=substitute,
+        )
+        for cover, period, level, section, subject, absent, substitute in await db.execute(stmt)
+    ]
 
 
 async def generate_schedule_draft(

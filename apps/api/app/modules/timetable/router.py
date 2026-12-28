@@ -1,4 +1,5 @@
 import uuid
+from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
@@ -157,12 +158,22 @@ async def assign_cover(
     return row
 
 
-@router.get("/covers", response_model=list[s.CoverAssignmentOut])
-async def list_covers(
+@router.get("/covers/day", response_model=s.CoverDayOut)
+async def get_cover_day(
+    cover_date: date | None = None,
     tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("staff.read")),
 ):
     db, actor = tenant_db
-    return await service.list_covers(db, actor.school_id)
+    return await service.cover_day(db, actor, cover_date)
+
+
+@router.get("/covers", response_model=list[s.CoverRow])
+async def list_covers(
+    from_date: date | None = None,
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("staff.read")),
+):
+    db, actor = tenant_db
+    return await service.list_covers(db, actor, from_date)
 
 
 @router.post("/covers/{cover_id}/cancel", response_model=s.CoverAssignmentOut)
