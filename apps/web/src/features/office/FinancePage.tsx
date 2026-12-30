@@ -18,6 +18,7 @@ import {
   createCashbookEntry,
   createFeeRule,
   createOnlinePaymentIntent,
+  deleteFeeRule,
   downloadChallanPdf,
   downloadFeeReport,
   downloadFinanceCsv,
@@ -37,7 +38,11 @@ import {
   reopenFinancePeriod,
   runBilling,
   searchFinanceStudents,
+  setFeeRuleStatus,
+  updateFeeRule,
   type BankStatementImportResult,
+  type BillingRunResponseSummary,
+  type FeeRuleSummary,
 } from "./api";
 
 function formatPkr(paisa: number): string {
@@ -87,6 +92,20 @@ export function FinancePage() {
   const [ruleName, setRuleName] = useState("");
   const [ruleCategory, setRuleCategory] = useState<"tuition" | "transport" | "admission" | "other">("tuition");
   const [rulePkr, setRulePkr] = useState("4000");
+  const [ruleTo, setRuleTo] = useState("");
+  const [ruleStatusFilter, setRuleStatusFilter] = useState<"all" | "active" | "inactive">("active");
+  const [editingRule, setEditingRule] = useState<FeeRuleSummary | null>(null);
+  const [editRuleName, setEditRuleName] = useState("");
+  const [editRuleCategory, setEditRuleCategory] = useState<"tuition" | "transport" | "computer" | "laboratory" | "examination" | "admission" | "other">("tuition");
+  const [editRulePkr, setEditRulePkr] = useState("");
+  const [editRuleFrom, setEditRuleFrom] = useState("");
+  const [editRuleTo, setEditRuleTo] = useState("");
+  const [confirmToggleRule, setConfirmToggleRule] = useState<FeeRuleSummary | null>(null);
+  const [confirmDeleteRule, setConfirmDeleteRule] = useState<FeeRuleSummary | null>(null);
+  const [billingPreview, setBillingPreview] = useState<BillingRunResponseSummary | null>(null);
+  const [challanAllMonths, setChallanAllMonths] = useState(false);
+  const [challanStatusFilter, setChallanStatusFilter] = useState("all");
+  const [challanSearch, setChallanSearch] = useState("");
 
   const [studentSearch, setStudentSearch] = useState("");
   const [payStudentId, setPayStudentId] = useState("");
@@ -171,8 +190,8 @@ export function FinancePage() {
   const cbFundingAccounts = cbFundingQuery.data?.accounts ?? [];
 
   const rulesQuery = useQuery({
-    queryKey: ["finance", "rules", schoolId],
-    queryFn: () => listFeeRules(schoolId!),
+    queryKey: ["finance", "rules", schoolId, ruleStatusFilter],
+    queryFn: () => listFeeRules(schoolId!, ruleStatusFilter),
     enabled: Boolean(schoolId),
   });
 
@@ -180,6 +199,17 @@ export function FinancePage() {
     queryKey: ["finance", "invoices", schoolId],
     queryFn: () => listFeeInvoices(schoolId!),
     enabled: Boolean(schoolId),
+  });
+
+  const billingInvoicesQuery = useQuery({
+    queryKey: ["finance", "invoices", "filtered", schoolId, challanAllMonths ? "all" : periodKey, challanStatusFilter, challanSearch],
+    queryFn: () =>
+      listFeeInvoices(schoolId!, {
+        periodKey: challanAllMonths ? "all" : periodKey,
+        status: challanStatusFilter,
+        q: challanSearch,
+      }),
+    enabled: Boolean(schoolId) && tab === "rules",
   });
 
   const remindersQuery = useQuery({
@@ -214,13 +244,63 @@ export function FinancePage() {
         billing_frequency: ruleCategory === "admission" ? "one_off" : "monthly",
         amount_paisa: Math.round(Number(rulePkr) * 100),
         effective_from: ruleFrom,
+        ...(ruleTo ? { effective_to: ruleTo } : {}),
       }),
-    onSuccess: () => {
+    onSuccess: (created) => {
       setRuleName("");
-      setBanner("Fee rule saved.");
+      setRuleTo("");
+      const warn = created.overlap_warnings?.length
+        ? ` Note: ${created.overlap_warnings.join(" ")}`
+        : "";
+      setBanner(`Fee rule "${created.name}" saved.${warn}`);
       void queryClient.invalidateQueries({ queryKey: ["finance", "rules", schoolId] });
     },
     onError: (err) => setBanner(err instanceof Error ? err.message : "Failed to save fee rule"),
+  });
+
+  const updateRuleMut = useMutation({
+    mutationFn: () =>
+      updateFeeRule(schoolId!, editingRule!.id, {
+        name: editRuleName.trim(),
+        category: editRuleCategory,
+        amount_paisa: Math.round(Number(editRulePkr) * 100),
+        effective_from: editRuleFrom,
+        effective_to: editRuleTo || null,
+        clear_effective_to: !editRuleTo,
+      }),
+    onSuccess: (updated) => {
+      setEditingRule(null);
+      const warn = updated.overlap_warnings?.length
+        ? ` Note: ${updated.overlap_warnings.join(" ")}`
+        : "";
+      setBanner(`Fee rule "${updated.name}" updated for future billing.${warn}`);
+      void queryClient.invalidateQueries({ queryKey: ["finance", "rules", schoolId] });
+    },
+    onError: (err) => setBanner(err instanceof Error ? err.message : "Failed to update fee rule"),
+  });
+
+  const toggleRuleMut = useMutation({
+    mutationFn: (r: FeeRuleSummary) => setFeeRuleStatus(schoolId!, r.id, !r.is_active),
+    onSuccess: (updated) => {
+      setConfirmToggleRule(null);
+      setBanner(
+        updated.is_active
+          ? `Fee rule "${updated.name}" reactivated.`
+          : `Fee rule "${updated.name}" deactivated. It will be excluded from future billing runs.`
+      );
+      void queryClient.invalidateQueries({ queryKey: ["finance", "rules", schoolId] });
+    },
+    onError: (err) => setBanner(err instanceof Error ? err.message : "Failed to update fee rule status"),
+  });
+
+  const deleteRuleMut = useMutation({
+    mutationFn: (r: FeeRuleSummary) => deleteFeeRule(schoolId!, r.id),
+    onSuccess: () => {
+      setConfirmDeleteRule(null);
+      setBanner("Unused fee rule deleted.");
+      void queryClient.invalidateQueries({ queryKey: ["finance", "rules", schoolId] });
+    },
+    onError: (err) => setBanner(err instanceof Error ? err.message : "Failed to delete fee rule"),
   });
 
   const billingMut = useMutation({
@@ -230,14 +310,20 @@ export function FinancePage() {
       ...(after ? { reminder_days_after: Number(after) } : {}),
     }),
     onSuccess: (res) => {
+      if (res.dry_run) {
+        setBillingPreview(res);
+      } else {
+        setBillingPreview(null);
+      }
       setBanner(
-        res.dry_run
-          ? res.items.length === 0
-            ? "Nothing to issue: no fee rule has started by this last date to pay."
-            : `Preview only, nothing issued yet: ${res.items.length} students, ${formatPkr(res.total_net_paisa)} in total.`
-          : `Issued ${res.invoices_created} challans (${res.invoices_skipped} skipped).`
+        res.message ||
+          (res.dry_run
+            ? res.items.length === 0
+              ? "Nothing to issue: no fee rule has started by this last date to pay."
+              : `Preview: ${res.items.length} students, ${formatPkr(res.total_net_paisa)} total.`
+            : `Issued ${res.invoices_created} challan(s).`)
       );
-      void queryClient.invalidateQueries({ queryKey: ["finance", "invoices", schoolId] });
+      void queryClient.invalidateQueries({ queryKey: ["finance", "invoices"] });
     },
     onError: (err) => setBanner(err instanceof Error ? err.message : "Challans were not issued"),
   });
@@ -498,25 +584,208 @@ export function FinancePage() {
                   className="w-full rounded-[var(--radius-input)] border border-edge px-3 py-1.5 text-sm font-normal text-ink"
                 />
               </Field>
+              <Field label="Charge until" hint="Optional end date">
+                <input
+                  type="date"
+                  value={ruleTo}
+                  onChange={(e) => setRuleTo(e.target.value)}
+                  className="w-full rounded-[var(--radius-input)] border border-edge px-3 py-1.5 text-sm font-normal text-ink"
+                />
+              </Field>
               <button
                 type="button"
-                disabled={!ruleName || createRuleMut.isPending}
+                disabled={!canManageSetup || !ruleName.trim() || !(Number(rulePkr) > 0) || createRuleMut.isPending}
                 onClick={() => createRuleMut.mutate()}
                 className="self-end rounded-[var(--radius-button)] bg-primary px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50"
               >
                 Save Rule
               </button>
             </div>
-            <div className="space-y-1.5">
-              {(rulesQuery.data ?? []).map((r) => (
-                <div key={r.id} className="flex justify-between rounded border border-edge bg-surface-secondary px-3 py-2 text-xs">
-                  <span>
-                    <strong>{r.name}</strong> ({r.category} • {r.billing_frequency})
-                  </span>
-                  <span className="font-semibold">{formatPkr(r.amount_paisa)}</span>
-                </div>
+            <div className="flex flex-wrap gap-1.5">
+              {(
+                [
+                  ["active", "Active"],
+                  ["inactive", "Inactive"],
+                  ["all", "All"],
+                ] as const
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setRuleStatusFilter(key)}
+                  className={
+                    ruleStatusFilter === key
+                      ? "rounded-[var(--radius-button)] bg-primary px-2.5 py-1 text-xs font-medium text-white"
+                      : "rounded-[var(--radius-button)] border border-edge bg-white px-2.5 py-1 text-xs font-medium text-ink-secondary"
+                  }
+                >
+                  {label}
+                </button>
               ))}
             </div>
+            <div className="space-y-2">
+              {(rulesQuery.data ?? []).map((r) => (
+                <div key={r.id} className="rounded border border-edge bg-surface-secondary p-3 text-xs space-y-1.5">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <strong className="text-ink">{r.name}</strong>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                            r.is_active
+                              ? "bg-status-success-bg text-status-success-text"
+                              : "bg-edge text-ink-secondary"
+                          }`}
+                        >
+                          {r.is_active ? "Active" : "Inactive"}
+                        </span>
+                      </div>
+                      <div className="text-ink-secondary">
+                        {r.category} • {r.billing_frequency} • From {r.effective_from}
+                        {r.effective_to ? ` to ${r.effective_to}` : ""}
+                        {r.class_level_name ? ` • Class: ${r.class_level_name}` : ""}
+                        {r.student_name ? ` • Student: ${r.student_name}` : ""}
+                      </div>
+                      {(r.overlap_warnings ?? []).length > 0 ? (
+                        <div className="text-[11px] text-status-warning-text">
+                          Warning: {r.overlap_warnings!.join(" ")}
+                        </div>
+                      ) : null}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="mr-1 font-semibold text-ink">{formatPkr(r.amount_paisa)}</span>
+                      {canManageSetup ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingRule(r);
+                              setEditRuleName(r.name);
+                              setEditRuleCategory(r.category as typeof editRuleCategory);
+                              setEditRulePkr(String(r.amount_paisa / 100));
+                              setEditRuleFrom(r.effective_from);
+                              setEditRuleTo(r.effective_to ?? "");
+                            }}
+                            className="rounded border border-edge bg-white px-2 py-1 text-xs font-medium text-ink"
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmToggleRule(r)}
+                            className="rounded border border-edge bg-white px-2 py-1 text-xs font-medium text-ink"
+                          >
+                            {r.is_active ? "Deactivate" : "Reactivate"}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={r.can_delete === false}
+                            title={r.can_delete === false ? "Referenced rule cannot be deleted; deactivate instead" : "Delete unused rule"}
+                            onClick={() => setConfirmDeleteRule(r)}
+                            className="rounded border border-edge bg-white px-2 py-1 text-xs font-medium text-status-error-text disabled:opacity-40"
+                          >
+                            Delete
+                          </button>
+                        </>
+                      ) : null}
+                    </div>
+                  </div>
+                </div>
+              ))}
+              {(rulesQuery.data ?? []).length === 0 ? (
+                <p className="text-xs text-ink-secondary">No fee rules found for this filter.</p>
+              ) : null}
+            </div>
+            {editingRule ? (
+              <div className="space-y-3 rounded border border-primary bg-white p-3">
+                <div className="text-xs font-semibold text-ink">Edit Fee Rule: {editingRule.name}</div>
+                <p className="text-[11px] text-ink-secondary">
+                  Changes apply to future billing runs only. Already issued challans and payments are never altered.
+                </p>
+                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+                  <Field label="Fee name">
+                    <input value={editRuleName} onChange={(e) => setEditRuleName(e.target.value)} className="w-full rounded border border-edge px-2 py-1 text-xs" />
+                  </Field>
+                  <Field label="Fee type">
+                    <select value={editRuleCategory} onChange={(e) => setEditRuleCategory(e.target.value as typeof editRuleCategory)} className="w-full rounded border border-edge px-2 py-1 text-xs">
+                      <option value="tuition">Tuition</option>
+                      <option value="transport">Transport</option>
+                      <option value="computer">Computer</option>
+                      <option value="laboratory">Laboratory</option>
+                      <option value="examination">Examination</option>
+                      <option value="admission">Admission</option>
+                      <option value="other">Other</option>
+                    </select>
+                  </Field>
+                  <Field label="Amount (PKR)">
+                    <input type="number" value={editRulePkr} onChange={(e) => setEditRulePkr(e.target.value)} className="w-full rounded border border-edge px-2 py-1 text-xs" />
+                  </Field>
+                  <Field label="Charge from">
+                    <input type="date" value={editRuleFrom} onChange={(e) => setEditRuleFrom(e.target.value)} className="w-full rounded border border-edge px-2 py-1 text-xs" />
+                  </Field>
+                  <Field label="Charge until">
+                    <input type="date" value={editRuleTo} onChange={(e) => setEditRuleTo(e.target.value)} className="w-full rounded border border-edge px-2 py-1 text-xs" />
+                  </Field>
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    disabled={!editRuleName.trim() || !(Number(editRulePkr) > 0) || updateRuleMut.isPending}
+                    onClick={() => updateRuleMut.mutate()}
+                    className="rounded-[var(--radius-button)] bg-primary px-3 py-1 text-xs font-medium text-white disabled:opacity-50"
+                  >
+                    Save Changes
+                  </button>
+                  <button type="button" onClick={() => setEditingRule(null)} className="rounded border border-edge px-3 py-1 text-xs text-ink">
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            ) : null}
+            {confirmToggleRule ? (
+              <div className="space-y-2 rounded border border-edge bg-white p-3 text-xs">
+                <div className="font-semibold text-ink">
+                  {confirmToggleRule.is_active ? "Deactivate" : "Reactivate"} "{confirmToggleRule.name}"?
+                </div>
+                <p className="text-ink-secondary">
+                  {confirmToggleRule.is_active
+                    ? "Deactivated rules are excluded from future billing runs. Previously issued challans and receipts remain intact."
+                    : "Reactivating includes this rule in future billing runs where dates and eligibility match."}
+                </p>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    disabled={toggleRuleMut.isPending}
+                    onClick={() => toggleRuleMut.mutate(confirmToggleRule)}
+                    className="rounded-[var(--radius-button)] bg-primary px-3 py-1 text-xs font-medium text-white"
+                  >
+                    Confirm
+                  </button>
+                  <button type="button" onClick={() => setConfirmToggleRule(null)} className="rounded border border-edge px-3 py-1 text-xs text-ink">
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            ) : null}
+            {confirmDeleteRule ? (
+              <div className="space-y-2 rounded border border-edge bg-white p-3 text-xs">
+                <div className="font-semibold text-ink">Delete "{confirmDeleteRule.name}" permanently?</div>
+                <p className="text-ink-secondary">This rule has no dependent invoices, concessions, or routes and will be removed permanently.</p>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    disabled={deleteRuleMut.isPending}
+                    onClick={() => deleteRuleMut.mutate(confirmDeleteRule)}
+                    className="rounded-[var(--radius-button)] bg-status-error-text px-3 py-1 text-xs font-medium text-white"
+                  >
+                    Confirm Delete
+                  </button>
+                  <button type="button" onClick={() => setConfirmDeleteRule(null)} className="rounded border border-edge px-3 py-1 text-xs text-ink">
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            ) : null}
           </section>
 
           <section className="space-y-4 rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm">
@@ -548,29 +817,123 @@ export function FinancePage() {
                   className="rounded border border-edge px-3 py-1.5 text-sm" />
               </Field>
               <div className="flex w-full gap-2">
-              <button
-                type="button"
-                onClick={() => billingMut.mutate(true)}
-                disabled={!periodKey || !dueDate || billingMut.isPending}
-                className="rounded-[var(--radius-input)] border border-edge px-3 py-1.5 text-sm font-medium text-ink-secondary disabled:opacity-50"
-              >
-                Preview
-              </button>
-              <button
-                type="button"
-                onClick={() => billingMut.mutate(false)}
-                disabled={!periodKey || !dueDate || billingMut.isPending}
-                className="rounded-[var(--radius-button)] bg-primary px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50"
-              >
-                Issue Challans
-              </button>
+                <button
+                  type="button"
+                  onClick={() => billingMut.mutate(true)}
+                  disabled={!periodKey || !dueDate || billingMut.isPending}
+                  className="rounded-[var(--radius-input)] border border-edge px-3 py-1.5 text-sm font-medium text-ink-secondary disabled:opacity-50"
+                >
+                  Preview
+                </button>
+                <button
+                  type="button"
+                  onClick={() => billingMut.mutate(false)}
+                  disabled={!periodKey || !dueDate || billingMut.isPending}
+                  className="rounded-[var(--radius-button)] bg-primary px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50"
+                >
+                  Issue Challans
+                </button>
               </div>
             </div>
+
+            {billingPreview ? (
+              <div className="space-y-3 rounded border border-edge bg-surface-secondary p-3 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="font-semibold text-ink">Billing Preview — {billingPreview.period_key}</div>
+                  <button type="button" onClick={() => setBillingPreview(null)} className="rounded border border-edge bg-white px-2 py-0.5 text-[11px]">
+                    Close Preview
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  <div className="rounded border border-edge bg-white p-2">
+                    <div className="text-ink-secondary">Students</div>
+                    <div className="font-semibold text-ink">{billingPreview.items.length}</div>
+                  </div>
+                  <div className="rounded border border-edge bg-white p-2">
+                    <div className="text-ink-secondary">Current Charges</div>
+                    <div className="font-semibold text-ink">{formatPkr(billingPreview.total_net_paisa)}</div>
+                  </div>
+                  <div className="rounded border border-edge bg-white p-2">
+                    <div className="text-ink-secondary">Previous Arrears</div>
+                    <div className="font-semibold text-ink">{formatPkr(billingPreview.total_prior_arrears_paisa ?? 0)}</div>
+                  </div>
+                  <div className="rounded border border-edge bg-white p-2">
+                    <div className="text-ink-secondary">Total Payable</div>
+                    <div className="font-semibold text-ink">{formatPkr(billingPreview.total_payable_paisa ?? billingPreview.total_net_paisa)}</div>
+                  </div>
+                </div>
+                <div className="max-h-72 overflow-x-auto overflow-y-auto">
+                  <table className="min-w-full divide-y divide-edge text-left">
+                    <thead>
+                      <tr className="text-ink-secondary">
+                        <th className="py-1.5 pr-2">Student</th>
+                        <th className="py-1.5 pr-2">Class</th>
+                        <th className="py-1.5 pr-2">Fees</th>
+                        <th className="py-1.5 pr-2">Discount</th>
+                        <th className="py-1.5 pr-2">Arrears</th>
+                        <th className="py-1.5 pr-2">Total</th>
+                        <th className="py-1.5">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-edge">
+                      {billingPreview.items.map((it) => (
+                        <tr key={it.enrolment_id}>
+                          <td className="py-1.5 pr-2 font-medium text-ink">{it.student_name}</td>
+                          <td className="py-1.5 pr-2 text-ink-secondary">{it.class_name}{it.section_name ? ` - ${it.section_name}` : ""}</td>
+                          <td className="py-1.5 pr-2">
+                            {(it.lines ?? []).length > 0
+                              ? it.lines!.map((ln) => `${ln.description}: ${formatPkr(ln.gross_paisa)}`).join(", ")
+                              : "—"}
+                          </td>
+                          <td className="py-1.5 pr-2">{formatPkr(it.discount_paisa)}</td>
+                          <td className="py-1.5 pr-2">{formatPkr(it.prior_arrears_paisa)}</td>
+                          <td className="py-1.5 pr-2 font-semibold">{formatPkr(it.total_payable_paisa)}</td>
+                          <td className="py-1.5 text-ink-secondary">
+                            {it.skip_reason ?? (it.already_billed ? "Already issued" : "Ready")}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ) : null}
+
+            <div className="flex flex-wrap items-center gap-2 border-t border-edge pt-3">
+              <label className="flex items-center gap-1.5 text-xs text-ink-secondary">
+                <input
+                  type="checkbox"
+                  checked={challanAllMonths}
+                  onChange={(e) => setChallanAllMonths(e.target.checked)}
+                />
+                All months
+              </label>
+              <input
+                value={challanSearch}
+                onChange={(e) => setChallanSearch(e.target.value)}
+                placeholder="Search student or challan no..."
+                className="rounded border border-edge bg-white px-2.5 py-1 text-xs text-ink"
+              />
+              <select
+                value={challanStatusFilter}
+                onChange={(e) => setChallanStatusFilter(e.target.value)}
+                className="rounded border border-edge bg-white px-2.5 py-1 text-xs text-ink"
+              >
+                <option value="all">All statuses</option>
+                <option value="issued">Issued (Unpaid)</option>
+                <option value="partial">Partially Paid</option>
+                <option value="paid">Paid</option>
+              </select>
+            </div>
             <div className="max-h-72 space-y-2 overflow-y-auto">
-              {(invoicesQuery.data ?? []).map((inv) => (
-                <div key={inv.id} className="flex items-center justify-between rounded border border-edge bg-surface-secondary px-3 py-2 text-xs">
+              {(billingInvoicesQuery.data ?? []).map((inv) => (
+                <div key={inv.id} className="flex flex-wrap items-center justify-between gap-2 rounded border border-edge bg-surface-secondary px-3 py-2 text-xs">
                   <div>
-                    <div className="font-semibold">{inv.invoice_number} ({inv.period_key})</div>
+                    <div className="font-semibold">
+                      {inv.invoice_number} ({inv.period_key})
+                      {inv.student_name ? ` — ${inv.student_name}` : ""}
+                      {inv.class_name ? ` (${inv.class_name}${inv.section_name ? ` - ${inv.section_name}` : ""})` : ""}
+                    </div>
                     <div className="text-ink-secondary">
                       Net: {formatPkr(inv.net_amount_paisa)} • Paid: {formatPkr(inv.paid_paisa)} • Arrears: {formatPkr(inv.prior_arrears_paisa)} • {inv.status}
                     </div>
@@ -584,6 +947,9 @@ export function FinancePage() {
                   </button>
                 </div>
               ))}
+              {(billingInvoicesQuery.data ?? []).length === 0 ? (
+                <p className="text-xs text-ink-secondary">No challans found for the selected filters.</p>
+              ) : null}
             </div>
             {(remindersQuery.data ?? []).length > 0 ? (
               <div className="rounded-[var(--radius-button)] border border-status-warning bg-[var(--warning-bg)] p-3 text-xs text-[var(--warning-text)]">

@@ -724,12 +724,17 @@ export interface FeeRuleSummary {
   category: string;
   billing_frequency: string;
   class_level_id: string | null;
+  class_level_name?: string | null;
   student_id: string | null;
+  student_name?: string | null;
   amount_paisa: number;
   late_fee_paisa: number;
   effective_from: string;
   effective_to: string | null;
   is_active: boolean;
+  reference_count?: number;
+  can_delete?: boolean;
+  overlap_warnings?: string[];
 }
 
 export interface FeeRuleCreatePayload {
@@ -739,6 +744,18 @@ export interface FeeRuleCreatePayload {
   amount_paisa: number;
   late_fee_paisa?: number;
   effective_from: string;
+  effective_to?: string | null;
+}
+
+export interface FeeRuleUpdatePayload {
+  name?: string;
+  category?: "tuition" | "transport" | "computer" | "laboratory" | "examination" | "admission" | "other";
+  billing_frequency?: "monthly" | "quarterly" | "annual" | "one_off";
+  amount_paisa?: number;
+  late_fee_paisa?: number;
+  effective_from?: string;
+  effective_to?: string | null;
+  clear_effective_to?: boolean;
 }
 
 export interface FeeInvoiceLineSummary {
@@ -755,6 +772,10 @@ export interface FeeInvoiceSummary {
   id: string;
   school_id: string;
   student_id: string;
+  student_name?: string;
+  admission_no?: string;
+  class_name?: string;
+  section_name?: string;
   enrolment_id: string;
   invoice_number: string;
   period_key: string;
@@ -776,13 +797,42 @@ export interface BillingRunPayload {
   dry_run: boolean;
 }
 
+export interface BillingPreviewLineItem {
+  fee_rule_id: string;
+  description: string;
+  gross_paisa: number;
+  discount_paisa: number;
+  net_paisa: number;
+}
+
+export interface BillingPreviewItemSummary {
+  student_id: string;
+  student_name: string;
+  enrolment_id: string;
+  class_name?: string;
+  section_name?: string;
+  subtotal_paisa: number;
+  discount_paisa: number;
+  net_amount_paisa: number;
+  prior_arrears_paisa: number;
+  total_payable_paisa: number;
+  already_billed: boolean;
+  skip_reason?: string | null;
+  lines?: BillingPreviewLineItem[];
+}
+
 export interface BillingRunResponseSummary {
   period_key: string;
   dry_run: boolean;
   invoices_created: number;
   invoices_skipped: number;
+  total_subtotal_paisa?: number;
+  total_discount_paisa?: number;
   total_net_paisa: number;
-  items: { student_id: string }[];
+  total_prior_arrears_paisa?: number;
+  total_payable_paisa?: number;
+  message?: string;
+  items: BillingPreviewItemSummary[];
 }
 
 export interface FeeReminderSummary {
@@ -879,8 +929,11 @@ export interface FinancePeriodSummary {
   status: string;
 }
 
-export function listFeeRules(schoolId: string): Promise<FeeRuleSummary[]> {
-  return apiRequest<FeeRuleSummary[]>(`/schools/${schoolId}/finance/rules`);
+export function listFeeRules(
+  schoolId: string,
+  status: "all" | "active" | "inactive" = "all"
+): Promise<FeeRuleSummary[]> {
+  return apiRequest<FeeRuleSummary[]>(`/schools/${schoolId}/finance/rules?status=${status}`);
 }
 
 export function createFeeRule(
@@ -890,6 +943,34 @@ export function createFeeRule(
   return apiRequest<FeeRuleSummary>(`/schools/${schoolId}/finance/rules`, {
     method: "POST",
     body: JSON.stringify(payload),
+  });
+}
+
+export function updateFeeRule(
+  schoolId: string,
+  ruleId: string,
+  payload: FeeRuleUpdatePayload
+): Promise<FeeRuleSummary> {
+  return apiRequest<FeeRuleSummary>(`/schools/${schoolId}/finance/rules/${ruleId}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function setFeeRuleStatus(
+  schoolId: string,
+  ruleId: string,
+  is_active: boolean
+): Promise<FeeRuleSummary> {
+  return apiRequest<FeeRuleSummary>(`/schools/${schoolId}/finance/rules/${ruleId}/status`, {
+    method: "PATCH",
+    body: JSON.stringify({ is_active }),
+  });
+}
+
+export function deleteFeeRule(schoolId: string, ruleId: string): Promise<void> {
+  return apiRequest<void>(`/schools/${schoolId}/finance/rules/${ruleId}`, {
+    method: "DELETE",
   });
 }
 
@@ -903,8 +984,16 @@ export function runBilling(
   });
 }
 
-export function listFeeInvoices(schoolId: string): Promise<FeeInvoiceSummary[]> {
-  return apiRequest<FeeInvoiceSummary[]>(`/schools/${schoolId}/finance/invoices`);
+export function listFeeInvoices(
+  schoolId: string,
+  opts: { periodKey?: string; status?: string; q?: string } = {}
+): Promise<FeeInvoiceSummary[]> {
+  const params = new URLSearchParams();
+  if (opts.periodKey) params.set("period_key", opts.periodKey);
+  if (opts.status && opts.status !== "all") params.set("status", opts.status);
+  if (opts.q?.trim()) params.set("q", opts.q.trim());
+  const qs = params.toString();
+  return apiRequest<FeeInvoiceSummary[]>(`/schools/${schoolId}/finance/invoices${qs ? `?${qs}` : ""}`);
 }
 
 export function listFeeReminders(schoolId: string): Promise<FeeReminderSummary[]> {

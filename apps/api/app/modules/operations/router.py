@@ -19,6 +19,7 @@ from app.modules.operations import inventory_service as inv_svc
 from app.modules.operations import library_service as lib_svc
 from app.modules.operations import schemas as s
 from app.modules.operations import service
+from app.modules.operations import transport_service as transport_svc
 
 router = APIRouter(prefix="/schools/{school_id}/operations", tags=["operations"])
 library_router = APIRouter(dependencies=[Depends(require_module("library"))])
@@ -853,57 +854,194 @@ async def export_assets_report_csv(
 # --- Transport ---
 
 
+@transport_router.get("/transport/fee-rules", response_model=list[s.TransportFeeRuleOptionOut])
+async def list_transport_fee_rules(
+    tenant_db: tuple[AsyncSession, TenantContext] = require_any_permission(
+        "setup.manage", "students.manage", "fees.collect"
+    ),
+):
+    return await transport_svc.list_transport_fee_rules(*tenant_db)
+
+
 @transport_router.post("/transport/routes", response_model=s.TransportRouteOut)
 async def create_transport_route(
     body: s.TransportRouteCreate,
     tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("setup.manage")),
 ):
     db, actor = tenant_db
-    row = await service.create_transport_route(db, actor, body)
+    row = await transport_svc.create_transport_route(db, actor, body)
     await db.commit()
     return row
 
 
 @transport_router.get("/transport/routes", response_model=list[s.TransportRouteOut])
 async def list_transport_routes(
-    tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("students.read")),
+    status: str = Query(default="active"),
+    tenant_db: tuple[AsyncSession, TenantContext] = require_any_permission(
+        "students.read", "students.manage", "setup.manage"
+    ),
 ):
     db, actor = tenant_db
-    return await service.list_transport_routes(db, actor.school_id)
+    return await transport_svc.list_transport_routes(db, actor, status_filter=status)
 
 
-@transport_router.post("/transport/riders")
+@transport_router.patch("/transport/routes/{route_id}", response_model=s.TransportRouteOut)
+async def update_transport_route(
+    route_id: uuid.UUID,
+    body: s.TransportRouteUpdate,
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("setup.manage")),
+):
+    db, actor = tenant_db
+    row = await transport_svc.update_transport_route(db, actor, route_id, body)
+    await db.commit()
+    return row
+
+
+@transport_router.patch("/transport/routes/{route_id}/status", response_model=s.TransportRouteOut)
+async def update_transport_route_status(
+    route_id: uuid.UUID,
+    body: s.TransportRouteStatusUpdate,
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("setup.manage")),
+):
+    db, actor = tenant_db
+    row = await transport_svc.update_transport_route_status(db, actor, route_id, body)
+    await db.commit()
+    return row
+
+
+@transport_router.get("/transport/routes/{route_id}/riders", response_model=list[s.TransportRiderOut])
+async def list_transport_route_riders(
+    route_id: uuid.UUID,
+    include_history: bool = Query(default=False),
+    q: str = Query(default=""),
+    stop: str = Query(default=""),
+    limit: int = Query(default=100, ge=1, le=300),
+    offset: int = Query(default=0, ge=0),
+    tenant_db: tuple[AsyncSession, TenantContext] = require_any_permission(
+        "students.read", "students.manage", "setup.manage"
+    ),
+):
+    db, actor = tenant_db
+    return await transport_svc.list_route_riders(
+        db, actor, route_id, include_history=include_history, q=q, stop=stop, limit=limit, offset=offset
+    )
+
+
+@transport_router.get("/transport/routes/{route_id}/print", response_model=s.TransportRoutePrintOut)
+async def get_transport_route_print_data(
+    route_id: uuid.UUID,
+    tenant_db: tuple[AsyncSession, TenantContext] = require_any_permission(
+        "students.read", "students.manage", "setup.manage"
+    ),
+):
+    db, actor = tenant_db
+    return await transport_svc.get_transport_route_print_data(db, actor, route_id)
+
+
+@transport_router.post("/transport/riders", response_model=s.TransportRiderOut)
 async def assign_transport_rider(
     body: s.TransportRiderCreate,
-    tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("students.manage")),
+    tenant_db: tuple[AsyncSession, TenantContext] = require_any_permission(
+        "students.manage", "setup.manage"
+    ),
 ):
     db, actor = tenant_db
-    row = await service.assign_transport_rider(db, actor, body)
+    row = await transport_svc.assign_transport_rider(db, actor, body)
     await db.commit()
-    return {"id": str(row.id), "status": row.status}
+    return row
 
 
-@transport_router.post("/transport/riders/{rider_id}/end")
+@transport_router.patch("/transport/riders/{rider_id}/stop", response_model=s.TransportRiderOut)
+async def update_transport_rider_stop(
+    rider_id: uuid.UUID,
+    body: s.TransportRiderStopUpdate,
+    tenant_db: tuple[AsyncSession, TenantContext] = require_any_permission(
+        "students.manage", "setup.manage"
+    ),
+):
+    db, actor = tenant_db
+    row = await transport_svc.update_rider_stop(db, actor, rider_id, body)
+    await db.commit()
+    return row
+
+
+@transport_router.post("/transport/riders/{rider_id}/transfer", response_model=s.TransportRiderOut)
+async def transfer_transport_rider(
+    rider_id: uuid.UUID,
+    body: s.TransportRiderTransferRequest,
+    tenant_db: tuple[AsyncSession, TenantContext] = require_any_permission(
+        "students.manage", "setup.manage"
+    ),
+):
+    db, actor = tenant_db
+    row = await transport_svc.transfer_transport_rider(db, actor, rider_id, body)
+    await db.commit()
+    return row
+
+
+@transport_router.post("/transport/riders/{rider_id}/end", response_model=s.TransportRiderOut)
 async def end_transport_rider(
     rider_id: uuid.UUID,
-    tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("students.manage")),
+    body: s.TransportRiderEndRequest | None = None,
+    tenant_db: tuple[AsyncSession, TenantContext] = require_any_permission(
+        "students.manage", "setup.manage"
+    ),
 ):
     db, actor = tenant_db
-    row = await service.end_transport_rider(db, actor, rider_id)
+    row = await transport_svc.end_transport_rider(db, actor, rider_id, body)
     await db.commit()
-    return {"id": str(row.id), "status": row.status}
+    return row
+
+
+@transport_router.post("/transport/riders/{rider_id}/cancel", response_model=s.TransportRiderOut)
+async def cancel_scheduled_transport_rider(
+    rider_id: uuid.UUID,
+    body: s.TransportRiderEndRequest | None = None,
+    tenant_db: tuple[AsyncSession, TenantContext] = require_any_permission(
+        "students.manage", "setup.manage"
+    ),
+):
+    db, actor = tenant_db
+    row = await transport_svc.cancel_scheduled_rider(db, actor, rider_id, body)
+    await db.commit()
+    return row
+
+
+@transport_router.get("/transport/routes/{route_id}/delay-alerts", response_model=list[s.TransportDelayAlertOut])
+async def list_transport_delay_alerts(
+    route_id: uuid.UUID,
+    tenant_db: tuple[AsyncSession, TenantContext] = require_any_permission(
+        "students.read", "students.manage", "setup.manage"
+    ),
+):
+    db, actor = tenant_db
+    return await transport_svc.list_transport_delay_alerts(db, actor, route_id)
 
 
 @transport_router.post("/transport/routes/{route_id}/delay-alert", response_model=s.TransportDelayAlertOut)
 async def send_transport_delay_alert(
     route_id: uuid.UUID,
     body: s.TransportDelayAlertRequest,
-    tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("students.manage")),
+    tenant_db: tuple[AsyncSession, TenantContext] = require_any_permission(
+        "students.manage", "setup.manage"
+    ),
 ):
     db, actor = tenant_db
-    out = await service.send_transport_delay_alert(db, actor, route_id, body)
+    out = await transport_svc.send_transport_delay_alert(db, actor, route_id, body)
     await db.commit()
     return out
+
+
+@transport_router.get(
+    "/transport/family/children/{student_id}",
+    response_model=s.FamilyChildTransportOut | None,
+)
+async def get_family_child_transport(
+    student_id: uuid.UUID,
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(get_tenant_db),
+):
+    db, actor = tenant_db
+    return await transport_svc.get_family_child_transport(db, actor, student_id)
 
 
 # --- Authorised Pickup & Visitors ---

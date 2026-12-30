@@ -20,6 +20,28 @@ class FeeRuleCreate(BaseModel):
     is_active: bool = True
 
 
+class FeeRuleUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    category: (
+        Literal["tuition", "transport", "computer", "laboratory", "examination", "admission", "other"]
+        | None
+    ) = None
+    billing_frequency: Literal["monthly", "quarterly", "annual", "one_off"] | None = None
+    class_level_id: uuid.UUID | None = None
+    clear_class_level: bool = False
+    student_id: uuid.UUID | None = None
+    clear_student: bool = False
+    amount_paisa: int | None = Field(default=None, gt=0)
+    late_fee_paisa: int | None = Field(default=None, ge=0)
+    effective_from: date | None = None
+    effective_to: date | None = None
+    clear_effective_to: bool = False
+
+
+class FeeRuleStatusUpdate(BaseModel):
+    is_active: bool
+
+
 class FeeRuleOut(BaseModel):
     id: uuid.UUID
     school_id: uuid.UUID
@@ -27,12 +49,17 @@ class FeeRuleOut(BaseModel):
     category: str
     billing_frequency: str
     class_level_id: uuid.UUID | None
+    class_level_name: str | None = None
     student_id: uuid.UUID | None
+    student_name: str | None = None
     amount_paisa: int
     late_fee_paisa: int
     effective_from: date
     effective_to: date | None
     is_active: bool
+    reference_count: int = 0
+    can_delete: bool = True
+    overlap_warnings: list[str] = Field(default_factory=list)
 
 
 class FeeConcessionCreate(BaseModel):
@@ -66,16 +93,28 @@ class BillingRunRequest(BaseModel):
     dry_run: bool = False
 
 
+class BillingPreviewLineItem(BaseModel):
+    fee_rule_id: uuid.UUID
+    description: str
+    gross_paisa: int
+    discount_paisa: int
+    net_paisa: int
+
+
 class BillingPreviewItem(BaseModel):
     student_id: uuid.UUID
     student_name: str
     enrolment_id: uuid.UUID
+    class_name: str = ""
+    section_name: str = ""
     subtotal_paisa: int
     discount_paisa: int
     net_amount_paisa: int
     prior_arrears_paisa: int
     total_payable_paisa: int
     already_billed: bool
+    skip_reason: str | None = None
+    lines: list[BillingPreviewLineItem] = Field(default_factory=list)
 
 
 class BillingRunResponse(BaseModel):
@@ -83,7 +122,12 @@ class BillingRunResponse(BaseModel):
     dry_run: bool
     invoices_created: int
     invoices_skipped: int
+    total_subtotal_paisa: int = 0
+    total_discount_paisa: int = 0
     total_net_paisa: int
+    total_prior_arrears_paisa: int = 0
+    total_payable_paisa: int = 0
+    message: str = ""
     items: list[BillingPreviewItem]
 
 
@@ -101,6 +145,10 @@ class FeeInvoiceOut(BaseModel):
     id: uuid.UUID
     school_id: uuid.UUID
     student_id: uuid.UUID
+    student_name: str = ""
+    admission_no: str = ""
+    class_name: str = ""
+    section_name: str = ""
     enrolment_id: uuid.UUID
     invoice_number: str
     period_key: str

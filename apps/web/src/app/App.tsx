@@ -104,12 +104,6 @@ const AssetsPage = lazy(() =>
 const TransportPage = lazy(() =>
   import("../features/office/operations/TransportPage").then((m) => ({ default: m.TransportPage }))
 );
-const PickupPage = lazy(() =>
-  import("../features/office/operations/PickupPage").then((m) => ({ default: m.PickupPage }))
-);
-const VisitorsPage = lazy(() =>
-  import("../features/office/operations/VisitorsPage").then((m) => ({ default: m.VisitorsPage }))
-);
 const PayrollPage = lazy(() =>
   import("../features/office/PayrollPage").then((m) => ({ default: m.PayrollPage }))
 );
@@ -202,8 +196,6 @@ type AppRoute =
   | "/office/inventory"
   | "/office/assets"
   | "/office/transport"
-  | "/office/pickup"
-  | "/office/visitors"
   | "/office/rollover"
   | "/office/forms-reports"
   | "/office/audit"
@@ -241,13 +233,12 @@ function normalizeRoute(pathname: string): AppRoute {
   if (pathname === "/office/staff-ops") return "/office/staff-ops";
   if (pathname === "/office/planning") return "/office/planning";
   if (pathname === "/office/payroll") return "/office/payroll";
+  if (pathname === "/office/pickup" || pathname === "/office/visitors") return "/office/operations";
   if (pathname === "/office/operations") return "/office/operations";
   if (pathname === "/office/library") return "/office/library";
   if (pathname === "/office/inventory") return "/office/inventory";
   if (pathname === "/office/assets") return "/office/assets";
   if (pathname === "/office/transport") return "/office/transport";
-  if (pathname === "/office/pickup") return "/office/pickup";
-  if (pathname === "/office/visitors") return "/office/visitors";
   if (pathname === "/office/rollover") return "/office/rollover";
   if (pathname === "/office/forms-reports") return "/office/forms-reports";
   if (pathname === "/office/audit") return "/office/audit";
@@ -398,8 +389,6 @@ function AppShell() {
             {route === "/office/inventory" ? <InventoryPage /> : null}
             {route === "/office/assets" ? <AssetsPage /> : null}
             {route === "/office/transport" ? <TransportPage /> : null}
-            {route === "/office/pickup" ? <PickupPage /> : null}
-            {route === "/office/visitors" ? <VisitorsPage /> : null}
             {route === "/office/rollover" ? <RolloverPage /> : null}
             {route === "/office/forms-reports" ? <FormsReportsPage /> : null}
             {route === "/office/audit" ? <AuditLogPage /> : null}

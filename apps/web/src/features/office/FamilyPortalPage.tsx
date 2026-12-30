@@ -5,6 +5,7 @@ import { Icon, type IconName } from "../../shared/ui/Icon";
 import { AttendanceCard, attendanceRate } from "./family/AttendanceCard";
 import { CalendarCard } from "./family/CalendarCard";
 import { ConductCard } from "./family/ConductCard";
+import { TransportCard } from "./family/TransportCard";
 import { FeesCard, isOpen } from "./family/FeesCard";
 import { CombinedSiblingPaymentPanel } from "./family/CombinedSiblingPaymentPanel";
 import { HomeworkCard, isToDo } from "./family/HomeworkCard";
@@ -417,6 +418,7 @@ export function FamilyPortalPage() {
           <MessagesCard key={`messages-${child.link_id}`} query={messagesQuery} t={t} locale={locale} />
 
           <ConductCard query={conductQuery} t={t} locale={locale} />
+          <TransportCard schoolId={sid} studentId={pid} enabled={Boolean(detail)} />
 
           <div className="grid grid-cols-1 items-start gap-5 sm:gap-6 lg:grid-cols-3">
             <div className="min-w-0 space-y-5 sm:space-y-6 lg:col-span-2">

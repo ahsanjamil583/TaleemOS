@@ -71,8 +71,6 @@ export const NAV_META: Record<string, NavMeta> = {
   "/office/inventory": { icon: "operations", group: "operations" },
   "/office/assets": { icon: "operations", group: "operations" },
   "/office/transport": { icon: "operations", group: "operations" },
-  "/office/pickup": { icon: "operations", group: "operations" },
-  "/office/visitors": { icon: "operations", group: "operations" },
   "/office/staff-ops": { icon: "staff", group: "operations" },
   "/office/rollover": { icon: "rollover", group: "operations" },
   "/office/communications": { icon: "communications", group: "operations" },

@@ -155,9 +155,6 @@ def _build_menu_items(
         "students.read", "students.manage", "setup.manage",
     }):
         items.append(MenuItemSummary(key="transport", label="Transport", path="/office/transport"))
-    if permissions.intersection({"students.read", "students.manage", "setup.manage"}):
-        items.append(MenuItemSummary(key="pickup", label="Authorised Pickup", path="/office/pickup"))
-        items.append(MenuItemSummary(key="visitors", label="Visitor Register", path="/office/visitors"))
     if "students.read_sensitive" in permissions or "setup.manage" in permissions:
         items.append(MenuItemSummary(key="conduct", label="Conduct & Wellbeing", path="/office/conduct"))
     if "setup.manage" in permissions:

@@ -601,19 +601,43 @@ class AssetHistoryLog(Base):
 
 
 class TransportRoute(Base):
-    """School transport route with vehicle, driver, and optional linked fee rule."""
+    """School transport route with vehicle, driver, optional capacity, campus, and linked fee rule."""
 
     __tablename__ = "transport_routes"
-    __table_args__ = (UniqueConstraint("school_id", "id", name="uq_transport_routes_school_id_id"),)
+    __table_args__ = (
+        UniqueConstraint("school_id", "id", name="uq_transport_routes_school_id_id"),
+        CheckConstraint("status IN ('active', 'inactive')", name="ck_transport_route_status"),
+        CheckConstraint(
+            "seating_capacity IS NULL OR seating_capacity > 0",
+            name="ck_transport_route_capacity_pos",
+        ),
+        ForeignKeyConstraint(
+            ["school_id", "campus_id"],
+            ["campuses.school_id", "campuses.id"],
+            name="fk_transport_route_campus",
+            ondelete="RESTRICT",
+        ),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     school_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("schools.id", ondelete="RESTRICT"), nullable=False, index=True
     )
+    campus_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
     route_name: Mapped[str] = mapped_column(String(120), nullable=False)
     vehicle_no: Mapped[str] = mapped_column(String(48), nullable=False)
     driver_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    seating_capacity: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    status: Mapped[str] = mapped_column(
+        String(24), nullable=False, default="active", server_default="active"
+    )
     fee_rule_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
+    )
 
 
 class TransportRider(Base):
@@ -634,6 +658,12 @@ class TransportRider(Base):
             name="fk_tr_student_school",
             ondelete="CASCADE",
         ),
+        ForeignKeyConstraint(
+            ["school_id", "transferred_to_route_id"],
+            ["transport_routes.school_id", "transport_routes.id"],
+            name="fk_tr_transfer_route_school",
+            ondelete="SET NULL",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -646,6 +676,44 @@ class TransportRider(Base):
     starts_on: Mapped[date] = mapped_column(Date, nullable=False)
     ends_on: Mapped[date | None] = mapped_column(Date, nullable=True)
     status: Mapped[str] = mapped_column(String(24), nullable=False, default="active")
+    end_reason: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    transferred_to_route_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class TransportDelayAlert(Base):
+    """Persisted transport delay notification history with idempotency protection."""
+
+    __tablename__ = "transport_delay_alerts"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["school_id", "route_id"],
+            ["transport_routes.school_id", "transport_routes.id"],
+            name="fk_tda_route_school",
+            ondelete="CASCADE",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    school_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("schools.id", ondelete="RESTRICT"), nullable=False, index=True
+    )
+    route_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False, index=True)
+    delay_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    message: Mapped[str] = mapped_column(String(500), nullable=False)
+    idempotency_key: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    recipient_student_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    recipient_guardian_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    skipped_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    delivery_status: Mapped[str] = mapped_column(String(24), nullable=False, default="queued")
+    sent_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    sent_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
 
 
 class PickupGrant(Base):

@@ -3544,8 +3544,8 @@ Operations is split into focused pages under the **Operations** menu group (with
 - **Stock & Inventory (`/office/inventory`):** Available under `core` + `inventory.*` (or `setup.manage`). Includes dashboard cards, Stock Register with decimal quantities (`pieces`, `boxes`, `packets`, `reams`, `kilograms`, `litres`), Room-Wise Inventory balances, Stock In (with optional Cashbook expense linking), Stock Out / Consumption, Room-to-Room Transfers (any valid quantity + before/after preview), Physical Adjustments (pending/approve/reject), Supply Requests (Teacher submit -> Principal/Owner approve -> Storekeeper partial/full issue), Movement History & Reversals, and CSV export.
 - **Assets (`/office/assets`):** Available under `core` + `assets.*` (or `setup.manage`). Includes dashboard cards, Asset Register (auto/manual tag, warranty expiry, optional Cashbook expense linking), Assignment & Return to Store, Maintenance Lifecycle (`Reported` -> `Under Repair` -> `Completed`/`Cancelled` with nullable actual cost & optional Cashbook expense linking), Damage/Loss/Retirement/Recovery, Timeline History, and CSV export.
 - **Transport (`/office/transport`):** Requires `transport` module entitlement. Create routes, assign student riders.
-- **Authorised Pickup (`/office/pickup`):** Lists persistent pickup grants (`GET /operations/pickup/grants`) and requires checking `Physical ID verified` before confirming handover.
-- **Visitor Register (`/office/visitors`):** Check in and check out visitors.
+- **Disabled sections (31 December 2026)** Verify Authorised Pickup and Visitor Register are absent from the sidebar and Operations tabs. Both old URLs should show Operations. Skip older pickup and visitor page checks below.
+
 
 ### End-to-End Acceptance Scenarios (A–E)
 
@@ -3620,6 +3620,14 @@ The boxes have no label above them. The names below are the grey text inside eac
 | Student... (pickup) | List | Yes for pickup | First 25 students | `Sarim Khan` |
 | Pickup person | Text | Yes | 2 to 160 characters | `Usman Khan` |
 | Relation | Text | Yes | 2 to 64 characters. Default "Uncle" | `Uncle` |
+
+**Transport regression checks** (Operations → Transport, on a test school with Transport enabled)
+
+1. As Owner, create a shared two-seat route. Assign a Campus A student at Main Market today and a Campus B student at Canal tomorrow. Confirm the owner sees both stop options and zero available seats.
+2. As staff limited to Campus B, expand the route. Only Canal should appear in the stop filter. The current stop count should be zero until the reservation starts. Both seats remain reserved.
+3. As Owner, cancel the scheduled booking and assign the same student starting today. Confirm the seat can be reused.
+4. On an empty test route, assign a different student starting 18 days ago and remove them effective 8 days ago. Try assigning another route starting 12 days ago and then 8 days ago. Both attempts should report an overlap. Starting 7 days ago should succeed. Verify both real assignments remain in history.
+5. Remove the current rider effective today. Confirm a replacement assignment starting today succeeds.
 
 **Buttons:** `Create Transport Route` ("Transport route created."), `Assign Student Rider` ("Student assigned to transport route.", starts today), `Grant Pickup` ("Pickup grant issued (ID: …).", valid for 24 hours), `Handover` ("Pickup handover verified and recorded."). `Handover` works only for the pickup granted just before, on the same open page. It records that the identity card was checked, although the page does not ask you; check the card yourself.
 

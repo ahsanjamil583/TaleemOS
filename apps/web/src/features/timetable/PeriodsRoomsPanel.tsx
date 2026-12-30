@@ -275,23 +275,29 @@ export function PeriodsRoomsPanel({
             Create a room for each section
           </Button>
         ) : null}
-        <form onSubmit={handleRoom} className="flex items-end gap-2">
-          <div className="flex-1">
-            <Input
-              label="Room name"
-              required
-              maxLength={80}
-              value={roomName}
-              onChange={(e) => setRoomName(e.target.value)}
-              placeholder="Science Lab"
-            />
-          </div>
+        <form onSubmit={handleRoom} className="space-y-3">
+          <Input
+            label="Room name"
+            required
+            maxLength={80}
+            value={roomName}
+            onChange={(e) => setRoomName(e.target.value)}
+            placeholder="Science Lab"
+          />
           {campuses.data?.length ? (
-            <label className="text-sm">Campus
-              <select className="block rounded border border-edge p-2" value={campusId}
-                onChange={(e) => setCampusId(e.target.value)}>
+            <label className="block text-sm font-medium text-ink">
+              Campus
+              <select
+                className="mt-1 block w-full rounded-[var(--radius-input)] border border-edge bg-white px-3 py-2 text-sm text-ink"
+                value={campusId}
+                onChange={(e) => setCampusId(e.target.value)}
+              >
                 <option value="">Shared or default campus</option>
-                {campuses.data.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                {campuses.data.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
               </select>
             </label>
           ) : null}

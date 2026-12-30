@@ -358,14 +358,26 @@ export interface BankStatementRowPreviewOut {
 
 export interface BillingPreviewItem {
   already_billed: boolean;
+  class_name?: string;
   discount_paisa: number;
   enrolment_id: string;
+  lines?: Array<BillingPreviewLineItem>;
   net_amount_paisa: number;
   prior_arrears_paisa: number;
+  section_name?: string;
+  skip_reason?: string | null;
   student_id: string;
   student_name: string;
   subtotal_paisa: number;
   total_payable_paisa: number;
+}
+
+export interface BillingPreviewLineItem {
+  description: string;
+  discount_paisa: number;
+  fee_rule_id: string;
+  gross_paisa: number;
+  net_paisa: number;
 }
 
 export interface BillingRunRequest {
@@ -383,8 +395,13 @@ export interface BillingRunResponse {
   invoices_created: number;
   invoices_skipped: number;
   items: Array<BillingPreviewItem>;
+  message?: string;
   period_key: string;
+  total_discount_paisa?: number;
   total_net_paisa: number;
+  total_payable_paisa?: number;
+  total_prior_arrears_paisa?: number;
+  total_subtotal_paisa?: number;
 }
 
 export interface BulkDocumentBatchOut {
@@ -1080,6 +1097,18 @@ export interface FamilyChildSummary {
   student_id: string;
 }
 
+export interface FamilyChildTransportOut {
+  driver_name: string;
+  recent_delay_alerts?: Array<FamilyTransportAlertOut>;
+  route_id: string;
+  route_name: string;
+  starts_on: string;
+  stop_name: string;
+  student_id: string;
+  student_name: string;
+  vehicle_no: string;
+}
+
 export interface FamilyHomeworkItem {
   attachments: Array<Record<string, unknown>>;
   completion_status: string;
@@ -1134,6 +1163,13 @@ export interface FamilySlotOut {
   id: string;
   starts_at: string;
   state: "free" | "taken" | "mine";
+}
+
+export interface FamilyTransportAlertOut {
+  delay_minutes?: number | null;
+  id: string;
+  message: string;
+  sent_at: string;
 }
 
 export interface FeatureRequestCreate {
@@ -1203,6 +1239,8 @@ export interface FeeInvoiceLineOut {
 }
 
 export interface FeeInvoiceOut {
+  admission_no?: string;
+  class_name?: string;
   discount_paisa: number;
   due_date: string;
   enrolment_id: string;
@@ -1215,8 +1253,10 @@ export interface FeeInvoiceOut {
   period_key: string;
   prior_arrears_paisa: number;
   school_id: string;
+  section_name?: string;
   status: string;
   student_id: string;
+  student_name?: string;
   subtotal_paisa: number;
 }
 
@@ -1266,16 +1306,40 @@ export interface FeeRuleCreate {
 export interface FeeRuleOut {
   amount_paisa: number;
   billing_frequency: string;
+  can_delete?: boolean;
   category: string;
   class_level_id: string | null;
+  class_level_name?: string | null;
   effective_from: string;
   effective_to: string | null;
   id: string;
   is_active: boolean;
   late_fee_paisa: number;
   name: string;
+  overlap_warnings?: Array<string>;
+  reference_count?: number;
   school_id: string;
   student_id: string | null;
+  student_name?: string | null;
+}
+
+export interface FeeRuleStatusUpdate {
+  is_active: boolean;
+}
+
+export interface FeeRuleUpdate {
+  amount_paisa?: number | null;
+  billing_frequency?: "monthly" | "quarterly" | "annual" | "one_off" | null;
+  category?: "tuition" | "transport" | "computer" | "laboratory" | "examination" | "admission" | "other" | null;
+  class_level_id?: string | null;
+  clear_class_level?: boolean;
+  clear_effective_to?: boolean;
+  clear_student?: boolean;
+  effective_from?: string | null;
+  effective_to?: string | null;
+  late_fee_paisa?: number | null;
+  name?: string | null;
+  student_id?: string | null;
 }
 
 export interface FeedbackMessageInput {
@@ -4992,12 +5056,38 @@ export interface TopicTrendOut {
 }
 
 export interface TransportDelayAlertOut {
-  notified_student_ids: Array<string>;
+  delay_minutes?: number | null;
+  delivery_status?: string;
+  id?: string | null;
+  message?: string;
+  notified_student_ids?: Array<string>;
+  recipient_guardian_count?: number;
+  recipient_student_count?: number;
   route_id: string;
+  sent_at?: string | null;
+  skipped_count?: number;
 }
 
 export interface TransportDelayAlertRequest {
+  delay_minutes?: number | null;
+  idempotency_key?: string | null;
   message: string;
+}
+
+export interface TransportFeeRuleOptionOut {
+  amount_paisa: number;
+  frequency: string;
+  id: string;
+  name: string;
+}
+
+export interface TransportPrintRiderOut {
+  admission_no: string;
+  class_name: string;
+  section_name: string;
+  serial_no: number;
+  stop_name: string;
+  student_name: string;
 }
 
 export interface TransportRiderCreate {
@@ -5007,19 +5097,96 @@ export interface TransportRiderCreate {
   student_id: string;
 }
 
+export interface TransportRiderEndRequest {
+  ends_on?: string | null;
+  reason?: string | null;
+}
+
+export interface TransportRiderOut {
+  admission_no?: string;
+  class_name?: string;
+  end_reason?: string | null;
+  ends_on?: string | null;
+  id: string;
+  is_scheduled?: boolean;
+  route_id: string;
+  route_name?: string;
+  section_name?: string;
+  starts_on: string;
+  status: string;
+  stop_name: string;
+  student_id: string;
+  student_name?: string;
+  transferred_to_route_id?: string | null;
+  transferred_to_route_name?: string | null;
+}
+
+export interface TransportRiderStopUpdate {
+  stop_name: string;
+}
+
+export interface TransportRiderTransferRequest {
+  destination_route_id: string;
+  effective_date?: string | null;
+  new_stop_name: string;
+  reason?: string | null;
+}
+
 export interface TransportRouteCreate {
+  campus_id?: string | null;
   driver_name: string;
   fee_rule_id?: string | null;
   route_name: string;
+  seating_capacity?: number | null;
   vehicle_no: string;
 }
 
 export interface TransportRouteOut {
+  active_riders_count?: number;
+  available_seats?: number | null;
+  campus_id?: string | null;
+  campus_name?: string;
+  distinct_stops?: Array<string>;
+  distinct_stops_count?: number;
   driver_name: string;
-  fee_rule_id: string | null;
+  fee_amount_paisa?: number | null;
+  fee_rule_id?: string | null;
+  fee_rule_name?: string | null;
   id: string;
+  occupancy_percent?: number | null;
   route_name: string;
+  scheduled_riders_count?: number;
+  school_today?: string | null;
+  seating_capacity?: number | null;
+  status?: string;
   vehicle_no: string;
+}
+
+export interface TransportRoutePrintOut {
+  driver_name: string;
+  print_date: string;
+  riders?: Array<TransportPrintRiderOut>;
+  route_name: string;
+  school_name: string;
+  seating_capacity?: number | null;
+  total_students: number;
+  vehicle_no: string;
+}
+
+export interface TransportRouteStatusUpdate {
+  reason?: string | null;
+  status: "active" | "inactive";
+}
+
+export interface TransportRouteUpdate {
+  campus_id?: string | null;
+  clear_capacity?: boolean;
+  clear_fee_rule?: boolean;
+  driver_name?: string | null;
+  fee_rule_id?: string | null;
+  route_name?: string | null;
+  seating_capacity?: number | null;
+  vehicle_no?: string | null;
 }
 
 export interface TrendPointOut {

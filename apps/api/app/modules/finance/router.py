@@ -35,10 +35,45 @@ async def create_fee_rule(
 
 @router.get("/rules", response_model=list[s.FeeRuleOut])
 async def list_fee_rules(
+    status: str = Query(default="all"),
     tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("fees.collect")),
 ):
     db, actor = tenant_db
-    return await service.list_fee_rules(db, actor.school_id)
+    return await service.list_fee_rules(db, actor.school_id, status_filter=status)
+
+
+@router.patch("/rules/{rule_id}", response_model=s.FeeRuleOut)
+async def update_fee_rule(
+    rule_id: uuid.UUID,
+    body: s.FeeRuleUpdate,
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("setup.manage")),
+):
+    db, actor = tenant_db
+    row = await service.update_fee_rule(db, actor, rule_id, body)
+    await db.commit()
+    return row
+
+
+@router.patch("/rules/{rule_id}/status", response_model=s.FeeRuleOut)
+async def set_fee_rule_status(
+    rule_id: uuid.UUID,
+    body: s.FeeRuleStatusUpdate,
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("setup.manage")),
+):
+    db, actor = tenant_db
+    row = await service.set_fee_rule_active(db, actor, rule_id, body.is_active)
+    await db.commit()
+    return row
+
+
+@router.delete("/rules/{rule_id}", status_code=204)
+async def delete_fee_rule(
+    rule_id: uuid.UUID,
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("setup.manage")),
+):
+    db, actor = tenant_db
+    await service.delete_fee_rule(db, actor, rule_id)
+    await db.commit()
 
 
 @router.post("/concessions", response_model=s.FeeConcessionOut)
@@ -75,10 +110,21 @@ async def run_billing(
 @router.get("/invoices", response_model=list[s.FeeInvoiceOut])
 async def list_invoices(
     student_id: uuid.UUID | None = None,
+    period_key: str | None = Query(default=None),
+    status: str | None = Query(default=None),
+    q: str = Query(default=""),
     tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("fees.collect")),
 ):
     db, actor = tenant_db
-    return await service.list_invoices(db, actor.school_id, student_id=student_id, allowed=await campuses_in_scope(db, actor, "fees.collect"))
+    return await service.list_invoices(
+        db,
+        actor.school_id,
+        student_id=student_id,
+        period_key=period_key,
+        status_filter=status,
+        q=q,
+        allowed=await campuses_in_scope(db, actor, "fees.collect"),
+    )
 
 
 @router.get("/reminders", response_model=list[s.FeeReminderOut])

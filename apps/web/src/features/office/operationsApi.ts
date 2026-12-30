@@ -935,3 +935,265 @@ async function submitOperation<T>(path: string, method: string, payload: object)
   if (retries.get(submission) === key) retries.delete(submission);
   return result;
 }
+
+// --- Transport v2 ---
+
+export interface TransportRouteV2 {
+  id: string;
+  campus_id: string | null;
+  campus_name: string;
+  route_name: string;
+  vehicle_no: string;
+  driver_name: string;
+  seating_capacity: number | null;
+  status: "active" | "inactive";
+  fee_rule_id: string | null;
+  fee_rule_name: string | null;
+  fee_amount_paisa: number | null;
+  active_riders_count: number;
+  scheduled_riders_count?: number;
+  distinct_stops_count: number;
+  distinct_stops?: string[];
+  available_seats: number | null;
+  occupancy_percent: number | null;
+  school_today?: string | null;
+}
+
+export interface TransportRider {
+  id: string;
+  route_id: string;
+  route_name: string;
+  student_id: string;
+  student_name: string;
+  admission_no: string;
+  class_name: string;
+  section_name: string;
+  stop_name: string;
+  starts_on: string;
+  ends_on: string | null;
+  status: "active" | "ended";
+  is_scheduled?: boolean;
+  end_reason: string | null;
+  transferred_to_route_id: string | null;
+  transferred_to_route_name: string | null;
+}
+
+export interface TransportDelayAlert {
+  id: string | null;
+  route_id: string;
+  delay_minutes: number | null;
+  message: string;
+  notified_student_ids: string[];
+  recipient_student_count: number;
+  recipient_guardian_count: number;
+  skipped_count: number;
+  delivery_status: string;
+  sent_at: string | null;
+}
+
+export interface TransportRoutePrintData {
+  school_name: string;
+  route_name: string;
+  vehicle_no: string;
+  driver_name: string;
+  print_date: string;
+  total_students: number;
+  seating_capacity: number | null;
+  riders: {
+    serial_no: number;
+    student_name: string;
+    admission_no: string;
+    class_name: string;
+    section_name: string;
+    stop_name: string;
+  }[];
+}
+
+export interface TransportFeeRuleOption {
+  id: string;
+  name: string;
+  amount_paisa: number;
+  frequency: string;
+}
+
+export interface FamilyChildTransport {
+  student_id: string;
+  student_name: string;
+  route_id: string;
+  route_name: string;
+  vehicle_no: string;
+  driver_name: string;
+  stop_name: string;
+  starts_on: string;
+  recent_delay_alerts: {
+    id: string;
+    delay_minutes: number | null;
+    message: string;
+    sent_at: string;
+  }[];
+}
+
+export function listTransportRoutesV2(
+  schoolId: string,
+  status: "active" | "inactive" | "all" = "active"
+): Promise<TransportRouteV2[]> {
+  return apiRequest(`/schools/${schoolId}/operations/transport/routes?status=${status}`);
+}
+
+export function listTransportFeeRules(schoolId: string): Promise<TransportFeeRuleOption[]> {
+  return apiRequest(`/schools/${schoolId}/operations/transport/fee-rules`);
+}
+
+export function createTransportRouteV2(
+  schoolId: string,
+  payload: {
+    route_name: string;
+    vehicle_no: string;
+    driver_name: string;
+    campus_id?: string | null;
+    seating_capacity?: number | null;
+    fee_rule_id?: string | null;
+  }
+): Promise<TransportRouteV2> {
+  return apiRequest(`/schools/${schoolId}/operations/transport/routes`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateTransportRoute(
+  schoolId: string,
+  routeId: string,
+  payload: {
+    route_name?: string;
+    vehicle_no?: string;
+    driver_name?: string;
+    campus_id?: string | null;
+    seating_capacity?: number | null;
+    clear_capacity?: boolean;
+    fee_rule_id?: string | null;
+    clear_fee_rule?: boolean;
+  }
+): Promise<TransportRouteV2> {
+  return apiRequest(`/schools/${schoolId}/operations/transport/routes/${routeId}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateTransportRouteStatus(
+  schoolId: string,
+  routeId: string,
+  payload: { status: "active" | "inactive"; reason?: string | null }
+): Promise<TransportRouteV2> {
+  return apiRequest(`/schools/${schoolId}/operations/transport/routes/${routeId}/status`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function listTransportRouteRiders(
+  schoolId: string,
+  routeId: string,
+  opts: { includeHistory?: boolean; q?: string; stop?: string; limit?: number; offset?: number } = {}
+): Promise<TransportRider[]> {
+  const params = new URLSearchParams();
+  if (opts.includeHistory) params.set("include_history", "true");
+  if (opts.q?.trim()) params.set("q", opts.q.trim());
+  if (opts.stop?.trim()) params.set("stop", opts.stop.trim());
+  if (opts.limit != null) params.set("limit", String(opts.limit));
+  if (opts.offset != null) params.set("offset", String(opts.offset));
+  const qs = params.toString();
+  return apiRequest(`/schools/${schoolId}/operations/transport/routes/${routeId}/riders${qs ? `?${qs}` : ""}`);
+}
+
+export function assignTransportRiderV2(
+  schoolId: string,
+  payload: { route_id: string; student_id: string; stop_name: string; starts_on: string }
+): Promise<TransportRider> {
+  return apiRequest(`/schools/${schoolId}/operations/transport/riders`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateTransportRiderStop(
+  schoolId: string,
+  riderId: string,
+  stop_name: string
+): Promise<TransportRider> {
+  return apiRequest(`/schools/${schoolId}/operations/transport/riders/${riderId}/stop`, {
+    method: "PATCH",
+    body: JSON.stringify({ stop_name }),
+  });
+}
+
+export function transferTransportRider(
+  schoolId: string,
+  riderId: string,
+  payload: {
+    destination_route_id: string;
+    new_stop_name: string;
+    effective_date?: string | null;
+    reason?: string | null;
+  }
+): Promise<TransportRider> {
+  return apiRequest(`/schools/${schoolId}/operations/transport/riders/${riderId}/transfer`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function endTransportRiderV2(
+  schoolId: string,
+  riderId: string,
+  payload: { ends_on?: string | null; reason?: string | null } = {}
+): Promise<TransportRider> {
+  return apiRequest(`/schools/${schoolId}/operations/transport/riders/${riderId}/end`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function cancelScheduledTransportRider(
+  schoolId: string,
+  riderId: string,
+  payload: { reason?: string | null } = {}
+): Promise<TransportRider> {
+  return apiRequest(`/schools/${schoolId}/operations/transport/riders/${riderId}/cancel`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function sendTransportDelayAlertV2(
+  schoolId: string,
+  routeId: string,
+  payload: { delay_minutes?: number | null; message: string; idempotency_key?: string | null }
+): Promise<TransportDelayAlert> {
+  return apiRequest(`/schools/${schoolId}/operations/transport/routes/${routeId}/delay-alert`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function listTransportDelayAlerts(
+  schoolId: string,
+  routeId: string
+): Promise<TransportDelayAlert[]> {
+  return apiRequest(`/schools/${schoolId}/operations/transport/routes/${routeId}/delay-alerts`);
+}
+
+export function getTransportRoutePrintData(
+  schoolId: string,
+  routeId: string
+): Promise<TransportRoutePrintData> {
+  return apiRequest(`/schools/${schoolId}/operations/transport/routes/${routeId}/print`);
+}
+
+export function getFamilyChildTransport(
+  schoolId: string,
+  studentId: string
+): Promise<FamilyChildTransport | null> {
+  return apiRequest(`/schools/${schoolId}/operations/transport/family/children/${studentId}`);
+}

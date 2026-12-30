@@ -618,15 +618,46 @@ class TransportRouteCreate(BaseModel):
     route_name: str = Field(min_length=2, max_length=120)
     vehicle_no: str = Field(min_length=2, max_length=48)
     driver_name: str = Field(min_length=2, max_length=120)
+    campus_id: uuid.UUID | None = None
+    seating_capacity: int | None = Field(default=None, gt=0, le=200)
     fee_rule_id: uuid.UUID | None = None
+
+
+class TransportRouteUpdate(BaseModel):
+    route_name: str | None = Field(default=None, min_length=2, max_length=120)
+    vehicle_no: str | None = Field(default=None, min_length=2, max_length=48)
+    driver_name: str | None = Field(default=None, min_length=2, max_length=120)
+    campus_id: uuid.UUID | None = None
+    seating_capacity: int | None = Field(default=None, gt=0, le=200)
+    clear_capacity: bool = False
+    fee_rule_id: uuid.UUID | None = None
+    clear_fee_rule: bool = False
+
+
+class TransportRouteStatusUpdate(BaseModel):
+    status: Literal["active", "inactive"]
+    reason: str | None = Field(default=None, max_length=300)
 
 
 class TransportRouteOut(BaseModel):
     id: uuid.UUID
+    campus_id: uuid.UUID | None = None
+    campus_name: str = ""
     route_name: str
     vehicle_no: str
     driver_name: str
-    fee_rule_id: uuid.UUID | None
+    seating_capacity: int | None = None
+    status: str = "active"
+    fee_rule_id: uuid.UUID | None = None
+    fee_rule_name: str | None = None
+    fee_amount_paisa: int | None = None
+    active_riders_count: int = 0
+    scheduled_riders_count: int = 0
+    distinct_stops_count: int = 0
+    distinct_stops: list[str] = Field(default_factory=list)
+    available_seats: int | None = None
+    occupancy_percent: int | None = None
+    school_today: date | None = None
 
 
 class TransportRiderCreate(BaseModel):
@@ -636,13 +667,104 @@ class TransportRiderCreate(BaseModel):
     starts_on: date
 
 
+class TransportRiderStopUpdate(BaseModel):
+    stop_name: str = Field(min_length=2, max_length=120)
+
+
+class TransportRiderTransferRequest(BaseModel):
+    destination_route_id: uuid.UUID
+    new_stop_name: str = Field(min_length=2, max_length=120)
+    effective_date: date | None = None
+    reason: str | None = Field(default=None, max_length=300)
+
+
+class TransportRiderEndRequest(BaseModel):
+    ends_on: date | None = None
+    reason: str | None = Field(default=None, max_length=300)
+
+
+class TransportRiderOut(BaseModel):
+    id: uuid.UUID
+    route_id: uuid.UUID
+    route_name: str = ""
+    student_id: uuid.UUID
+    student_name: str = ""
+    admission_no: str = ""
+    class_name: str = ""
+    section_name: str = ""
+    stop_name: str
+    starts_on: date
+    ends_on: date | None = None
+    status: str
+    is_scheduled: bool = False
+    end_reason: str | None = None
+    transferred_to_route_id: uuid.UUID | None = None
+    transferred_to_route_name: str | None = None
+
+
 class TransportDelayAlertRequest(BaseModel):
-    message: str = Field(min_length=3, max_length=300)
+    delay_minutes: int | None = Field(default=None, gt=0, le=360)
+    message: str = Field(min_length=3, max_length=450)
+    idempotency_key: str | None = Field(default=None, max_length=128)
 
 
 class TransportDelayAlertOut(BaseModel):
+    id: uuid.UUID | None = None
     route_id: uuid.UUID
-    notified_student_ids: list[uuid.UUID]
+    delay_minutes: int | None = None
+    message: str = ""
+    notified_student_ids: list[uuid.UUID] = Field(default_factory=list)
+    recipient_student_count: int = 0
+    recipient_guardian_count: int = 0
+    skipped_count: int = 0
+    delivery_status: str = "queued"
+    sent_at: datetime | None = None
+
+
+class TransportPrintRiderOut(BaseModel):
+    serial_no: int
+    student_name: str
+    admission_no: str
+    class_name: str
+    section_name: str
+    stop_name: str
+
+
+class TransportRoutePrintOut(BaseModel):
+    school_name: str
+    route_name: str
+    vehicle_no: str
+    driver_name: str
+    print_date: date
+    total_students: int
+    seating_capacity: int | None = None
+    riders: list[TransportPrintRiderOut] = Field(default_factory=list)
+
+
+class TransportFeeRuleOptionOut(BaseModel):
+    id: uuid.UUID
+    name: str
+    amount_paisa: int
+    frequency: str
+
+
+class FamilyTransportAlertOut(BaseModel):
+    id: uuid.UUID
+    delay_minutes: int | None = None
+    message: str
+    sent_at: datetime
+
+
+class FamilyChildTransportOut(BaseModel):
+    student_id: uuid.UUID
+    student_name: str
+    route_id: uuid.UUID
+    route_name: str
+    vehicle_no: str
+    driver_name: str
+    stop_name: str
+    starts_on: date
+    recent_delay_alerts: list[FamilyTransportAlertOut] = Field(default_factory=list)
 
 
 class PickupGrantCreate(BaseModel):

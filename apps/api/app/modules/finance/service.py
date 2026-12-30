@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
 from app.core.audit import record_audit_event
-from app.core.policy import campuses_in_scope, has_permission
+from app.core.policy import campuses_in_scope, has_permission, writable
 from app.modules.finance.scope import campus_enrolments
 from app.core.tenancy import TenantContext
 from app.modules.approvals.service import active_policy, ask_approval
@@ -41,7 +41,8 @@ from app.modules.finance.models import (
 )
 from app.modules.guardians.models import Guardian, StudentGuardianLink
 from app.modules.imports.parser import sanitize_csv_cell
-from app.modules.setup.models import Section
+from app.modules.operations.models import TransportRoute
+from app.modules.setup.models import ClassLevel, Section
 from app.modules.students.models import Enrolment, Student, school_day
 from app.modules.tenancy.models import Campus, School
 
@@ -194,8 +195,204 @@ def compute_cashbook_totals(
     return receipts, other_income, expenses, refunds, closing
 
 
-async def create_fee_rule(db: AsyncSession, actor: TenantContext, body: s.FeeRuleCreate) -> FeeRule:
-    rule = FeeRule(school_id=actor.school_id, **body.model_dump())
+def _ranges_overlap(a_from: date, a_to: date | None, b_from: date, b_to: date | None) -> bool:
+    if a_to is not None and b_from > a_to:
+        return False
+    if b_to is not None and a_from > b_to:
+        return False
+    return True
+
+
+def _format_period_label(period_key: str) -> str:
+    try:
+        yr, mo = period_key.split("-", 1)
+        return date(int(yr), int(mo), 1).strftime("%B %Y")
+    except Exception:
+        return period_key
+
+
+async def _check_rule_duplicates_and_overlaps(
+    db: AsyncSession,
+    school_id: uuid.UUID,
+    *,
+    name: str,
+    category: str,
+    billing_frequency: str,
+    class_level_id: uuid.UUID | None,
+    student_id: uuid.UUID | None,
+    amount_paisa: int,
+    effective_from: date,
+    effective_to: date | None,
+    exclude_rule_id: uuid.UUID | None = None,
+) -> list[str]:
+    """Block exact duplicate active rules (409) and return overlap warning strings for similar rules."""
+    stmt = select(FeeRule).where(FeeRule.school_id == school_id, FeeRule.is_active.is_(True))
+    if exclude_rule_id is not None:
+        stmt = stmt.where(FeeRule.id != exclude_rule_id)
+    active_rules = list(await db.scalars(stmt))
+    norm_name = name.strip().lower()
+    warnings: list[str] = []
+    for other in active_rules:
+        if (
+            other.category != category
+            or other.class_level_id != class_level_id
+            or other.student_id != student_id
+        ):
+            continue
+        if not _ranges_overlap(effective_from, effective_to, other.effective_from, other.effective_to):
+            continue
+        if (
+            other.name.strip().lower() == norm_name
+            and other.billing_frequency == billing_frequency
+            and other.amount_paisa == amount_paisa
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    f"An active duplicate fee rule '{other.name}' with the same category, frequency, "
+                    f"amount, and overlapping dates already exists."
+                ),
+            )
+        warnings.append(
+            f"Overlaps with active rule '{other.name}' ({other.category}, PKR {other.amount_paisa / 100:,.2f})."
+        )
+    return warnings
+
+
+async def _fee_rule_reference_counts(
+    db: AsyncSession, school_id: uuid.UUID, rule_ids: list[uuid.UUID]
+) -> dict[uuid.UUID, dict[str, int]]:
+    if not rule_ids:
+        return {}
+    out: dict[uuid.UUID, dict[str, int]] = {
+        rid: {"invoice_lines": 0, "concessions": 0, "transport_routes": 0} for rid in rule_ids
+    }
+    for model, key in (
+        (FeeInvoiceLine, "invoice_lines"),
+        (FeeConcession, "concessions"),
+        (TransportRoute, "transport_routes"),
+    ):
+        rows = (
+            await db.execute(
+                select(model.fee_rule_id, func.count(model.id))
+                .where(model.school_id == school_id, model.fee_rule_id.in_(rule_ids))
+                .group_by(model.fee_rule_id)
+            )
+        ).all()
+        for rid, cnt in rows:
+            if rid is not None and rid in out:
+                out[rid][key] = int(cnt)
+    return out
+
+
+async def _hydrate_fee_rules(
+    db: AsyncSession, school_id: uuid.UUID, rules: list[FeeRule]
+) -> list[s.FeeRuleOut]:
+    if not rules:
+        return []
+    rule_ids = [r.id for r in rules]
+    class_ids = {r.class_level_id for r in rules if r.class_level_id is not None}
+    student_ids = {r.student_id for r in rules if r.student_id is not None}
+    class_map = (
+        {
+            cid: cname
+            for cid, cname in (
+                await db.execute(
+                    select(ClassLevel.id, ClassLevel.name).where(
+                        ClassLevel.school_id == school_id, ClassLevel.id.in_(class_ids)
+                    )
+                )
+            ).all()
+        }
+        if class_ids
+        else {}
+    )
+    stu_map = (
+        {
+            sid: sname
+            for sid, sname in (
+                await db.execute(
+                    select(Student.id, Student.full_name).where(
+                        Student.school_id == school_id, Student.id.in_(student_ids)
+                    )
+                )
+            ).all()
+        }
+        if student_ids
+        else {}
+    )
+    refs = await _fee_rule_reference_counts(db, school_id, rule_ids)
+    active_all = [r for r in rules if r.is_active]
+
+    out: list[s.FeeRuleOut] = []
+    for r in rules:
+        rc = refs.get(r.id, {})
+        total_refs = sum(rc.values())
+        overlaps: list[str] = []
+        if r.is_active:
+            for other in active_all:
+                if other.id == r.id:
+                    continue
+                if (
+                    other.category == r.category
+                    and other.class_level_id == r.class_level_id
+                    and other.student_id == r.student_id
+                    and _ranges_overlap(r.effective_from, r.effective_to, other.effective_from, other.effective_to)
+                ):
+                    overlaps.append(
+                        f"Overlaps with '{other.name}' (PKR {other.amount_paisa / 100:,.2f})"
+                    )
+        out.append(
+            s.FeeRuleOut(
+                id=r.id,
+                school_id=r.school_id,
+                name=r.name,
+                category=r.category,
+                billing_frequency=r.billing_frequency,
+                class_level_id=r.class_level_id,
+                class_level_name=class_map.get(r.class_level_id) if r.class_level_id else None,
+                student_id=r.student_id,
+                student_name=stu_map.get(r.student_id) if r.student_id else None,
+                amount_paisa=r.amount_paisa,
+                late_fee_paisa=r.late_fee_paisa,
+                effective_from=r.effective_from,
+                effective_to=r.effective_to,
+                is_active=r.is_active,
+                reference_count=total_refs,
+                can_delete=(total_refs == 0),
+                overlap_warnings=overlaps,
+            )
+        )
+    return out
+
+
+async def _lock_fee_rules(db: AsyncSession, school_id: uuid.UUID) -> None:
+    """Serialize fee rule mutations per school to prevent concurrent duplicate active rules."""
+    await db.execute(
+        select(func.pg_advisory_xact_lock(func.hashtextextended(f"fee_rules:{school_id}", 0)))
+    )
+
+
+async def create_fee_rule(db: AsyncSession, actor: TenantContext, body: s.FeeRuleCreate) -> s.FeeRuleOut:
+    await writable(db, actor.school_id)
+    await _lock_fee_rules(db, actor.school_id)
+    if body.effective_to is not None and body.effective_to < body.effective_from:
+        raise HTTPException(status_code=422, detail="Charge until date cannot precede charge from date")
+    warnings: list[str] = []
+    if body.is_active:
+        warnings = await _check_rule_duplicates_and_overlaps(
+            db,
+            actor.school_id,
+            name=body.name,
+            category=body.category,
+            billing_frequency=body.billing_frequency,
+            class_level_id=body.class_level_id,
+            student_id=body.student_id,
+            amount_paisa=body.amount_paisa,
+            effective_from=body.effective_from,
+            effective_to=body.effective_to,
+        )
+    rule = FeeRule(school_id=actor.school_id, **{**body.model_dump(), "name": body.name.strip()})
     db.add(rule)
     await db.flush()
     await record_audit_event(
@@ -206,15 +403,186 @@ async def create_fee_rule(db: AsyncSession, actor: TenantContext, body: s.FeeRul
         action="finance.fee_rule.created",
         target_type="fee_rule",
         target_id=str(rule.id),
+        metadata={"name": rule.name, "amount_paisa": rule.amount_paisa, "category": rule.category},
     )
-    return rule
+    out = (await _hydrate_fee_rules(db, actor.school_id, [rule]))[0]
+    if warnings and not out.overlap_warnings:
+        out.overlap_warnings = warnings
+    return out
 
 
-async def list_fee_rules(db: AsyncSession, school_id: uuid.UUID) -> list[FeeRule]:
-    rows = await db.scalars(
-        select(FeeRule).where(FeeRule.school_id == school_id).order_by(FeeRule.effective_from.desc())
+async def update_fee_rule(
+    db: AsyncSession, actor: TenantContext, rule_id: uuid.UUID, body: s.FeeRuleUpdate
+) -> s.FeeRuleOut:
+    await writable(db, actor.school_id)
+    sid = actor.school_id
+    await _lock_fee_rules(db, sid)
+    rule = await db.scalar(
+        select(FeeRule).where(FeeRule.school_id == sid, FeeRule.id == rule_id).with_for_update()
     )
-    return list(rows)
+    if rule is None:
+        raise HTTPException(status_code=404, detail="Fee rule not found")
+
+    prev = {
+        "name": rule.name,
+        "category": rule.category,
+        "billing_frequency": rule.billing_frequency,
+        "amount_paisa": rule.amount_paisa,
+        "effective_from": str(rule.effective_from),
+        "effective_to": str(rule.effective_to) if rule.effective_to else None,
+    }
+    new_name = body.name.strip() if body.name is not None else rule.name
+    new_cat = body.category if body.category is not None else rule.category
+    new_freq = body.billing_frequency if body.billing_frequency is not None else rule.billing_frequency
+    new_amt = body.amount_paisa if body.amount_paisa is not None else rule.amount_paisa
+    new_late = body.late_fee_paisa if body.late_fee_paisa is not None else rule.late_fee_paisa
+    new_from = body.effective_from if body.effective_from is not None else rule.effective_from
+    new_to = None if body.clear_effective_to else (body.effective_to if body.effective_to is not None else rule.effective_to)
+    new_cls = None if body.clear_class_level else (body.class_level_id if body.class_level_id is not None else rule.class_level_id)
+    new_stu = None if body.clear_student else (body.student_id if body.student_id is not None else rule.student_id)
+
+    if new_to is not None and new_to < new_from:
+        raise HTTPException(status_code=422, detail="Charge until date cannot precede charge from date")
+    warnings: list[str] = []
+    if rule.is_active:
+        warnings = await _check_rule_duplicates_and_overlaps(
+            db,
+            sid,
+            name=new_name,
+            category=new_cat,
+            billing_frequency=new_freq,
+            class_level_id=new_cls,
+            student_id=new_stu,
+            amount_paisa=new_amt,
+            effective_from=new_from,
+            effective_to=new_to,
+            exclude_rule_id=rule.id,
+        )
+
+    rule.name = new_name
+    rule.category = new_cat
+    rule.billing_frequency = new_freq
+    rule.amount_paisa = new_amt
+    rule.late_fee_paisa = new_late
+    rule.effective_from = new_from
+    rule.effective_to = new_to
+    rule.class_level_id = new_cls
+    rule.student_id = new_stu
+    await db.flush()
+    await record_audit_event(
+        db,
+        school_id=sid,
+        actor_user_id=actor.user_id,
+        actor_context=actor.context_type,
+        action="finance.fee_rule.updated",
+        target_type="fee_rule",
+        target_id=str(rule.id),
+        metadata={
+            "previous": prev,
+            "updated": {
+                "name": rule.name,
+                "category": rule.category,
+                "billing_frequency": rule.billing_frequency,
+                "amount_paisa": rule.amount_paisa,
+                "effective_from": str(rule.effective_from),
+                "effective_to": str(rule.effective_to) if rule.effective_to else None,
+            },
+        },
+    )
+    out = (await _hydrate_fee_rules(db, sid, [rule]))[0]
+    if warnings and not out.overlap_warnings:
+        out.overlap_warnings = warnings
+    return out
+
+
+async def set_fee_rule_active(
+    db: AsyncSession, actor: TenantContext, rule_id: uuid.UUID, is_active: bool
+) -> s.FeeRuleOut:
+    await writable(db, actor.school_id)
+    sid = actor.school_id
+    await _lock_fee_rules(db, sid)
+    rule = await db.scalar(
+        select(FeeRule).where(FeeRule.school_id == sid, FeeRule.id == rule_id).with_for_update()
+    )
+    if rule is None:
+        raise HTTPException(status_code=404, detail="Fee rule not found")
+    warnings: list[str] = []
+    if is_active and not rule.is_active:
+        warnings = await _check_rule_duplicates_and_overlaps(
+            db,
+            sid,
+            name=rule.name,
+            category=rule.category,
+            billing_frequency=rule.billing_frequency,
+            class_level_id=rule.class_level_id,
+            student_id=rule.student_id,
+            amount_paisa=rule.amount_paisa,
+            effective_from=rule.effective_from,
+            effective_to=rule.effective_to,
+            exclude_rule_id=rule.id,
+        )
+    rule.is_active = is_active
+    await db.flush()
+    await record_audit_event(
+        db,
+        school_id=sid,
+        actor_user_id=actor.user_id,
+        actor_context=actor.context_type,
+        action="finance.fee_rule.activated" if is_active else "finance.fee_rule.deactivated",
+        target_type="fee_rule",
+        target_id=str(rule.id),
+        metadata={"name": rule.name, "is_active": is_active},
+    )
+    out = (await _hydrate_fee_rules(db, sid, [rule]))[0]
+    if warnings and not out.overlap_warnings:
+        out.overlap_warnings = warnings
+    return out
+
+
+async def delete_fee_rule(db: AsyncSession, actor: TenantContext, rule_id: uuid.UUID) -> None:
+    await writable(db, actor.school_id)
+    sid = actor.school_id
+    rule = await db.scalar(
+        select(FeeRule).where(FeeRule.school_id == sid, FeeRule.id == rule_id).with_for_update()
+    )
+    if rule is None:
+        raise HTTPException(status_code=404, detail="Fee rule not found")
+    refs = (await _fee_rule_reference_counts(db, sid, [rule.id])).get(rule.id, {})
+    total = sum(refs.values())
+    if total > 0:
+        parts = [f"{cnt} {k.replace('_', ' ')}" for k, cnt in refs.items() if cnt > 0]
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"Cannot delete '{rule.name}' because it is referenced by {', '.join(parts)}. "
+                f"Deactivate this rule instead to preserve historical records."
+            ),
+        )
+    name = rule.name
+    await db.delete(rule)
+    await db.flush()
+    await record_audit_event(
+        db,
+        school_id=sid,
+        actor_user_id=actor.user_id,
+        actor_context=actor.context_type,
+        action="finance.fee_rule.deleted",
+        target_type="fee_rule",
+        target_id=str(rule_id),
+        metadata={"name": name},
+    )
+
+
+async def list_fee_rules(
+    db: AsyncSession, school_id: uuid.UUID, *, status_filter: str = "all"
+) -> list[s.FeeRuleOut]:
+    stmt = select(FeeRule).where(FeeRule.school_id == school_id)
+    if status_filter == "active":
+        stmt = stmt.where(FeeRule.is_active.is_(True))
+    elif status_filter == "inactive":
+        stmt = stmt.where(FeeRule.is_active.is_(False))
+    rows = list(await db.scalars(stmt.order_by(FeeRule.is_active.desc(), FeeRule.effective_from.desc(), FeeRule.name.asc())))
+    return await _hydrate_fee_rules(db, school_id, rows)
 
 
 async def create_concession(
@@ -339,9 +707,10 @@ async def preview_and_issue_billing_run(
     sid = actor.school_id
     today = await db.scalar(select(school_day(sid)))
     stmt = (
-        select(Enrolment, Student, Section)
+        select(Enrolment, Student, Section, ClassLevel.name)
         .join(Student, and_(Student.school_id == Enrolment.school_id, Student.id == Enrolment.student_id))
         .join(Section, and_(Section.school_id == Enrolment.school_id, Section.id == Enrolment.section_id))
+        .join(ClassLevel, and_(ClassLevel.school_id == Enrolment.school_id, ClassLevel.id == Section.class_level_id))
         .where(
             Enrolment.school_id == sid,
             Enrolment.status == "active",
@@ -369,13 +738,14 @@ async def preview_and_issue_billing_run(
     items: list[s.BillingPreviewItem] = []
     created_count = 0
     skipped_count = 0
+    no_rule_count = 0
+    total_subtotal = 0
+    total_discount_sum = 0
     total_net = 0
+    total_arrears_sum = 0
+    period_label = _format_period_label(body.period_key)
 
-    for enr, student, section in enrolments:
-        rules = _select_applicable_rules(all_rules, student.id, section.class_level_id, body.due_date, False)
-        if not rules:
-            continue
-
+    for enr, student, section, class_name in enrolments:
         existing_inv = await db.scalar(
             select(FeeInvoice).where(
                 FeeInvoice.school_id == sid,
@@ -383,12 +753,72 @@ async def preview_and_issue_billing_run(
                 FeeInvoice.period_key == body.period_key,
             )
         )
+        if existing_inv is not None:
+            skipped_count += 1
+            frozen_lines = list(
+                await db.scalars(
+                    select(FeeInvoiceLine).where(
+                        FeeInvoiceLine.school_id == sid,
+                        FeeInvoiceLine.invoice_id == existing_inv.id,
+                    )
+                )
+            )
+            items.append(
+                s.BillingPreviewItem(
+                    student_id=student.id,
+                    student_name=student.full_name,
+                    enrolment_id=enr.id,
+                    class_name=class_name,
+                    section_name=section.name,
+                    subtotal_paisa=existing_inv.subtotal_paisa,
+                    discount_paisa=existing_inv.discount_paisa,
+                    net_amount_paisa=existing_inv.net_amount_paisa,
+                    prior_arrears_paisa=existing_inv.prior_arrears_paisa,
+                    total_payable_paisa=existing_inv.net_amount_paisa + existing_inv.prior_arrears_paisa,
+                    already_billed=True,
+                    skip_reason=f"Already issued for {period_label}",
+                    lines=[
+                        s.BillingPreviewLineItem(
+                            fee_rule_id=ln.fee_rule_id,
+                            description=ln.description,
+                            gross_paisa=ln.gross_paisa,
+                            discount_paisa=ln.discount_paisa,
+                            net_paisa=ln.net_paisa,
+                        )
+                        for ln in frozen_lines
+                    ],
+                )
+            )
+            continue
+
+        rules = _select_applicable_rules(all_rules, student.id, section.class_level_id, body.due_date, False)
+        if not rules:
+            no_rule_count += 1
+            items.append(
+                s.BillingPreviewItem(
+                    student_id=student.id,
+                    student_name=student.full_name,
+                    enrolment_id=enr.id,
+                    class_name=class_name,
+                    section_name=section.name,
+                    subtotal_paisa=0,
+                    discount_paisa=0,
+                    net_amount_paisa=0,
+                    prior_arrears_paisa=0,
+                    total_payable_paisa=0,
+                    already_billed=False,
+                    skip_reason="No active fee rule applies for this date",
+                    lines=[],
+                )
+            )
+            continue
+
         prior_invoices = list(
             await db.scalars(
                 select(FeeInvoice).where(
                     FeeInvoice.school_id == sid,
                     FeeInvoice.student_id == student.id,
-                    FeeInvoice.period_key != body.period_key,
+                    FeeInvoice.period_key < body.period_key,
                     FeeInvoice.status.in_(["issued", "partial"]),
                 )
             )
@@ -419,69 +849,109 @@ async def preview_and_issue_billing_run(
             line_specs.append((rule, gross, discount, net, applied_conc_id))
 
         net_amount = subtotal - total_discount
-        already_billed = existing_inv is not None
+        already_billed = False
 
         if not body.dry_run:
-            if existing_inv is None:
-                bill_year = body.due_date.year
-                inv_num = await next_sequence_number(db, sid, "challan", bill_year)
-                pay_ref = await next_sequence_number(db, sid, "payment_ref", bill_year)
-                existing_inv = FeeInvoice(
-                    school_id=sid,
-                    student_id=student.id,
-                    enrolment_id=enr.id,
-                    invoice_number=inv_num,
-                    period_key=body.period_key,
-                    due_date=body.due_date,
-                    subtotal_paisa=subtotal,
-                    discount_paisa=total_discount,
-                    net_amount_paisa=net_amount,
-                    paid_paisa=0,
-                    prior_arrears_paisa=prior_arrears,
-                    payment_reference=pay_ref,
-                    status="issued",
-                )
-                db.add(existing_inv)
-                await db.flush()
-                for rule, gross, discount, net, conc_id in line_specs:
-                    db.add(
-                        FeeInvoiceLine(
-                            school_id=sid,
-                            invoice_id=existing_inv.id,
-                            enrolment_id=enr.id,
-                            fee_rule_id=rule.id,
-                            period_key=body.period_key,
-                            description=rule.name,
-                            concession_id=conc_id,
-                            gross_paisa=gross,
-                            discount_paisa=discount,
-                            net_paisa=net,
-                            paid_paisa=0,
-                        )
+            bill_year = body.due_date.year
+            inv_num = await next_sequence_number(db, sid, "challan", bill_year)
+            pay_ref = await next_sequence_number(db, sid, "payment_ref", bill_year)
+            existing_inv = FeeInvoice(
+                school_id=sid,
+                student_id=student.id,
+                enrolment_id=enr.id,
+                invoice_number=inv_num,
+                period_key=body.period_key,
+                due_date=body.due_date,
+                subtotal_paisa=subtotal,
+                discount_paisa=total_discount,
+                net_amount_paisa=net_amount,
+                paid_paisa=0,
+                prior_arrears_paisa=prior_arrears,
+                payment_reference=pay_ref,
+                status="issued",
+            )
+            db.add(existing_inv)
+            await db.flush()
+            for rule, gross, discount, net, conc_id in line_specs:
+                db.add(
+                    FeeInvoiceLine(
+                        school_id=sid,
+                        invoice_id=existing_inv.id,
+                        enrolment_id=enr.id,
+                        fee_rule_id=rule.id,
+                        period_key=body.period_key,
+                        description=rule.name,
+                        concession_id=conc_id,
+                        gross_paisa=gross,
+                        discount_paisa=discount,
+                        net_paisa=net,
+                        paid_paisa=0,
                     )
-                await db.flush()
-                if body.reminder_days_before is not None or body.reminder_days_after is not None:
-                    from app.modules.finance.notices import schedule_reminders
+                )
+            await db.flush()
+            if body.reminder_days_before is not None or body.reminder_days_after is not None:
+                from app.modules.finance.notices import schedule_reminders
 
-                    await schedule_reminders(db, existing_inv, body, today)
-                created_count += 1
-            else:
-                skipped_count += 1
+                await schedule_reminders(db, existing_inv, body, today)
+            created_count += 1
 
-        total_net += net_amount
+        if not already_billed:
+            total_subtotal += subtotal
+            total_discount_sum += total_discount
+            total_net += net_amount
+            total_arrears_sum += prior_arrears
         items.append(
             s.BillingPreviewItem(
                 student_id=student.id,
                 student_name=student.full_name,
                 enrolment_id=enr.id,
+                class_name=class_name,
+                section_name=section.name,
                 subtotal_paisa=subtotal,
                 discount_paisa=total_discount,
                 net_amount_paisa=net_amount,
                 prior_arrears_paisa=prior_arrears,
                 total_payable_paisa=net_amount + prior_arrears,
                 already_billed=already_billed,
+                skip_reason=f"Already issued for {period_label}" if already_billed else None,
+                lines=[
+                    s.BillingPreviewLineItem(
+                        fee_rule_id=rule.id,
+                        description=rule.name,
+                        gross_paisa=gross,
+                        discount_paisa=discount,
+                        net_paisa=net,
+                    )
+                    for rule, gross, discount, net, _ in line_specs
+                ],
             )
         )
+
+    if body.dry_run:
+        to_issue = sum(1 for it in items if not it.already_billed and not it.skip_reason)
+        if to_issue == 0 and skipped_count > 0:
+            msg = f"All {skipped_count} eligible student(s) already have challans for {period_label}. No new challans will be created."
+        elif to_issue == 0 and no_rule_count > 0:
+            msg = f"No active fee rules apply to any eligible student for {period_label}."
+        else:
+            parts = [f"Ready to issue {to_issue} challan(s) for {period_label}"]
+            if skipped_count > 0:
+                parts.append(f"{skipped_count} already issued")
+            if no_rule_count > 0:
+                parts.append(f"{no_rule_count} without applicable fee rule")
+            msg = ". ".join(parts) + "."
+    else:
+        if created_count == 0 and skipped_count > 0 and no_rule_count == 0:
+            msg = f"All {skipped_count} student(s) already have challans for {period_label}. No duplicate challans were created."
+        elif created_count == 0 and skipped_count == 0 and no_rule_count > 0:
+            msg = f"No challans were issued for {period_label}: no active fee rules apply to {no_rule_count} eligible student(s)."
+        else:
+            parts = [f"Issued {created_count} challan(s) for {period_label}"]
+            if skipped_count > 0:
+                parts.append(f"{skipped_count} skipped (already issued)")
+            if no_rule_count > 0:
+                parts.append(f"{no_rule_count} skipped (no applicable fee rule)")
+            msg = "; ".join(parts) + "."
 
     if not body.dry_run:
         await record_audit_event(
@@ -492,15 +962,20 @@ async def preview_and_issue_billing_run(
             action="finance.billing_run.issued",
             target_type="billing_run",
             target_id=body.period_key,
-            metadata={"created": created_count, "skipped": skipped_count},
+            metadata={"created": created_count, "skipped": skipped_count, "no_rule": no_rule_count},
         )
 
     return s.BillingRunResponse(
         period_key=body.period_key,
         dry_run=body.dry_run,
         invoices_created=created_count,
-        invoices_skipped=skipped_count,
+        invoices_skipped=skipped_count + no_rule_count,
+        total_subtotal_paisa=total_subtotal,
+        total_discount_paisa=total_discount_sum,
         total_net_paisa=total_net,
+        total_prior_arrears_paisa=total_arrears_sum,
+        total_payable_paisa=total_net + total_arrears_sum,
+        message=msg,
         items=items,
     )
 
@@ -573,17 +1048,46 @@ async def issue_admission_fee_hook(
 
 
 async def list_invoices(
-    db: AsyncSession, school_id: uuid.UUID, student_id: uuid.UUID | None = None, *, allowed=None
+    db: AsyncSession,
+    school_id: uuid.UUID,
+    student_id: uuid.UUID | None = None,
+    *,
+    period_key: str | None = None,
+    status_filter: str | None = None,
+    q: str = "",
+    allowed=None,
 ) -> list[s.FeeInvoiceOut]:
-    stmt = select(FeeInvoice).where(FeeInvoice.school_id == school_id)
+    stmt = (
+        select(FeeInvoice, Student.full_name, Student.admission_no, ClassLevel.name, Section.name)
+        .join(Student, and_(Student.school_id == school_id, Student.id == FeeInvoice.student_id))
+        .outerjoin(Enrolment, and_(Enrolment.school_id == school_id, Enrolment.id == FeeInvoice.enrolment_id))
+        .outerjoin(Section, and_(Section.school_id == school_id, Section.id == Enrolment.section_id))
+        .outerjoin(ClassLevel, and_(ClassLevel.school_id == school_id, ClassLevel.id == Section.class_level_id))
+        .where(FeeInvoice.school_id == school_id)
+    )
     if allowed is not None:
         stmt = stmt.where(FeeInvoice.enrolment_id.in_(campus_enrolments(school_id, allowed)))
     if student_id:
         stmt = stmt.where(FeeInvoice.student_id == student_id)
-    invoices = list(await db.scalars(stmt.order_by(FeeInvoice.due_date.asc(), FeeInvoice.created_at.asc())))
-    if not invoices:
+    if period_key and period_key.strip() and period_key != "all":
+        stmt = stmt.where(FeeInvoice.period_key == period_key.strip())
+    if status_filter and status_filter.strip() and status_filter != "all":
+        stmt = stmt.where(FeeInvoice.status == status_filter.strip())
+    if q.strip():
+        pat = f"%{q.strip()}%"
+        stmt = stmt.where(
+            or_(
+                Student.full_name.ilike(pat),
+                Student.admission_no.ilike(pat),
+                FeeInvoice.invoice_number.ilike(pat),
+            )
+        )
+    inv_rows = (
+        await db.execute(stmt.order_by(FeeInvoice.due_date.desc(), FeeInvoice.created_at.desc()))
+    ).all()
+    if not inv_rows:
         return []
-    inv_ids = [inv.id for inv in invoices]
+    inv_ids = [inv.id for inv, *_ in inv_rows]
     lines = list(
         await db.scalars(
             select(FeeInvoiceLine).where(
@@ -609,6 +1113,10 @@ async def list_invoices(
             id=inv.id,
             school_id=inv.school_id,
             student_id=inv.student_id,
+            student_name=sname or "",
+            admission_no=adm or "",
+            class_name=cname or "",
+            section_name=sec_name or "",
             enrolment_id=inv.enrolment_id,
             invoice_number=inv.invoice_number,
             period_key=inv.period_key,
@@ -622,7 +1130,7 @@ async def list_invoices(
             status=inv.status,
             lines=lines_by_inv.get(inv.id, []),
         )
-        for inv in invoices
+        for inv, sname, adm, cname, sec_name in inv_rows
     ]
 
 

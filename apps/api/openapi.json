@@ -2094,6 +2094,11 @@
             "title": "Already Billed",
             "type": "boolean"
           },
+          "class_name": {
+            "default": "",
+            "title": "Class Name",
+            "type": "string"
+          },
           "discount_paisa": {
             "title": "Discount Paisa",
             "type": "integer"
@@ -2103,6 +2108,13 @@
             "title": "Enrolment Id",
             "type": "string"
           },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/BillingPreviewLineItem"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
           "net_amount_paisa": {
             "title": "Net Amount Paisa",
             "type": "integer"
@@ -2110,6 +2122,22 @@
           "prior_arrears_paisa": {
             "title": "Prior Arrears Paisa",
             "type": "integer"
+          },
+          "section_name": {
+            "default": "",
+            "title": "Section Name",
+            "type": "string"
+          },
+          "skip_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skip Reason"
           },
           "student_id": {
             "format": "uuid",
@@ -2141,6 +2169,40 @@
           "already_billed"
         ],
         "title": "BillingPreviewItem",
+        "type": "object"
+      },
+      "BillingPreviewLineItem": {
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "discount_paisa": {
+            "title": "Discount Paisa",
+            "type": "integer"
+          },
+          "fee_rule_id": {
+            "format": "uuid",
+            "title": "Fee Rule Id",
+            "type": "string"
+          },
+          "gross_paisa": {
+            "title": "Gross Paisa",
+            "type": "integer"
+          },
+          "net_paisa": {
+            "title": "Net Paisa",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "fee_rule_id",
+          "description",
+          "gross_paisa",
+          "discount_paisa",
+          "net_paisa"
+        ],
+        "title": "BillingPreviewLineItem",
         "type": "object"
       },
       "BillingRunRequest": {
@@ -2240,12 +2302,37 @@
             "title": "Items",
             "type": "array"
           },
+          "message": {
+            "default": "",
+            "title": "Message",
+            "type": "string"
+          },
           "period_key": {
             "title": "Period Key",
             "type": "string"
           },
+          "total_discount_paisa": {
+            "default": 0,
+            "title": "Total Discount Paisa",
+            "type": "integer"
+          },
           "total_net_paisa": {
             "title": "Total Net Paisa",
+            "type": "integer"
+          },
+          "total_payable_paisa": {
+            "default": 0,
+            "title": "Total Payable Paisa",
+            "type": "integer"
+          },
+          "total_prior_arrears_paisa": {
+            "default": 0,
+            "title": "Total Prior Arrears Paisa",
+            "type": "integer"
+          },
+          "total_subtotal_paisa": {
+            "default": 0,
+            "title": "Total Subtotal Paisa",
             "type": "integer"
           }
         },
@@ -6200,6 +6287,64 @@
         "title": "FamilyChildSummary",
         "type": "object"
       },
+      "FamilyChildTransportOut": {
+        "properties": {
+          "driver_name": {
+            "title": "Driver Name",
+            "type": "string"
+          },
+          "recent_delay_alerts": {
+            "items": {
+              "$ref": "#/components/schemas/FamilyTransportAlertOut"
+            },
+            "title": "Recent Delay Alerts",
+            "type": "array"
+          },
+          "route_id": {
+            "format": "uuid",
+            "title": "Route Id",
+            "type": "string"
+          },
+          "route_name": {
+            "title": "Route Name",
+            "type": "string"
+          },
+          "starts_on": {
+            "format": "date",
+            "title": "Starts On",
+            "type": "string"
+          },
+          "stop_name": {
+            "title": "Stop Name",
+            "type": "string"
+          },
+          "student_id": {
+            "format": "uuid",
+            "title": "Student Id",
+            "type": "string"
+          },
+          "student_name": {
+            "title": "Student Name",
+            "type": "string"
+          },
+          "vehicle_no": {
+            "title": "Vehicle No",
+            "type": "string"
+          }
+        },
+        "required": [
+          "student_id",
+          "student_name",
+          "route_id",
+          "route_name",
+          "vehicle_no",
+          "driver_name",
+          "stop_name",
+          "starts_on"
+        ],
+        "title": "FamilyChildTransportOut",
+        "type": "object"
+      },
       "FamilyHomeworkItem": {
         "properties": {
           "attachments": {
@@ -6527,6 +6672,42 @@
           "state"
         ],
         "title": "FamilySlotOut",
+        "type": "object"
+      },
+      "FamilyTransportAlertOut": {
+        "properties": {
+          "delay_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delay Minutes"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "sent_at": {
+            "format": "date-time",
+            "title": "Sent At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "message",
+          "sent_at"
+        ],
+        "title": "FamilyTransportAlertOut",
         "type": "object"
       },
       "FeatureRequestCreate": {
@@ -6875,6 +7056,16 @@
       },
       "FeeInvoiceOut": {
         "properties": {
+          "admission_no": {
+            "default": "",
+            "title": "Admission No",
+            "type": "string"
+          },
+          "class_name": {
+            "default": "",
+            "title": "Class Name",
+            "type": "string"
+          },
           "discount_paisa": {
             "title": "Discount Paisa",
             "type": "integer"
@@ -6938,6 +7129,11 @@
             "title": "School Id",
             "type": "string"
           },
+          "section_name": {
+            "default": "",
+            "title": "Section Name",
+            "type": "string"
+          },
           "status": {
             "title": "Status",
             "type": "string"
@@ -6945,6 +7141,11 @@
           "student_id": {
             "format": "uuid",
             "title": "Student Id",
+            "type": "string"
+          },
+          "student_name": {
+            "default": "",
+            "title": "Student Name",
             "type": "string"
           },
           "subtotal_paisa": {
@@ -7266,6 +7467,11 @@
             "title": "Billing Frequency",
             "type": "string"
           },
+          "can_delete": {
+            "default": true,
+            "title": "Can Delete",
+            "type": "boolean"
+          },
           "category": {
             "title": "Category",
             "type": "string"
@@ -7281,6 +7487,17 @@
               }
             ],
             "title": "Class Level Id"
+          },
+          "class_level_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Class Level Name"
           },
           "effective_from": {
             "format": "date",
@@ -7316,6 +7533,18 @@
             "title": "Name",
             "type": "string"
           },
+          "overlap_warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Overlap Warnings",
+            "type": "array"
+          },
+          "reference_count": {
+            "default": 0,
+            "title": "Reference Count",
+            "type": "integer"
+          },
           "school_id": {
             "format": "uuid",
             "title": "School Id",
@@ -7332,6 +7561,17 @@
               }
             ],
             "title": "Student Id"
+          },
+          "student_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Student Name"
           }
         },
         "required": [
@@ -7349,6 +7589,162 @@
           "is_active"
         ],
         "title": "FeeRuleOut",
+        "type": "object"
+      },
+      "FeeRuleStatusUpdate": {
+        "properties": {
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "is_active"
+        ],
+        "title": "FeeRuleStatusUpdate",
+        "type": "object"
+      },
+      "FeeRuleUpdate": {
+        "properties": {
+          "amount_paisa": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount Paisa"
+          },
+          "billing_frequency": {
+            "anyOf": [
+              {
+                "enum": [
+                  "monthly",
+                  "quarterly",
+                  "annual",
+                  "one_off"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Billing Frequency"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "enum": [
+                  "tuition",
+                  "transport",
+                  "computer",
+                  "laboratory",
+                  "examination",
+                  "admission",
+                  "other"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "class_level_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Class Level Id"
+          },
+          "clear_class_level": {
+            "default": false,
+            "title": "Clear Class Level",
+            "type": "boolean"
+          },
+          "clear_effective_to": {
+            "default": false,
+            "title": "Clear Effective To",
+            "type": "boolean"
+          },
+          "clear_student": {
+            "default": false,
+            "title": "Clear Student",
+            "type": "boolean"
+          },
+          "effective_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective From"
+          },
+          "effective_to": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective To"
+          },
+          "late_fee_paisa": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Late Fee Paisa"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "student_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Student Id"
+          }
+        },
+        "title": "FeeRuleUpdate",
         "type": "object"
       },
       "FeedbackMessageInput": {
@@ -28982,6 +29378,39 @@
       },
       "TransportDelayAlertOut": {
         "properties": {
+          "delay_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delay Minutes"
+          },
+          "delivery_status": {
+            "default": "queued",
+            "title": "Delivery Status",
+            "type": "string"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "message": {
+            "default": "",
+            "title": "Message",
+            "type": "string"
+          },
           "notified_student_ids": {
             "items": {
               "format": "uuid",
@@ -28990,23 +29419,74 @@
             "title": "Notified Student Ids",
             "type": "array"
           },
+          "recipient_guardian_count": {
+            "default": 0,
+            "title": "Recipient Guardian Count",
+            "type": "integer"
+          },
+          "recipient_student_count": {
+            "default": 0,
+            "title": "Recipient Student Count",
+            "type": "integer"
+          },
           "route_id": {
             "format": "uuid",
             "title": "Route Id",
             "type": "string"
+          },
+          "sent_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sent At"
+          },
+          "skipped_count": {
+            "default": 0,
+            "title": "Skipped Count",
+            "type": "integer"
           }
         },
         "required": [
-          "route_id",
-          "notified_student_ids"
+          "route_id"
         ],
         "title": "TransportDelayAlertOut",
         "type": "object"
       },
       "TransportDelayAlertRequest": {
         "properties": {
+          "delay_minutes": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 360.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delay Minutes"
+          },
+          "idempotency_key": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idempotency Key"
+          },
           "message": {
-            "maxLength": 300,
+            "maxLength": 450,
             "minLength": 3,
             "title": "Message",
             "type": "string"
@@ -29016,6 +29496,73 @@
           "message"
         ],
         "title": "TransportDelayAlertRequest",
+        "type": "object"
+      },
+      "TransportFeeRuleOptionOut": {
+        "properties": {
+          "amount_paisa": {
+            "title": "Amount Paisa",
+            "type": "integer"
+          },
+          "frequency": {
+            "title": "Frequency",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "amount_paisa",
+          "frequency"
+        ],
+        "title": "TransportFeeRuleOptionOut",
+        "type": "object"
+      },
+      "TransportPrintRiderOut": {
+        "properties": {
+          "admission_no": {
+            "title": "Admission No",
+            "type": "string"
+          },
+          "class_name": {
+            "title": "Class Name",
+            "type": "string"
+          },
+          "section_name": {
+            "title": "Section Name",
+            "type": "string"
+          },
+          "serial_no": {
+            "title": "Serial No",
+            "type": "integer"
+          },
+          "stop_name": {
+            "title": "Stop Name",
+            "type": "string"
+          },
+          "student_name": {
+            "title": "Student Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "serial_no",
+          "student_name",
+          "admission_no",
+          "class_name",
+          "section_name",
+          "stop_name"
+        ],
+        "title": "TransportPrintRiderOut",
         "type": "object"
       },
       "TransportRiderCreate": {
@@ -29051,8 +29598,228 @@
         "title": "TransportRiderCreate",
         "type": "object"
       },
+      "TransportRiderEndRequest": {
+        "properties": {
+          "ends_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ends On"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "title": "TransportRiderEndRequest",
+        "type": "object"
+      },
+      "TransportRiderOut": {
+        "properties": {
+          "admission_no": {
+            "default": "",
+            "title": "Admission No",
+            "type": "string"
+          },
+          "class_name": {
+            "default": "",
+            "title": "Class Name",
+            "type": "string"
+          },
+          "end_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Reason"
+          },
+          "ends_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ends On"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_scheduled": {
+            "default": false,
+            "title": "Is Scheduled",
+            "type": "boolean"
+          },
+          "route_id": {
+            "format": "uuid",
+            "title": "Route Id",
+            "type": "string"
+          },
+          "route_name": {
+            "default": "",
+            "title": "Route Name",
+            "type": "string"
+          },
+          "section_name": {
+            "default": "",
+            "title": "Section Name",
+            "type": "string"
+          },
+          "starts_on": {
+            "format": "date",
+            "title": "Starts On",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "stop_name": {
+            "title": "Stop Name",
+            "type": "string"
+          },
+          "student_id": {
+            "format": "uuid",
+            "title": "Student Id",
+            "type": "string"
+          },
+          "student_name": {
+            "default": "",
+            "title": "Student Name",
+            "type": "string"
+          },
+          "transferred_to_route_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transferred To Route Id"
+          },
+          "transferred_to_route_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transferred To Route Name"
+          }
+        },
+        "required": [
+          "id",
+          "route_id",
+          "student_id",
+          "stop_name",
+          "starts_on",
+          "status"
+        ],
+        "title": "TransportRiderOut",
+        "type": "object"
+      },
+      "TransportRiderStopUpdate": {
+        "properties": {
+          "stop_name": {
+            "maxLength": 120,
+            "minLength": 2,
+            "title": "Stop Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "stop_name"
+        ],
+        "title": "TransportRiderStopUpdate",
+        "type": "object"
+      },
+      "TransportRiderTransferRequest": {
+        "properties": {
+          "destination_route_id": {
+            "format": "uuid",
+            "title": "Destination Route Id",
+            "type": "string"
+          },
+          "effective_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective Date"
+          },
+          "new_stop_name": {
+            "maxLength": 120,
+            "minLength": 2,
+            "title": "New Stop Name",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "destination_route_id",
+          "new_stop_name"
+        ],
+        "title": "TransportRiderTransferRequest",
+        "type": "object"
+      },
       "TransportRouteCreate": {
         "properties": {
+          "campus_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Campus Id"
+          },
           "driver_name": {
             "maxLength": 120,
             "minLength": 2,
@@ -29076,6 +29843,19 @@
             "minLength": 2,
             "title": "Route Name",
             "type": "string"
+          },
+          "seating_capacity": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 200.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seating Capacity"
           },
           "vehicle_no": {
             "maxLength": 48,
@@ -29094,9 +29874,65 @@
       },
       "TransportRouteOut": {
         "properties": {
+          "active_riders_count": {
+            "default": 0,
+            "title": "Active Riders Count",
+            "type": "integer"
+          },
+          "available_seats": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Available Seats"
+          },
+          "campus_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Campus Id"
+          },
+          "campus_name": {
+            "default": "",
+            "title": "Campus Name",
+            "type": "string"
+          },
+          "distinct_stops": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Distinct Stops",
+            "type": "array"
+          },
+          "distinct_stops_count": {
+            "default": 0,
+            "title": "Distinct Stops Count",
+            "type": "integer"
+          },
           "driver_name": {
             "title": "Driver Name",
             "type": "string"
+          },
+          "fee_amount_paisa": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fee Amount Paisa"
           },
           "fee_rule_id": {
             "anyOf": [
@@ -29110,13 +29946,68 @@
             ],
             "title": "Fee Rule Id"
           },
+          "fee_rule_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fee Rule Name"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
             "type": "string"
           },
+          "occupancy_percent": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Occupancy Percent"
+          },
           "route_name": {
             "title": "Route Name",
+            "type": "string"
+          },
+          "scheduled_riders_count": {
+            "default": 0,
+            "title": "Scheduled Riders Count",
+            "type": "integer"
+          },
+          "school_today": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "School Today"
+          },
+          "seating_capacity": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seating Capacity"
+          },
+          "status": {
+            "default": "active",
+            "title": "Status",
             "type": "string"
           },
           "vehicle_no": {
@@ -29128,10 +30019,187 @@
           "id",
           "route_name",
           "vehicle_no",
-          "driver_name",
-          "fee_rule_id"
+          "driver_name"
         ],
         "title": "TransportRouteOut",
+        "type": "object"
+      },
+      "TransportRoutePrintOut": {
+        "properties": {
+          "driver_name": {
+            "title": "Driver Name",
+            "type": "string"
+          },
+          "print_date": {
+            "format": "date",
+            "title": "Print Date",
+            "type": "string"
+          },
+          "riders": {
+            "items": {
+              "$ref": "#/components/schemas/TransportPrintRiderOut"
+            },
+            "title": "Riders",
+            "type": "array"
+          },
+          "route_name": {
+            "title": "Route Name",
+            "type": "string"
+          },
+          "school_name": {
+            "title": "School Name",
+            "type": "string"
+          },
+          "seating_capacity": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seating Capacity"
+          },
+          "total_students": {
+            "title": "Total Students",
+            "type": "integer"
+          },
+          "vehicle_no": {
+            "title": "Vehicle No",
+            "type": "string"
+          }
+        },
+        "required": [
+          "school_name",
+          "route_name",
+          "vehicle_no",
+          "driver_name",
+          "print_date",
+          "total_students"
+        ],
+        "title": "TransportRoutePrintOut",
+        "type": "object"
+      },
+      "TransportRouteStatusUpdate": {
+        "properties": {
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "inactive"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "TransportRouteStatusUpdate",
+        "type": "object"
+      },
+      "TransportRouteUpdate": {
+        "properties": {
+          "campus_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Campus Id"
+          },
+          "clear_capacity": {
+            "default": false,
+            "title": "Clear Capacity",
+            "type": "boolean"
+          },
+          "clear_fee_rule": {
+            "default": false,
+            "title": "Clear Fee Rule",
+            "type": "boolean"
+          },
+          "driver_name": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 2,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Driver Name"
+          },
+          "fee_rule_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fee Rule Id"
+          },
+          "route_name": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 2,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Route Name"
+          },
+          "seating_capacity": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 200.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seating Capacity"
+          },
+          "vehicle_no": {
+            "anyOf": [
+              {
+                "maxLength": 48,
+                "minLength": 2,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vehicle No"
+          }
+        },
+        "title": "TransportRouteUpdate",
         "type": "object"
       },
       "TrendPointOut": {
@@ -38227,6 +39295,48 @@
               ],
               "title": "Student Id"
             }
+          },
+          {
+            "in": "query",
+            "name": "period_key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Period Key"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Q",
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -39626,6 +40736,16 @@
               "title": "School Id",
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "title": "Status",
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -39708,6 +40828,182 @@
           }
         },
         "summary": "Create Fee Rule",
+        "tags": [
+          "finance"
+        ]
+      }
+    },
+    "/api/v1/schools/{school_id}/finance/rules/{rule_id}": {
+      "delete": {
+        "operationId": "delete_fee_rule_api_v1_schools__school_id__finance_rules__rule_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rule_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Rule Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Candidate school identifier",
+            "in": "path",
+            "name": "school_id",
+            "required": true,
+            "schema": {
+              "description": "Candidate school identifier",
+              "format": "uuid",
+              "title": "School Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Fee Rule",
+        "tags": [
+          "finance"
+        ]
+      },
+      "patch": {
+        "operationId": "update_fee_rule_api_v1_schools__school_id__finance_rules__rule_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rule_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Rule Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Candidate school identifier",
+            "in": "path",
+            "name": "school_id",
+            "required": true,
+            "schema": {
+              "description": "Candidate school identifier",
+              "format": "uuid",
+              "title": "School Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeeRuleUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeeRuleOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Fee Rule",
+        "tags": [
+          "finance"
+        ]
+      }
+    },
+    "/api/v1/schools/{school_id}/finance/rules/{rule_id}/status": {
+      "patch": {
+        "operationId": "set_fee_rule_status_api_v1_schools__school_id__finance_rules__rule_id__status_patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rule_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Rule Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Candidate school identifier",
+            "in": "path",
+            "name": "school_id",
+            "required": true,
+            "schema": {
+              "description": "Candidate school identifier",
+              "format": "uuid",
+              "title": "School Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeeRuleStatusUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeeRuleOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Fee Rule Status",
         "tags": [
           "finance"
         ]
@@ -48931,6 +50227,118 @@
         ]
       }
     },
+    "/api/v1/schools/{school_id}/operations/transport/family/children/{student_id}": {
+      "get": {
+        "operationId": "get_family_child_transport_api_v1_schools__school_id__operations_transport_family_children__student_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "student_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Student Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Candidate school identifier",
+            "in": "path",
+            "name": "school_id",
+            "required": true,
+            "schema": {
+              "description": "Candidate school identifier",
+              "format": "uuid",
+              "title": "School Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/FamilyChildTransportOut"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Get Family Child Transport Api V1 Schools  School Id  Operations Transport Family Children  Student Id  Get"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Family Child Transport",
+        "tags": [
+          "operations"
+        ]
+      }
+    },
+    "/api/v1/schools/{school_id}/operations/transport/fee-rules": {
+      "get": {
+        "operationId": "list_transport_fee_rules_api_v1_schools__school_id__operations_transport_fee_rules_get",
+        "parameters": [
+          {
+            "description": "Candidate school identifier",
+            "in": "path",
+            "name": "school_id",
+            "required": true,
+            "schema": {
+              "description": "Candidate school identifier",
+              "format": "uuid",
+              "title": "School Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TransportFeeRuleOptionOut"
+                  },
+                  "title": "Response List Transport Fee Rules Api V1 Schools  School Id  Operations Transport Fee Rules Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Transport Fee Rules",
+        "tags": [
+          "operations"
+        ]
+      }
+    },
     "/api/v1/schools/{school_id}/operations/transport/riders": {
       "post": {
         "operationId": "assign_transport_rider_api_v1_schools__school_id__operations_transport_riders_post",
@@ -48962,7 +50370,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/TransportRiderOut"
+                }
               }
             },
             "description": "Successful Response"
@@ -48979,6 +50389,78 @@
           }
         },
         "summary": "Assign Transport Rider",
+        "tags": [
+          "operations"
+        ]
+      }
+    },
+    "/api/v1/schools/{school_id}/operations/transport/riders/{rider_id}/cancel": {
+      "post": {
+        "operationId": "cancel_scheduled_transport_rider_api_v1_schools__school_id__operations_transport_riders__rider_id__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rider_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Rider Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Candidate school identifier",
+            "in": "path",
+            "name": "school_id",
+            "required": true,
+            "schema": {
+              "description": "Candidate school identifier",
+              "format": "uuid",
+              "title": "School Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/TransportRiderEndRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransportRiderOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cancel Scheduled Transport Rider",
         "tags": [
           "operations"
         ]
@@ -49011,11 +50493,30 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/TransportRiderEndRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/TransportRiderOut"
+                }
               }
             },
             "description": "Successful Response"
@@ -49037,6 +50538,136 @@
         ]
       }
     },
+    "/api/v1/schools/{school_id}/operations/transport/riders/{rider_id}/stop": {
+      "patch": {
+        "operationId": "update_transport_rider_stop_api_v1_schools__school_id__operations_transport_riders__rider_id__stop_patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rider_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Rider Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Candidate school identifier",
+            "in": "path",
+            "name": "school_id",
+            "required": true,
+            "schema": {
+              "description": "Candidate school identifier",
+              "format": "uuid",
+              "title": "School Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransportRiderStopUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransportRiderOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Transport Rider Stop",
+        "tags": [
+          "operations"
+        ]
+      }
+    },
+    "/api/v1/schools/{school_id}/operations/transport/riders/{rider_id}/transfer": {
+      "post": {
+        "operationId": "transfer_transport_rider_api_v1_schools__school_id__operations_transport_riders__rider_id__transfer_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rider_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Rider Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Candidate school identifier",
+            "in": "path",
+            "name": "school_id",
+            "required": true,
+            "schema": {
+              "description": "Candidate school identifier",
+              "format": "uuid",
+              "title": "School Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransportRiderTransferRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransportRiderOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Transfer Transport Rider",
+        "tags": [
+          "operations"
+        ]
+      }
+    },
     "/api/v1/schools/{school_id}/operations/transport/routes": {
       "get": {
         "operationId": "list_transport_routes_api_v1_schools__school_id__operations_transport_routes_get",
@@ -49050,6 +50681,16 @@
               "description": "Candidate school identifier",
               "format": "uuid",
               "title": "School Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "default": "active",
+              "title": "Status",
               "type": "string"
             }
           }
@@ -49139,6 +50780,71 @@
         ]
       }
     },
+    "/api/v1/schools/{school_id}/operations/transport/routes/{route_id}": {
+      "patch": {
+        "operationId": "update_transport_route_api_v1_schools__school_id__operations_transport_routes__route_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "route_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Route Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Candidate school identifier",
+            "in": "path",
+            "name": "school_id",
+            "required": true,
+            "schema": {
+              "description": "Candidate school identifier",
+              "format": "uuid",
+              "title": "School Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransportRouteUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransportRouteOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Transport Route",
+        "tags": [
+          "operations"
+        ]
+      }
+    },
     "/api/v1/schools/{school_id}/operations/transport/routes/{route_id}/delay-alert": {
       "post": {
         "operationId": "send_transport_delay_alert_api_v1_schools__school_id__operations_transport_routes__route_id__delay_alert_post",
@@ -49199,6 +50905,297 @@
           }
         },
         "summary": "Send Transport Delay Alert",
+        "tags": [
+          "operations"
+        ]
+      }
+    },
+    "/api/v1/schools/{school_id}/operations/transport/routes/{route_id}/delay-alerts": {
+      "get": {
+        "operationId": "list_transport_delay_alerts_api_v1_schools__school_id__operations_transport_routes__route_id__delay_alerts_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "route_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Route Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Candidate school identifier",
+            "in": "path",
+            "name": "school_id",
+            "required": true,
+            "schema": {
+              "description": "Candidate school identifier",
+              "format": "uuid",
+              "title": "School Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TransportDelayAlertOut"
+                  },
+                  "title": "Response List Transport Delay Alerts Api V1 Schools  School Id  Operations Transport Routes  Route Id  Delay Alerts Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Transport Delay Alerts",
+        "tags": [
+          "operations"
+        ]
+      }
+    },
+    "/api/v1/schools/{school_id}/operations/transport/routes/{route_id}/print": {
+      "get": {
+        "operationId": "get_transport_route_print_data_api_v1_schools__school_id__operations_transport_routes__route_id__print_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "route_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Route Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Candidate school identifier",
+            "in": "path",
+            "name": "school_id",
+            "required": true,
+            "schema": {
+              "description": "Candidate school identifier",
+              "format": "uuid",
+              "title": "School Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransportRoutePrintOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Transport Route Print Data",
+        "tags": [
+          "operations"
+        ]
+      }
+    },
+    "/api/v1/schools/{school_id}/operations/transport/routes/{route_id}/riders": {
+      "get": {
+        "operationId": "list_transport_route_riders_api_v1_schools__school_id__operations_transport_routes__route_id__riders_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "route_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Route Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Candidate school identifier",
+            "in": "path",
+            "name": "school_id",
+            "required": true,
+            "schema": {
+              "description": "Candidate school identifier",
+              "format": "uuid",
+              "title": "School Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_history",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include History",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "stop",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Stop",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 300,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TransportRiderOut"
+                  },
+                  "title": "Response List Transport Route Riders Api V1 Schools  School Id  Operations Transport Routes  Route Id  Riders Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Transport Route Riders",
+        "tags": [
+          "operations"
+        ]
+      }
+    },
+    "/api/v1/schools/{school_id}/operations/transport/routes/{route_id}/status": {
+      "patch": {
+        "operationId": "update_transport_route_status_api_v1_schools__school_id__operations_transport_routes__route_id__status_patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "route_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Route Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Candidate school identifier",
+            "in": "path",
+            "name": "school_id",
+            "required": true,
+            "schema": {
+              "description": "Candidate school identifier",
+              "format": "uuid",
+              "title": "School Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransportRouteStatusUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransportRouteOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Transport Route Status",
         "tags": [
           "operations"
         ]

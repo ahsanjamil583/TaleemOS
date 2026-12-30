@@ -5,11 +5,9 @@ import { fetchSchoolContext } from "../rbac/api";
 import { AssetsPage } from "./operations/AssetsPage";
 import { InventoryPage } from "./operations/InventoryPage";
 import { LibraryPage } from "./operations/LibraryPage";
-import { PickupPage } from "./operations/PickupPage";
 import { TransportPage } from "./operations/TransportPage";
-import { VisitorsPage } from "./operations/VisitorsPage";
 
-type OpsHubTab = "library" | "inventory" | "assets" | "transport" | "pickup" | "visitors";
+type OpsHubTab = "library" | "inventory" | "assets" | "transport";
 
 export function OperationsPage() {
   const meQuery = useQuery({ queryKey: ["auth", "me"], queryFn: fetchMe });
@@ -45,16 +43,6 @@ export function OperationsPage() {
       label: "Transport",
       allowed: modules.has("transport") && ["students.read", "students.manage", "setup.manage"].some((p) => perms.has(p)),
     },
-    {
-      key: "pickup",
-      label: "Authorised Pickup",
-      allowed: ["students.read", "students.manage", "setup.manage"].some((p) => perms.has(p)),
-    },
-    {
-      key: "visitors",
-      label: "Visitor Register",
-      allowed: ["students.read", "students.manage", "setup.manage"].some((p) => perms.has(p)),
-    },
   ];
   const visible = tabs.filter((t) => t.allowed);
   const [active, setActive] = useState<OpsHubTab>("library");
@@ -82,8 +70,6 @@ export function OperationsPage() {
       {effective === "inventory" ? <InventoryPage /> : null}
       {effective === "assets" ? <AssetsPage /> : null}
       {effective === "transport" ? <TransportPage /> : null}
-      {effective === "pickup" ? <PickupPage /> : null}
-      {effective === "visitors" ? <VisitorsPage /> : null}
     </div>
   );
 }
