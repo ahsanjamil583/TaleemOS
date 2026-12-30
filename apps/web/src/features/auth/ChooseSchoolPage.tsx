@@ -11,6 +11,7 @@ import {
   revokeSessionById,
   switchSchoolContext,
 } from "./api";
+import { membershipRole } from "./roleLabel";
 import { getSchoolSubscription, setSchoolModuleEnabled } from "../platform/api";
 
 interface ChooseSchoolPageProps {
@@ -255,7 +256,7 @@ export function ChooseSchoolPage({ onSignedOut }: ChooseSchoolPageProps) {
                     </span>
                   </div>
                   <p className="mt-1 text-xs text-ink-secondary">
-                    Roles: {m.roles.length > 0 ? m.roles.join(", ") : "none"} • Locale: {m.locale}
+                    Your role: <strong>{membershipRole(m)}</strong> • Locale: {m.locale}
                   </p>
                 </button>
               );

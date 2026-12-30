@@ -5,9 +5,14 @@ import type {
   MfaConfirmRequest,
   MfaEnrollResponse,
   MfaVerifyRequest,
+  PasswordResetResponse,
+  PasswordResetVerifyResponse,
   SessionCreateRequest,
   SessionResponse,
   SessionSummary,
+  StaffInvitationAcceptRequest,
+  StaffInvitationAcceptResponse,
+  StaffInvitationPreview,
   VerificationChallengeResponse,
   VerificationConfirmInput,
   VerificationRequestInput,
@@ -67,7 +72,11 @@ function errorDetail(detail: string | Array<{ msg?: string }> | undefined): stri
   return messages.length > 0 ? messages.join(". ") : undefined;
 }
 
-export async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+export async function apiRequest<T>(
+  path: string,
+  init: RequestInit = {},
+  onHeaders?: (headers: Headers) => void,
+): Promise<T> {
   const method = (init.method ?? "GET").toUpperCase();
   const headers: Record<string, string> = {
     Accept: "application/json",
@@ -100,6 +109,7 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
       fieldProblems(data.detail)
     );
   }
+  onHeaders?.(response.headers);
   return data as T;
 }
 
@@ -159,22 +169,36 @@ export function fetchSchoolCampuses(schoolId: string): Promise<CampusSummary[]> 
   return apiRequest<CampusSummary[]>(`/schools/${schoolId}/campuses`);
 }
 
-export function redeemStaffInvitation(
-  token: string,
-  password: string
-): Promise<{ school_id: string; school_name: string; user_id: string; membership_id: string; role_code: string }> {
-  return apiRequest(`/staff-invitations/${encodeURIComponent(token.trim())}/redeem`, {
+export function previewStaffInvitation(token: string): Promise<StaffInvitationPreview> {
+  return apiRequest("/staff-invitations/preview", {
     method: "POST",
-    body: JSON.stringify({ password }),
+    body: JSON.stringify({ token }),
   });
 }
 
-export function requestPasswordReset(
-  identifier: string
-): Promise<{ requested: boolean; dev_reset_token: string | null }> {
+export function acceptStaffInvitation(
+  payload: StaffInvitationAcceptRequest
+): Promise<StaffInvitationAcceptResponse> {
+  return apiRequest("/staff-invitations/accept", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function requestPasswordReset(email: string): Promise<PasswordResetResponse> {
   return apiRequest("/auth/password/reset-request", {
     method: "POST",
-    body: JSON.stringify({ identifier }),
+    body: JSON.stringify({ email }),
+  });
+}
+
+export function verifyPasswordResetCode(
+  email: string,
+  code: string
+): Promise<PasswordResetVerifyResponse> {
+  return apiRequest("/auth/password/reset-verify", {
+    method: "POST",
+    body: JSON.stringify({ email, code }),
   });
 }
 

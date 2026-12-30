@@ -77,6 +77,12 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
 def create_app(settings: Settings | None = None) -> FastAPI:
     """Create and configure the TaleemOS FastAPI application."""
     resolved_settings = settings or get_settings()
+    if (
+        resolved_settings.allow_dev_verification_codes
+        and resolved_settings.app_env.strip().lower() == "production"
+    ):
+        # It puts secret codes on the screen, so a warning is not enough.
+        raise RuntimeError("Set ALLOW_DEV_VERIFICATION_CODES=false to start in production.")
     engine = create_db_engine(resolved_settings, use_runtime_url=True)
     session_factory = create_session_factory(engine)
 
@@ -96,10 +102,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if resolved_settings.app_env == "production":
             if not resolved_settings.cookie_secure:
                 logger.warning("COOKIE_SECURE is False in production — set COOKIE_SECURE=true.")
-            if resolved_settings.allow_dev_verification_codes:
-                logger.warning(
-                    "ALLOW_DEV_VERIFICATION_CODES is True in production — disable immediately."
-                )
         yield
         await app.state.db_engine.dispose()
 
@@ -120,6 +122,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
+        expose_headers=["X-Family-Verification-Pending"],
     )
 
     app.include_router(admissions_router, prefix="/api/v1")
@@ -156,11 +159,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(imports_router, prefix="/api/v1")
     app.include_router(notifications_router, prefix="/api/v1")
     app.include_router(messages_router, prefix="/api/v1")
-    app.include_router(
-        operations_router,
-        prefix="/api/v1",
-        dependencies=[Depends(require_module("library"))],
-    )
+    app.include_router(operations_router, prefix="/api/v1")
     app.include_router(payroll_router, prefix="/api/v1")
     app.include_router(pilot_router, prefix="/api/v1")
     app.include_router(planning_router, prefix="/api/v1")

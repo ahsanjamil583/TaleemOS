@@ -10,7 +10,7 @@ let mine: { id: string; subject: null; body: string; sent_at: string; is_new: bo
 let sent: { path: string; body: Record<string, unknown> }[] = [];
 const tpl = { id: "n1", template_key: "attendance.absence", locale: "en", channel: "sms", subject: "Absence", body: "Sarim was away on 27 dec." };
 
-function show() {
+function show(deliveries: object[] = []) {
   sent = [];
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const path = String(input).replace(/^.*\/api\/v1/, "");
@@ -22,6 +22,7 @@ function show() {
     const reply = path === "/me" ? { active_school_id: "s1" }
       : path.includes("/messages/recipients") ? path.includes("membership_id=m2") ? { ...none, staff: 1, with_email: 1 } : path.includes("=everyone") ? { ...none, parents: 3, staff: 2 } : { ...none, parents: 3, with_login: 1, with_email: 2 }
       : path.endsWith("/messages/staff") ? [{ membership_id: "m2", full_name: "Bilal Ahmed", job: "Teacher" }]
+      : path.endsWith("/notifications/deliveries") ? deliveries
       : path.endsWith("/messages/mine") ? mine
       : path.endsWith("/setup/state") ? { sections: [{ id: "sec1", name: "Grade 5 A", code: "5A" }] }
       : path.endsWith("/notification-templates") ? [tpl] : [];
@@ -82,4 +83,17 @@ it("shows a principal the messages sent to them on this same page, and marks the
   await screen.findByText("Board meeting on Monday.");
   await waitFor(() => expect(sent).toEqual([{ path: "/schools/s1/messages/mine/read", body: { ids: ["x1"] } }]));
   expect(screen.getByText("New")).toBeTruthy();
+});
+
+it("distinguishes guardian alerts, scheduled corrections and previous tests", async () => {
+  show([
+    { id: "a", purpose: "attendance.portal_absence", created_at: "2020-01-01", rendered_body: "Absent today" },
+    { id: "b", purpose: "attendance.portal_correction", created_at: "2099-01-01", rendered_body: "Correction" },
+    { id: "c", purpose: "attendance.absence", status: "accepted" },
+  ]);
+  expect(await screen.findByText("Absent today")).toBeTruthy();
+  expect(screen.getByText(/Delivered to portal/)).toBeTruthy();
+  expect(screen.getByText(/Scheduled/)).toBeTruthy();
+  expect(screen.getByText(/Test record/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Dispatch Outbox" })).toBeNull();
 });

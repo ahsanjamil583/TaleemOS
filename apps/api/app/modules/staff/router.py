@@ -7,7 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import record_audit_event
-from app.core.policy import has_permission, require_permission
+from app.core.policy import TEACHING_ACCESS, get_actor_permissions_in_scope, has_permission, require_permission
 from app.core.tenancy import TenantContext, get_tenant_db
 from app.modules.setup.models import ClassLevel, Section, Subject
 from app.modules.staff.models import StaffProfile, TeachingAssignment
@@ -223,6 +223,9 @@ async def get_teacher_daily_view(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Staff context required",
         )
+
+    if not TEACHING_ACCESS.intersection(await get_actor_permissions_in_scope(session, tenant)):
+        raise HTTPException(status_code=403, detail="Teaching access required")
 
     today = date.today()
     profile = await session.scalar(

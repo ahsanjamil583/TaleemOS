@@ -40,7 +40,11 @@ async def list_rooms(
     tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("staff.read")),
 ):
     db, actor = tenant_db
-    return await service.list_rooms(db, actor.school_id)
+    from app.core.policy import campuses_in_scope
+
+    allowed = await campuses_in_scope(db, actor, "staff.read")
+    return [r for r in await service.list_rooms(db, actor.school_id)
+            if allowed is None or r.campus_id is None or r.campus_id in allowed]
 
 
 @router.post("/periods", response_model=s.PeriodOut)

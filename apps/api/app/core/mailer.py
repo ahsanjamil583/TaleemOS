@@ -29,14 +29,23 @@ def _send(settings: Settings, to: str, message: EmailMessage) -> None:
         client.send_message(message, to_addrs=[to])
 
 
-async def send_email(settings: Settings, *, to: str, subject: str, body: str) -> bool:
-    """Send one plain-text email. Returns False on failure instead of raising."""
+async def send_email(
+    settings: Settings,
+    *,
+    to: str,
+    subject: str,
+    body: str,
+    html_body: str | None = None,
+) -> bool:
+    """Send one plain-text (and optional HTML) email. Returns False on failure instead of raising."""
     try:
         message = EmailMessage()
         message["From"] = settings.smtp_from
         message["To"] = to
         message["Subject"] = subject
         message.set_content(body)
+        if html_body:
+            message.add_alternative(html_body, subtype="html")
         # smtplib blocks, so keep it off the event loop.
         await asyncio.to_thread(_send, settings, to, message)
     except (smtplib.SMTPException, OSError, ValueError) as exc:

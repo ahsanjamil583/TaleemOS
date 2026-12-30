@@ -4,19 +4,20 @@ Runs only against a disposable *_test database; see test_hybrid_flows_live.
 """
 
 import asyncio
+import base64
 import uuid
 from datetime import date, datetime, timedelta, timezone
 
 import pytest
 from sqlalchemy import func, select, update
 from tests.test_homework_imports_live import TODAY, homework
-from tests.test_hybrid_flows_live import PASSWORD, pytestmark, world  # noqa: F401
+from tests.test_hybrid_flows_live import PASSWORD, FakeSMTP, pytestmark, world  # noqa: F401
 from tests.test_timetable_live import make_school
 
 from app.modules.guardians.models import Guardian, GuardianInvitation
 from app.modules.setup.models import Section
 from app.modules.students.models import Enrolment, Student
-from app.modules.tenancy.models import Membership, User
+from app.modules.tenancy.models import Membership, Role, User
 
 PARENT_PASSWORD = "Parent!Pass123"
 
@@ -29,7 +30,12 @@ class Office:
         self.base = f"/schools/{school.sid}"
 
     async def guardian(self, **contact) -> str:
-        r = await self.c.post(f"{self.base}/guardians", json={"full_name": "Khan Baba", **contact})
+        payload = {
+            "full_name": "Khan Baba",
+            "phone": f"03{uuid.uuid4().int % 10**9:09d}",
+            **contact,
+        }
+        r = await self.c.post(f"{self.base}/guardians", json=payload)
         assert r.status_code == 201, r.text
         return r.json()["id"]
 
@@ -151,7 +157,18 @@ async def test_parent_sees_homework_dates(world, office) -> None:  # noqa: F811
 
 async def test_phone_only_parent_can_join(world, office) -> None:  # noqa: F811
     phone = f"03{uuid.uuid4().int % 10**9:09d}"
-    token = await office.invite(await office.guardian(phone=phone))
+    async with world.db() as db:
+        g = Guardian(
+            school_id=uuid.UUID(office.school.sid),
+            full_name="Legacy Phone Guardian",
+            phone=phone,
+            email=None,
+            status="active",
+        )
+        db.add(g)
+        await db.commit()
+        guardian_id = str(g.id)
+    token = await office.invite(guardian_id)
     async with world.client() as c:
         assert (await accept(c, token)).status_code == 201
         r = await c.post("/sessions", json={"identifier": phone, "password": PARENT_PASSWORD})
@@ -183,14 +200,75 @@ async def test_accounts_that_must_not_be_taken_over(world, office) -> None:  # n
         db.add(User(email=waiting, full_name="Imported", account_state="active"))
         await db.commit()
     operator = await world.add_user("operator", is_platform_operator=True)
+    r = await office.c.post(
+        f"{office.base}/guardians/{await office.guardian(email=operator)}/invitations", json={}
+    )
+    assert r.status_code == 409 and "cannot be used" in r.json()["detail"]
+    later = await world.add_user("later")
+    tokens = [await office.invite(await office.guardian(email=e)) for e in (waiting, later)]
+    async with world.db() as db:
+        await db.execute(update(User).where(User.email == later).values(is_platform_operator=True))
+        await db.commit()
     async with world.client() as c:
-        for email in (waiting, operator):
-            token = await office.invite(await office.guardian(email=email))
+        for token in tokens:
             assert (await preview(c, token)).status_code == 409
             assert (await accept(c, token, PASSWORD)).status_code == 409
     async with world.db() as db:
         user = await db.scalar(select(User).where(User.email == waiting))
         assert user.password_hash is None
+
+
+async def test_an_operator_cannot_join_as_staff(world, office) -> None:  # noqa: F811
+    operator = await world.add_user("staffop", is_platform_operator=True)
+    later = await world.add_user("laterstaff")
+    async with world.db() as db:
+        role_id = await db.scalar(
+            select(Role.id).where(
+                Role.school_id == uuid.UUID(office.school.sid), Role.code == "teacher"
+            )
+        )
+
+    async def invite(email: str):
+        body = {"email": email, "full_name": "Sana Tariq", "role_id": str(role_id)}
+        return await office.c.post(f"{office.base}/staff-invitations", json=body)
+
+    r = await invite(operator.upper())
+    assert r.status_code == 409 and "cannot be used" in r.json()["detail"]
+    r = await invite(later)
+    assert r.status_code == 201, r.text
+    token = FakeSMTP.inbox[-1].get_content().split("#token=")[1].split()[0]
+    async with world.db() as db:
+        await db.execute(update(User).where(User.email == later).values(is_platform_operator=True))
+        await db.commit()
+    async with world.client() as c:
+        r = await c.post("/staff-invitations/accept", json={"token": token, "password": PASSWORD})
+        assert r.status_code == 409, r.text
+
+    roster = f"employee_code,full_name,email\nE1,Sana Tariq,{operator}\n"
+    r = await office.c.post(
+        f"{office.base}/imports",
+        json={
+            "import_type": "staff",
+            "filename": "staff.csv",
+            "content_base64": base64.b64encode(roster.encode()).decode(),
+        },
+        headers={"Idempotency-Key": uuid.uuid4().hex},
+    )
+    assert r.status_code == 201, r.text
+    batch = r.json()["batch"]
+    r = await office.c.post(
+        f"{office.base}/imports/{batch['id']}/map",
+        json={"column_mapping": batch["column_mapping"]},
+    )
+    assert "cannot be used for a school account" in r.text, r.text
+    async with world.db() as db:
+        joined = await db.scalar(
+            select(func.count())
+            .select_from(Membership)
+            .join(User, User.id == Membership.user_id)
+            .where(User.email.in_((operator, later)))
+        )
+        assert joined == 0
 
 
 async def test_old_expired_and_made_up_links_are_refused(world, office) -> None:  # noqa: F811
@@ -223,3 +301,147 @@ async def test_one_link_makes_one_account_even_at_the_same_moment(world, office)
     async with world.db() as db:
         count = select(func.count()).select_from(User).where(User.email == email)
         assert await db.scalar(count) == 1
+
+
+async def test_guardian_email_invitation_send_revoke_and_status(world, office, monkeypatch) -> None:  # noqa: F811
+    import re
+    from app.modules.guardians.models import StudentGuardianLink
+
+    # 1. Mandatory email & format validation on POST /guardians
+    bad_no_email = await office.c.post(
+        f"{office.base}/guardians",
+        json={"full_name": "No Email", "phone": "03001234567", "email": ""},
+    )
+    assert bad_no_email.status_code == 422
+    bad_fmt = await office.c.post(
+        f"{office.base}/guardians",
+        json={"full_name": "Bad Email", "phone": "03001234567", "email": "not-an-email"},
+    )
+    assert bad_fmt.status_code == 422
+
+    # 2. Legacy guardian without email -> no_email -> PATCH .../email
+    async with world.db() as db:
+        legacy = Guardian(
+            school_id=uuid.UUID(office.school.sid),
+            full_name="Legacy Guardian",
+            phone="03009998877",
+            email=None,
+            status="active",
+        )
+        db.add(legacy)
+        await db.commit()
+        gid = str(legacy.id)
+
+    listed = (await office.c.get(f"{office.base}/guardians")).json()
+    row = next(g for g in listed if g["id"] == gid)
+    assert row["invitation_status"] == "no_email"
+
+    email = address("email_invite")
+    upd = await office.c.patch(f"{office.base}/guardians/{gid}/email", json={"email": email})
+    assert upd.status_code == 200, upd.text
+    assert upd.json()["email"] == email
+    assert upd.json()["invitation_status"] == "no_student"
+
+    # 3. Expired student link cannot qualify for sending
+    async with world.db() as db:
+        stu = Student(
+            school_id=uuid.UUID(office.school.sid),
+            admission_no=uuid.uuid4().hex[:8],
+            full_name="Expired Child",
+        )
+        db.add(stu)
+        await db.flush()
+        db.add(
+            StudentGuardianLink(
+                school_id=uuid.UUID(office.school.sid),
+                student_id=stu.id,
+                guardian_id=uuid.UUID(gid),
+                relationship_type="father",
+                verification_status="pending",
+                expires_at=datetime.now(timezone.utc) - timedelta(days=1),
+            )
+        )
+        await db.commit()
+
+    assert (await office.c.post(f"{office.base}/guardians/{gid}/invitations/send")).status_code == 422
+
+    # 4. Add active pending link -> Send Invite via FakeSMTP
+    async with world.db() as db:
+        stu2 = Student(
+            school_id=uuid.UUID(office.school.sid),
+            admission_no=uuid.uuid4().hex[:8],
+            full_name="Active Child",
+        )
+        db.add(stu2)
+        await db.commit()
+        stu2_id = str(stu2.id)
+
+    lnk = await office.c.post(
+        f"{office.base}/guardians/{gid}/links",
+        json={"student_id": stu2_id, "relationship_type": "father"},
+    )
+    assert lnk.status_code == 201
+    link_id = lnk.json()["id"]
+
+    from pydantic import SecretStr
+    FakeSMTP.inbox.clear()
+    monkeypatch.setattr("smtplib.SMTP", FakeSMTP)
+    monkeypatch.setattr(world.app.state.settings, "smtp_username", "noreply@example.test")
+    monkeypatch.setattr(world.app.state.settings, "smtp_app_password", SecretStr("app-pass"))
+    monkeypatch.setattr(world.app.state.settings, "smtp_from", "noreply@example.test")
+
+    sent = await office.c.post(f"{office.base}/guardians/{gid}/invitations/send")
+    assert sent.status_code == 201, sent.text
+    assert sent.json()["email_sent"] is True
+    assert sent.json()["delivery_status"] == "sent"
+    assert len(FakeSMTP.inbox) == 1
+    msg_body = FakeSMTP.inbox[0].get_body(preferencelist=("plain",)).get_content()
+    html_body = FakeSMTP.inbox[0].get_body(preferencelist=("html",)).get_content()
+    assert "Activate your account here:" in msg_body
+    assert "Activate My Account" in html_body
+
+    # 5. Directory loads cleanly with AuditEvent.occurred_at & shows 'sent'
+    listed2 = (await office.c.get(f"{office.base}/guardians")).json()
+    row2 = next(g for g in listed2 if g["id"] == gid)
+    assert row2["invitation_status"] == "sent"
+
+    # 6. Duplicate rapid send returns 429
+    dup = await office.c.post(f"{office.base}/guardians/{gid}/invitations/send")
+    assert dup.status_code == 429
+
+    # 7. Revoke invitation -> status 'revoked', link stays pending, old token rejected
+    rev = await office.c.post(f"{office.base}/guardians/{gid}/invitations/revoke")
+    assert rev.status_code == 204
+    listed3 = (await office.c.get(f"{office.base}/guardians")).json()
+    row3 = next(g for g in listed3 if g["id"] == gid)
+    assert row3["invitation_status"] == "revoked"
+    assert any(lnk["id"] == link_id and lnk["verification_status"] == "pending" for lnk in row3["links"])
+
+    m = re.search(r"tlm_ginv_[A-Za-z0-9_-]+", msg_body)
+    assert m is not None
+    old_token = m.group(0)
+    async with world.client() as c:
+        assert (await accept(c, old_token)).status_code == 404
+
+    # 8. Re-send after revoke, accept -> account active, pending link still denies child until verified
+    sent2 = await office.c.post(f"{office.base}/guardians/{gid}/invitations/send")
+    assert sent2.status_code == 201
+    msg2_body = FakeSMTP.inbox[-1].get_body(preferencelist=("plain",)).get_content()
+    m2 = re.search(r"tlm_ginv_[A-Za-z0-9_-]+", msg2_body)
+    assert m2 is not None
+    new_token = m2.group(0)
+
+    async with world.client() as c:
+        assert (await accept(c, new_token)).status_code == 201
+        await c.post("/sessions", json={"identifier": email, "password": PARENT_PASSWORD})
+        await c.post("/sessions/context", json={"school_id": office.school.sid, "context_type": "guardian"})
+        assert (await c.get("/family/children")).json() == []
+
+        # Verify link -> child visible
+        assert (await office.c.post(f"{office.base}/guardian-links/{link_id}/verify")).status_code == 200
+        children = (await c.get("/family/children")).json()
+        assert len(children) == 1
+
+    listed4 = (await office.c.get(f"{office.base}/guardians")).json()
+    row4 = next(g for g in listed4 if g["id"] == gid)
+    assert row4["invitation_status"] == "active"

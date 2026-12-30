@@ -12,6 +12,9 @@ export interface Week {
   week_key: string | null;
   base_version: number | null;
   status: string;
+  isAuthor?: boolean;
+  finalized?: boolean;
+  ownerPending?: boolean;
   review_comment: string | null;
   week_number: string;
   week_start: string;
@@ -80,6 +83,9 @@ export const fromSaved = (plan: LessonPlanOut): Week => ({
   week_key: plan.week_key,
   base_version: plan.version,
   status: plan.status,
+  isAuthor: plan.is_author,
+  finalized: plan.finalized,
+  ownerPending: plan.owner_review_required,
   review_comment: plan.review_comment,
   week_number: String(plan.week_number ?? ""),
   week_start: plan.week_start,
@@ -158,7 +164,7 @@ export function checkWeeks(weeks: Week[], submitting: boolean): Problems {
         if (clash) fail("week_start", `These dates overlap with week ${clash.week_number}`);
       }
     }
-    if (submitting) {
+    if (submitting && (week.isAuthor !== false || week.status === "reviewed")) {
       if (!week.topics.length) fail("topics", "Add at least one topic");
       if (!week.objectives.trim()) fail("objectives", "Write the learning objectives");
       if (!week.activities.trim()) fail("activities", "Write the teaching activities");

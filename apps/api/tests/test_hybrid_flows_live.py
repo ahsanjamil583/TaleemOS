@@ -426,8 +426,9 @@ async def test_full_self_registration_flow(world) -> None:
         # Not usable until activated, and password reset is not a way round it.
         r = await applicant.post("/sessions", json={"identifier": email, "password": PASSWORD})
         assert r.status_code == 401
-        r = await applicant.post("/auth/password/reset-request", json={"identifier": email})
-        assert r.json()["dev_reset_token"] is None
+        sent = len(FakeSMTP.inbox)
+        r = await applicant.post("/auth/password/reset-request", json={"email": email})
+        assert r.status_code == 200 and len(FakeSMTP.inbox) == sent
         st = (await applicant.post("/registration/requests/status", json=track(sub))).json()
         assert st["status"] == "approved" and st["activation_pending"] is True
         assert "token" not in str({k: v for k, v in st.items() if k != "tracking_ref"}).lower()
@@ -520,13 +521,39 @@ async def test_existing_user_is_attached_only_when_the_operator_opts_in(world) -
 async def test_an_operator_account_cannot_become_a_school_owner(world) -> None:
     email = await world.add_user("opapplicant", is_platform_operator=True)
     async with world.client() as c, world.operator() as op:
-        sub = await world.apply_and_verify(c, "opschool", owner_email=email)
+        # Refused once the address is proven, before it reaches the review list.
+        sub = await world.apply(c, "opschool", owner_email=email)
+        r = await world.verify(c, sub, await world.request_code(c, sub))
+        assert r.status_code == 409 and "cannot be used" in r.json()["detail"]
+
+        # Became an operator while the application was already waiting.
+        late = await world.add_user("lateop")
+        sub = await world.apply_and_verify(c, "lateschool", owner_email=late)
+        async with world.db() as db:
+            await db.execute(update(User).where(User.email == late).values(is_platform_operator=True))
+            await db.commit()
         r = await op.post(
             f"/platform/registration-requests/{sub['request_id']}/approve",
             json={"reuse_existing_user": True},
         )
-        assert r.status_code == 409
-    assert await world.school_count(f"opschool-{world.tag}") == 0
+        assert r.status_code == 409 and "cannot be used" in r.json()["detail"]
+
+        # The operator's own "create school" form.
+        r = await op.post(
+            "/platform/schools",
+            json={
+                "slug": f"byhand-{world.tag}",
+                "name": "By Hand School",
+                "plan_code": f"plan-{world.tag}",
+                "subscription_status": "active",
+                "owner_email": email.upper(),
+                "owner_name": "Bilal Ahmed",
+                "reuse_existing_user": True,
+            },
+        )
+        assert r.status_code == 409 and "cannot be used" in r.json()["detail"]
+    for slug in ("opschool", "lateschool", "byhand"):
+        assert await world.school_count(f"{slug}-{world.tag}") == 0
 
 
 async def test_unverified_rejected_and_duplicate_applications(world) -> None:

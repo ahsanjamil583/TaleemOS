@@ -69,6 +69,7 @@ class SchoolMembershipSummary(BaseModel):
     locale: str
     context_type: Literal["staff", "guardian"]
     roles: list[str]
+    role_names: list[str]
 
 
 class MeResponse(BaseModel):
@@ -103,12 +104,25 @@ class PasswordChangeRequest(BaseModel):
 
 
 class PasswordResetRequest(BaseModel):
-    identifier: str = Field(min_length=3, max_length=255)
+    email: str = Field(min_length=5, max_length=255, pattern=r"^\s*[^@\s]+@[^@\s]+\.[^@\s]+\s*$")
 
 
 class PasswordResetResponse(BaseModel):
-    requested: bool = True
-    dev_reset_token: str | None = None
+    """The same for every address, so it never tells who has an account."""
+
+    expires_in_seconds: int
+    resend_after_seconds: int
+
+
+class PasswordResetVerifyRequest(PasswordResetRequest):
+    code: str = Field(pattern=r"^\d{6}$")
+
+
+class PasswordResetVerifyResponse(BaseModel):
+    """Permission to choose a new password once, given only for a correct code."""
+
+    reset_token: str
+    expires_in_seconds: int
 
 
 class PasswordResetConfirmRequest(BaseModel):

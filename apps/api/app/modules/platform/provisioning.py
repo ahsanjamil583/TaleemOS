@@ -25,6 +25,7 @@ from app.core.audit import record_audit_event
 from app.core.policy import DEFAULT_ROLE_PERMISSIONS
 from app.core.tenancy import set_transaction_school_context
 from app.modules.platform.models import Plan, PlatformInvoice, Subscription
+from app.modules.tenancy.accounts import refuse_operator
 from app.modules.tenancy.models import (
     Campus,
     Membership,
@@ -120,6 +121,7 @@ async def provision_school(
             else User.phone == owner_phone
         )
     )
+    refuse_operator(owner_user)
     if owner_user is not None and not reuse_existing_user:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,

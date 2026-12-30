@@ -2,7 +2,7 @@ import uuid
 from datetime import UTC, date, datetime, timedelta
 
 from fastapi import HTTPException
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import String, and_, func, or_, select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
@@ -12,18 +12,110 @@ from app.core.policy import has_permission
 from app.core.tenancy import TenantContext
 from app.modules.attendance.models import AttendanceMark, AttendanceRegister
 from app.modules.exams.models import ExamAssessment, ScoreEntry
+from app.modules.files.models import AuditEvent
 from app.modules.guardians.models import Guardian, StudentGuardianLink
 from app.modules.homework.models import HomeworkCompletion, HomeworkTask
+from app.modules.notifications.messages import send_notice
 from app.modules.planning import schemas as s
 from app.modules.planning.models import (
-    EarlySupportFlag,
     LessonPlanVersion,
     SyllabusTopicPlan,
     WeeklyStudentSummary,
 )
-from app.modules.setup.models import Section, Subject, Term
+from app.modules.setup.models import SchoolSetting, Section, Subject, Term
 from app.modules.staff.models import StaffProfile, TeachingAssignment
-from app.modules.tenancy.models import Campus, User
+from app.modules.tenancy.models import Campus, Membership, Role, RoleGrant, RolePermission, User
+
+
+async def _leaders(db, sid, users, *, membership_id=None):
+    """Current leadership grants, scoped to the campus of the plan."""
+    today = date.today()
+    stmt = (
+        select(Membership.user_id, Role.code, RoleGrant.campus_id)
+        .join_from(Membership, RoleGrant, RoleGrant.membership_id == Membership.id)
+        .join(Role, Role.id == RoleGrant.role_id)
+        .join(RolePermission, RolePermission.role_id == Role.id)
+        .where(
+            Membership.school_id == sid, Membership.context_type == "staff", Membership.status == "active",
+            Membership.user_id.in_(users), RoleGrant.school_id == sid, Role.school_id == sid,
+            Role.is_system.is_(True), Role.code.in_(["owner", "principal"]),
+            RolePermission.school_id == sid, RolePermission.permission_key == "setup.manage",
+            RoleGrant.section_id.is_(None), RoleGrant.subject_id.is_(None),
+            or_(RoleGrant.starts_on.is_(None), RoleGrant.starts_on <= today),
+            or_(RoleGrant.ends_on.is_(None), RoleGrant.ends_on >= today),
+        )
+    )
+    if membership_id is not None:
+        stmt = stmt.where(Membership.id == membership_id)
+    return set((await db.execute(stmt)).all())
+
+
+def _leader(grants, user, campus):
+    for role in ("owner", "principal"):
+        if (user, role, None) in grants or (user, role, campus) in grants:
+            return role
+    return "teacher"
+
+
+async def leadership_for_audiences(db, actor, campuses):
+    """Highest active role covering every old and new audience."""
+    grants = await _leaders(db, actor.school_id, [actor.user_id], membership_id=actor.membership_id)
+    roles = {_leader(grants, actor.user_id, campus) for campus in campuses}
+    if roles == {"owner"}:
+        return "owner"
+    return "principal" if roles and "teacher" not in roles else "teacher"
+
+
+async def leadership_campuses(db: AsyncSession, actor: TenantContext) -> dict[uuid.UUID, str]:
+    if actor.context_type != "staff":
+        return {}
+    grants = await _leaders(db, actor.school_id, [actor.user_id], membership_id=actor.membership_id)
+    if not grants:
+        return {}
+    campuses = await db.scalars(select(Campus.id).where(Campus.school_id == actor.school_id))
+    return {c: role for c in campuses if (role := _leader(grants, actor.user_id, c)) != "teacher"}
+
+
+async def review_policy(db: AsyncSession, actor: TenantContext) -> s.LessonReviewPolicy:
+    sid = actor.school_id
+    grants = await _leaders(db, sid, [actor.user_id], membership_id=actor.membership_id)
+    campuses = list(await db.scalars(select(Campus.id).where(Campus.school_id == sid)))
+    setting = await db.scalar(select(SchoolSetting).where(
+        SchoolSetting.school_id == sid, SchoolSetting.key == "lesson_plan_policy",
+    ))
+    return s.LessonReviewPolicy(
+        can_configure=(actor.user_id, "owner", None) in grants,
+        version=setting.version if setting else 0,
+        principal_requires_owner=setting.value.get("principal_requires_owner", True) if setting else True,
+        owner_campuses=[c for c in campuses if _leader(grants, actor.user_id, c) == "owner"],
+        principal_campuses=[c for c in campuses if _leader(grants, actor.user_id, c) == "principal"],
+    )
+
+
+async def _review_access(db, actor, rows):
+    """Use the route recorded at submission. Older weeks fall back to the author's current role."""
+    pending = [row for row in rows if row.status == "submitted"]
+    if not pending:
+        return {}
+    sid = actor.school_id
+    grants = await _leaders(db, sid, {actor.user_id, *(p.created_by_user_id for p in pending)})
+    campuses = dict((await db.execute(select(Section.id, Section.campus_id).where(
+        Section.school_id == sid, Section.id.in_({p.section_id for p in pending}),
+    ))).all())
+    routes = dict((await db.execute(select(AuditEvent.target_id, AuditEvent.metadata_json).where(
+        AuditEvent.school_id == sid, AuditEvent.action == "planning.lesson_plan.routed",
+        AuditEvent.target_type == "lesson_plan", AuditEvent.target_id.in_([str(p.id) for p in pending]),
+    ))).all())
+    access = {}
+    for row in pending:
+        campus = campuses[row.section_id]
+        role = _leader(grants, actor.user_id, campus)
+        owner_only = routes.get(str(row.id), {}).get(
+            "owner_only", _leader(grants, row.created_by_user_id, campus) != "teacher"
+        )
+        eligible = role == "owner" or (role == "principal" and not owner_only)
+        access[row.id] = (eligible and actor.user_id != row.created_by_user_id, owner_only)
+    return access
 
 
 def _invalid(errors: list[tuple[tuple, str]]) -> HTTPException:
@@ -181,6 +273,15 @@ async def save_lesson_plans(db: AsyncSession, actor: TenantContext, body: s.Less
     """Save several weeks together. A changed week becomes a new version; older versions are kept."""
     sid = actor.school_id
     term = await _check_place(db, actor, body.section_id, body.subject_id, body.term_id)
+    policy = await review_policy(db, actor)
+    campus = await db.scalar(select(Section.campus_id).where(Section.school_id == sid, Section.id == body.section_id))
+    owner = campus in policy.owner_campuses
+    principal = campus in policy.principal_campuses
+    finalize = owner or (principal and not policy.principal_requires_owner)
+    if body.submit_for_review and body.expect_finalize is not None and body.expect_finalize != finalize:
+        raise HTTPException(409, "Lesson plan review rules changed. Refresh before submitting.")
+    submitted_status = "reviewed" if finalize else "submitted"
+    routed = []
     if not body.weeks and not body.removed_weeks:
         raise _invalid([(("weeks",), "Add at least one week")])
     newest = aliased(LessonPlanVersion, _newest(sid).subquery())
@@ -210,6 +311,9 @@ async def save_lesson_plans(db: AsyncSession, actor: TenantContext, body: s.Less
             )
     if any(saved[key].status == "reviewed" for key in body.removed_weeks):
         raise HTTPException(status_code=409, detail="A reviewed week cannot be removed. Edit it instead")
+
+    if any(saved[key].created_by_user_id != actor.user_id for key in body.removed_weeks):
+        raise HTTPException(status_code=403, detail="Only the author can remove this week")
 
     errors = _week_errors(body, [row for key, row in saved.items() if key not in touched])
     if errors:
@@ -249,28 +353,45 @@ async def save_lesson_plans(db: AsyncSession, actor: TenantContext, body: s.Less
             homework=week.homework.strip(),
             assessment=week.assessment.strip(),
             actual_covered=before.actual_covered if before else "",
-            status="submitted" if body.submit_for_review else "draft",
+            status=submitted_status if body.submit_for_review else "draft",
             created_by_user_id=actor.user_id,
         )
         if before and _content(before) == _content(row):
-            if before.status == "draft" and body.submit_for_review:
-                before.status = "submitted"
+            if before.created_by_user_id != actor.user_id:
+                continue
+            if body.submit_for_review and (
+                before.status == "draft" or (owner and before.status == "submitted")
+            ):
+                before.status = submitted_status
+                routed.append(before)
                 changed += 1
                 continue
             if before.status != "returned" or not body.submit_for_review:
                 continue
+        if before and before.created_by_user_id != actor.user_id and before.status != "reviewed":
+            raise HTTPException(status_code=403, detail="Only the author can change a week still in review or draft")
         # Versions are unique per start date too, so a week moved onto another's old date goes above it.
         row.version = max(before.version if before else 0, top_version.get(week.week_start, 0)) + 1
         top_version[week.week_start] = row.version
         db.add(row)
+        if body.submit_for_review:
+            routed.append(row)
         changed += 1
     await db.flush()
+    for plan in routed:
+        await record_audit_event(
+            db, school_id=sid, actor_user_id=actor.user_id, actor_context=actor.context_type,
+            action="planning.lesson_plan.finalized" if finalize else "planning.lesson_plan.routed",
+            target_type="lesson_plan", target_id=str(plan.id), revision=plan.version,
+            metadata={"owner_only": principal and not finalize, "policy_version": policy.version},
+        )
     await record_audit_event(
         db,
         school_id=sid,
         actor_user_id=actor.user_id,
         actor_context=actor.context_type,
-        action="planning.lesson_plans.submitted" if body.submit_for_review else "planning.lesson_plans.saved",
+        action=("planning.lesson_plans.saved" if not body.submit_for_review else
+                "planning.lesson_plans.finalized" if finalize else "planning.lesson_plans.submitted"),
         target_type="section",
         target_id=str(body.section_id),
         metadata={
@@ -307,13 +428,38 @@ async def review_lesson_plan(
         raise HTTPException(status_code=409, detail="The teacher saved a newer version. Reload to review it")
     if row.status != "submitted":
         raise HTTPException(status_code=409, detail="Only a week that is waiting for review can be reviewed")
+    if row.created_by_user_id == actor.user_id:
+        raise HTTPException(403, "You cannot review your own lesson plan")
+    if not (await _review_access(db, actor, [row]))[row.id][0]:
+        raise HTTPException(403, "You are not an eligible reviewer for this week")
     comment = body.comment.strip()
     if body.decision == "returned" and not comment:
-        raise _invalid([(("comment",), "Tell the teacher what to change")])
+        raise _invalid([(("comment",), "Tell the author what to change")])
     row.status = body.decision
     row.review_comment = comment or None
     row.reviewed_by_user_id = actor.user_id
     await db.flush()
+    if row.status == "returned":
+        member = await db.scalar(select(Membership.id).where(
+            Membership.school_id == actor.school_id,
+            Membership.user_id == row.created_by_user_id,
+            Membership.context_type == "staff",
+            Membership.status == "active",
+        ))
+        if member is not None:
+            subject = await db.scalar(select(Subject.name).where(
+                Subject.school_id == actor.school_id, Subject.id == row.subject_id
+            ))
+            await send_notice(
+                db, actor.school_id, ("lesson_plan_returned", row.id),
+                f"Lesson plan changes requested for week {row.week_number or row.week_start}",
+                staff=[member],
+                staff_body=(
+                    f"{subject or 'Lesson plan'} · Week starting {row.week_start}\n"
+                    "Open Planning & Support and choose Open week under Changes requested "
+                    "to read the feedback and resubmit."
+                ),
+            )
     await record_audit_event(
         db,
         school_id=actor.school_id,
@@ -344,6 +490,8 @@ async def list_lesson_plans(
         stmt = stmt.where(plan.status != "removed").order_by(plan.week_start.asc())
     else:
         stmt = stmt.where(plan.week_key == week_key).order_by(plan.version.desc())
+    records = (await db.execute(stmt)).all()
+    access = await _review_access(db, actor, [row for row, _, _ in records])
     return [
         s.LessonPlanOut(
             id=row.id,
@@ -363,11 +511,15 @@ async def list_lesson_plans(
             assessment=row.assessment,
             status=row.status,
             review_comment=row.review_comment,
+            is_author=row.created_by_user_id == actor.user_id,
+            can_review=access.get(row.id, (False, False))[0],
+            owner_review_required=access.get(row.id, (False, False))[1],
+            finalized=row.status == "reviewed" and row.reviewed_by_user_id is None,
             created_by=created_by,
             reviewed_by=reviewed_by,
             created_at=row.created_at,
         )
-        for row, created_by, reviewed_by in await db.execute(stmt)
+        for row, created_by, reviewed_by in records
     ]
 
 
@@ -401,6 +553,37 @@ def _topic_out(row: SyllabusTopicPlan) -> s.SyllabusTopicOut:
     )
 
 
+def _superseded_topics(school_id: uuid.UUID):
+    """Ignore unused, zero-progress topics from replaced returns, never the saved versions."""
+    plan = LessonPlanVersion
+    versions = select(
+        plan.status, plan.version, plan.topics_json,
+        func.max(plan.version).over(partition_by=plan.week_key).label("latest"),
+    ).where(plan.school_id == school_id).subquery()
+    refs = select(
+        versions.c.status, versions.c.version, versions.c.latest,
+        func.jsonb_array_elements(versions.c.topics_json).label("topic"),
+    ).subquery()
+    topic_id = refs.c.topic.op("->>", return_type=String)("id")
+    replaced = (
+        select(topic_id)
+        .where(topic_id.is_not(None))
+        .group_by(topic_id)
+        .having(
+            func.bool_or(refs.c.status == "returned"),
+            ~func.bool_or(or_(refs.c.version == refs.c.latest, refs.c.status == "reviewed")),
+        )
+    )
+    # A syllabus item added independently by a manager stays required even if no week uses it.
+    manual = select(AuditEvent.target_id).where(
+        AuditEvent.school_id == school_id,
+        AuditEvent.target_type == "syllabus_topic",
+        AuditEvent.action == "planning.syllabus_topic.added",
+    )
+    key = SyllabusTopicPlan.id.cast(String)
+    return and_(SyllabusTopicPlan.covered_topics == 0, key.in_(replaced), ~key.in_(manual))
+
+
 async def create_syllabus_topic(
     db: AsyncSession, actor: TenantContext, body: s.SyllabusTopicCreate
 ) -> s.SyllabusTopicOut:
@@ -408,20 +591,30 @@ async def create_syllabus_topic(
     title = " ".join(body.title.split())
     if len(title) < 2:
         raise _invalid([(("title",), "Write the topic's title")])
-    exists = await db.scalar(
-        select(SyllabusTopicPlan.id).where(
+    row = await db.scalar(
+        select(SyllabusTopicPlan).where(
             SyllabusTopicPlan.school_id == actor.school_id,
             SyllabusTopicPlan.section_id == body.section_id,
             SyllabusTopicPlan.subject_id == body.subject_id,
             _same_term(term),
             func.lower(SyllabusTopicPlan.title) == title.lower(),
-        )
+        ).with_for_update()
     )
-    if exists:
+    if row is None:
+        row = _new_topic(actor, body.section_id, body.subject_id, term, title)
+        db.add(row)
+        await db.flush()
+    elif not await db.scalar(select(SyllabusTopicPlan.id).where(
+        SyllabusTopicPlan.school_id == actor.school_id,
+        SyllabusTopicPlan.id == row.id,
+        _superseded_topics(actor.school_id),
+    )):
         raise _invalid([(("title",), "This topic is already in the syllabus")])
-    row = _new_topic(actor, body.section_id, body.subject_id, term, title)
-    db.add(row)
-    await db.flush()
+    # Re-adding a historical title restores its original identity.
+    await record_audit_event(
+        db, school_id=actor.school_id, actor_user_id=actor.user_id, actor_context=actor.context_type,
+        action="planning.syllabus_topic.added", target_type="syllabus_topic", target_id=str(row.id),
+    )
     return _topic_out(row)
 
 
@@ -474,62 +667,10 @@ async def list_syllabus_topics(db: AsyncSession, actor: TenantContext) -> list[s
     rows = await db.scalars(
         select(SyllabusTopicPlan)
         .where(SyllabusTopicPlan.school_id == actor.school_id, await _in_reach(db, actor, SyllabusTopicPlan))
+        .where(~_superseded_topics(actor.school_id))
         .order_by(SyllabusTopicPlan.title.asc())
     )
     return [_topic_out(row) for row in rows]
-
-
-async def create_early_support_flag(
-    db: AsyncSession, actor: TenantContext, body: s.EarlySupportFlagCreate
-) -> EarlySupportFlag:
-    row = EarlySupportFlag(
-        school_id=actor.school_id,
-        student_id=body.student_id,
-        source_type=body.source_type,
-        reason=body.reason,
-        evidence_json=body.evidence_json,
-        status="open",
-    )
-    db.add(row)
-    await db.flush()
-    await record_audit_event(
-        db,
-        school_id=actor.school_id,
-        actor_user_id=actor.user_id,
-        actor_context=actor.context_type,
-        action="planning.support_flag.created",
-        target_type="early_support_flag",
-        target_id=str(row.id),
-        metadata={"source_type": body.source_type},
-    )
-    return row
-
-
-async def decide_early_support_flag(
-    db: AsyncSession, actor: TenantContext, flag_id: uuid.UUID, body: s.EarlySupportDecisionRequest
-) -> EarlySupportFlag:
-    row = await db.scalar(
-        select(EarlySupportFlag).where(
-            EarlySupportFlag.school_id == actor.school_id, EarlySupportFlag.id == flag_id
-        )
-    )
-    if row is None:
-        raise HTTPException(status_code=404, detail="Support flag not found")
-    row.status = body.status
-    row.decision_note = body.decision_note
-    row.decided_by_user_id = actor.user_id
-    await db.flush()
-    return row
-
-
-async def list_early_support_flags(db: AsyncSession, school_id: uuid.UUID) -> list[EarlySupportFlag]:
-    return list(
-        await db.scalars(
-            select(EarlySupportFlag)
-            .where(EarlySupportFlag.school_id == school_id)
-            .order_by(EarlySupportFlag.created_at.desc())
-        )
-    )
 
 
 async def draft_weekly_summary(

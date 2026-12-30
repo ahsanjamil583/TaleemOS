@@ -35,14 +35,49 @@ PERMISSION_CATALOG: tuple[PermissionSpec, ...] = (
     PermissionSpec("fees.collect", "Record fee collections", "Finance"),
     PermissionSpec("fees.refund", "Approve fee refunds and reversals", "Finance"),
     PermissionSpec("payroll.read", "View staff payroll records", "Finance"),
+    PermissionSpec("payroll.manage", "Configure staff salary structures", "Finance"),
+    PermissionSpec("payroll.prepare", "Prepare and recalculate payroll runs", "Finance"),
+    PermissionSpec("payroll.approve", "Approve payroll runs", "Finance"),
+    PermissionSpec("payroll.pay", "Record salary payments", "Finance"),
+    PermissionSpec("payroll.reverse", "Reverse authorized salary payments", "Finance"),
+    PermissionSpec("finance.accounts.manage", "Manage school funding accounts", "Finance"),
+    PermissionSpec("finance.funds.add", "Add opening balances, owner funds, and other income", "Finance"),
+    PermissionSpec("finance.transfer", "Transfer funds between school accounts", "Finance"),
+    PermissionSpec("finance.overdraft.manage", "Authorize overdraft exceptions", "Finance"),
     PermissionSpec("guardians.verify", "Verify guardian-student links", "Office"),
     PermissionSpec("records.export", "Export school registers and reports", "Compliance"),
     PermissionSpec("files.upload", "Upload private school files", "Compliance"),
     PermissionSpec("files.read", "Download private school files", "Compliance"),
     PermissionSpec("audit.read", "View school audit history", "Compliance"),
+    PermissionSpec("library.read", "View library catalogue, copies, loans, and history", "Library"),
+    PermissionSpec("library.manage_catalogue", "Create and edit library titles and copies", "Library"),
+    PermissionSpec("library.issue", "Issue library books to students and staff", "Library"),
+    PermissionSpec("library.return", "Return library books", "Library"),
+    PermissionSpec("library.renew", "Renew active library loans", "Library"),
+    PermissionSpec("library.manage_losses", "Record and recover lost or damaged library copies", "Library"),
+    PermissionSpec("library.manage_settings", "Configure library loan and reminder settings", "Library"),
+    PermissionSpec("library.send_reminders", "Send overdue library reminders", "Library"),
+    PermissionSpec("inventory.read", "View stock register, room balances, and movement history", "Inventory"),
+    PermissionSpec("inventory.manage", "Create and edit stock items and low-stock thresholds", "Inventory"),
+    PermissionSpec("inventory.receive", "Record stock receipts and opening balances", "Inventory"),
+    PermissionSpec("inventory.issue", "Record stock consumption, issues, damage, and loss", "Inventory"),
+    PermissionSpec("inventory.transfer", "Transfer stock between rooms", "Inventory"),
+    PermissionSpec("inventory.adjust", "Submit physical inventory adjustments", "Inventory"),
+    PermissionSpec("inventory.approve", "Approve stock adjustments, write-offs, and supply requests", "Inventory"),
+    PermissionSpec("inventory.request", "Submit classroom or department supply requests", "Inventory"),
+    PermissionSpec("assets.read", "View school assets and maintenance history", "Assets"),
+    PermissionSpec("assets.manage", "Register and edit school assets", "Assets"),
+    PermissionSpec("assets.assign", "Assign, transfer, and return school assets", "Assets"),
+    PermissionSpec("assets.report_issue", "Report maintenance issues on assigned assets", "Assets"),
+    PermissionSpec("assets.maintenance", "Report and manage asset maintenance", "Assets"),
+    PermissionSpec("assets.retire", "Mark assets damaged, lost, retired, or disposed", "Assets"),
+    PermissionSpec("assets.approve", "Approve asset retirements, disposals, and write-offs", "Assets"),
 )
 
 VALID_PERMISSION_KEYS: frozenset[str] = frozenset(p.key for p in PERMISSION_CATALOG)
+
+TEACHING_ACCESS = frozenset({"attendance.submit", "attendance.correct", "setup.manage", "staff.manage"})
+
 
 DEFAULT_ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
     "owner": tuple(p.key for p in PERMISSION_CATALOG),
@@ -64,8 +99,39 @@ DEFAULT_ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
         "files.upload",
         "files.read",
         "audit.read",
+        "library.read",
+        "library.manage_catalogue",
+        "library.issue",
+        "library.return",
+        "library.renew",
+        "library.manage_losses",
+        "library.manage_settings",
+        "library.send_reminders",
+        "inventory.read",
+        "inventory.manage",
+        "inventory.receive",
+        "inventory.issue",
+        "inventory.transfer",
+        "inventory.adjust",
+        "inventory.approve",
+        "inventory.request",
+        "assets.read",
+        "assets.manage",
+        "assets.assign",
+        "assets.report_issue",
+        "assets.maintenance",
+        "assets.retire",
+        "assets.approve",
     ),
-    "teacher": ("campuses.read", "students.read", "attendance.submit"),
+    "teacher": (
+        "campuses.read",
+        "students.read",
+        "attendance.submit",
+        "library.read",
+        "inventory.request",
+        "assets.read",
+        "assets.report_issue",
+    ),
     "receptionist": (
         "campuses.read",
         "students.read",
@@ -73,7 +139,45 @@ DEFAULT_ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
         "students.manage",
         "guardians.verify",
     ),
-    "accountant": ("campuses.read", "fees.collect", "fees.refund", "payroll.read", "records.export"),
+    "accountant": (
+        "campuses.read",
+        "fees.collect",
+        "fees.refund",
+        "payroll.read",
+        "payroll.prepare",
+        "finance.transfer",
+        "records.export",
+        "library.read",
+        "inventory.read",
+        "assets.read",
+    ),
+    "librarian": (
+        "campuses.read",
+        "students.read",
+        "staff.read",
+        "library.read",
+        "library.manage_catalogue",
+        "library.issue",
+        "library.return",
+        "library.renew",
+        "library.manage_losses",
+        "library.send_reminders",
+    ),
+    "storekeeper": (
+        "campuses.read",
+        "staff.read",
+        "inventory.read",
+        "inventory.manage",
+        "inventory.receive",
+        "inventory.issue",
+        "inventory.transfer",
+        "inventory.adjust",
+        "assets.read",
+        "assets.manage",
+        "assets.assign",
+        "assets.report_issue",
+        "assets.maintenance",
+    ),
 }
 
 
@@ -168,7 +272,7 @@ def assert_can_delegate_permissions(
         )
 
 
-def require_permission(action: str) -> Callable:
+def require_permission(action: str, *, require_school_wide: bool = False) -> Callable:
     """FastAPI dependency enforcing an active staff permission in the current school/campus."""
 
     async def _dependency(
@@ -183,7 +287,9 @@ def require_permission(action: str) -> Callable:
                 campus_id = uuid.UUID(str(raw_campus))
             except ValueError:
                 campus_id = None
-        if not await has_permission(session, tenant, action, campus_id=campus_id):
+        if not await has_permission(
+            session, tenant, action, campus_id=campus_id, require_school_wide=require_school_wide
+        ):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail=f"Permission denied: {action}",

@@ -28,8 +28,8 @@ export const updatePeriod = (school: string, id: string, body: PeriodCreate) =>
 export const deletePeriod = (school: string, id: string) => remove(`${base(school)}/periods/${id}`);
 
 export const listRooms = (school: string) => apiRequest<RoomOut[]>(`${base(school)}/rooms`);
-export const createRoom = (school: string, name: string) =>
-  send<RoomOut>(`${base(school)}/rooms`, "POST", { name });
+export const createRoom = (school: string, name: string, campusId?: string) =>
+  send<RoomOut>(`${base(school)}/rooms`, "POST", { name, campus_id: campusId || undefined });
 export const deleteRoom = (school: string, id: string) => remove(`${base(school)}/rooms/${id}`);
 
 export const listSlots = (school: string) => apiRequest<TimetableSlotOut[]>(`${base(school)}/slots`);

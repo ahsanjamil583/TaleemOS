@@ -68,6 +68,7 @@ from app.modules.registration.schemas import (
     RegistrationTrackingRequest,
     RegistrationVerifyRequest,
 )
+from app.modules.tenancy.accounts import refuse_operator_contact
 from app.modules.tenancy.models import Membership, School, User
 
 public_router = APIRouter(prefix="/registration", tags=["registration"])
@@ -384,6 +385,10 @@ async def verify_school_registration_contact(
             code=body.code,
         )
 
+        # A platform admin's address cannot own a school. Asked after the code,
+        # like the check below, so a stranger learns nothing.
+        await refuse_operator_contact(db, row.contact_channel, _verified_contact(row))
+
         # Checked only now: before the contact is proven, the answer would tell
         # a stranger who has applied, or let them block someone else.
         same_contact = (
@@ -657,7 +662,7 @@ async def approve_registration_request(
                     audit_metadata={"tracking_ref": row.tracking_ref, "route": "self_registration"},
                 )
                 owner = result.owner_user
-                if owner.is_platform_operator or owner.account_state not in ("active", "invited"):
+                if owner.account_state not in ("active", "invited"):
                     raise HTTPException(
                         status_code=status.HTTP_409_CONFLICT,
                         detail="The existing account for this contact cannot be made a school owner",

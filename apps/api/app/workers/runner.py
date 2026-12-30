@@ -5,6 +5,7 @@ import asyncio
 import logging
 import socket
 import sys
+import time
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -69,6 +70,7 @@ async def process_single_event(
     adapter: DeliveryAdapter,
     *,
     enforce_runtime_role: bool,
+    settings: Settings | None = None,
 ) -> str:
     """Deliver one claimed event inside its own school-scoped RLS transaction."""
     async with session_factory() as session:
@@ -85,12 +87,38 @@ async def process_single_event(
             if event is None or event.status != "processing":
                 return "skipped"
 
+            # Attendance notices stay in the portal. Legacy events and internal correction
+            # records must never fall through to the generic SMS/WhatsApp webhook.
+            if event.event_type in {
+                "attendance.absence_detected", "attendance.absence_cancelled", "attendance.register_corrected",
+            }:
+                event.status = "skipped"
+                return "skipped"
+
             if event.event_type == "application.reminder":
                 from app.modules.admissions.applications import prepare_reminder
                 if not await prepare_reminder(session, event):
                     event.status = "skipped"
                     return "skipped"
-            result = await adapter.deliver(event)
+            if event.event_type == "finance.fee_reminder":
+                from app.modules.finance.notices import remind
+                from app.workers.delivery import DeliveryResult
+
+                if settings is None:
+                    raise RuntimeError("Fee reminders require worker settings")
+                await remind(session, event, settings)
+                result = DeliveryResult(status="accepted")
+            elif event.event_type == "finance.receipt_email":
+                from app.modules.finance.notices import deliver
+                from app.workers.delivery import DeliveryResult
+
+                try:
+                    delivered = settings is not None and await deliver(session, event, settings)
+                except Exception:
+                    delivered = False
+                result = DeliveryResult(status="accepted" if delivered else "failed")
+            else:
+                result = await adapter.deliver(event)
             now = datetime.now(timezone.utc)
             if result.status == "accepted":
                 event.status = "delivered"
@@ -144,6 +172,7 @@ async def run_worker_once(
                 school_id,
                 resolved_adapter,
                 enforce_runtime_role=settings.enforce_runtime_role,
+                settings=settings,
             )
             if outcome in stats:
                 stats[outcome] += 1
@@ -152,14 +181,42 @@ async def run_worker_once(
         await engine.dispose()
 
 
-async def run_worker_loop(settings: Settings, *, poll_interval_seconds: float = 5.0) -> None:
+async def run_support_flag_scan_job(settings: Settings) -> dict[str, int]:
+    from app.modules.planning.support_flags import scan_all_schools_support_flags
+
+    engine = create_db_engine(settings)
+    try:
+        return await scan_all_schools_support_flags(
+            create_session_factory(engine),
+            enforce_runtime_role=settings.enforce_runtime_role,
+        )
+    finally:
+        await engine.dispose()
+
+
+async def run_worker_loop(
+    settings: Settings,
+    *,
+    poll_interval_seconds: float = 5.0,
+    support_scan_interval_seconds: float = 3600.0,
+) -> None:
     worker_id = f"{socket.gethostname()}-{uuid.uuid4().hex[:8]}"
     adapter = build_delivery_adapter(settings)
     logger.info("Starting TaleemOS worker %s (external_delivery=%s)", worker_id, settings.external_delivery_enabled)
+    last_support_scan: float | None = None
     while True:
         stats = await run_worker_once(settings, worker_id=worker_id, adapter=adapter)
         if stats["claimed"] > 0 or stats["reclaimed"] > 0:
             logger.info("Worker cycle: %s", stats)
+        now_mono = time.monotonic()
+        if last_support_scan is None or (now_mono - last_support_scan) >= support_scan_interval_seconds:
+            try:
+                scan_stats = await run_support_flag_scan_job(settings)
+                if scan_stats["created_count"] > 0:
+                    logger.info("Early support flag scan: %s", scan_stats)
+            except Exception:
+                logger.exception("Early support flag background scan failed")
+            last_support_scan = now_mono
         await asyncio.sleep(poll_interval_seconds)
 
 
@@ -170,6 +227,11 @@ def main() -> int:
         "--enforce-retention",
         action="store_true",
         help="Run retention policy enforcement once and exit.",
+    )
+    parser.add_argument(
+        "--scan-support-flags",
+        action="store_true",
+        help="Run Early Support Flag automatic detection across active schools and exit.",
     )
     parser.add_argument("--interval", type=float, default=5.0, help="Poll interval in seconds.")
     args = parser.parse_args()
@@ -193,6 +255,9 @@ def main() -> int:
                 await engine.dispose()
 
         print(asyncio.run(_run_retention(), loop_factory=loop_factory))
+        return 0
+    if args.scan_support_flags:
+        print(asyncio.run(run_support_flag_scan_job(settings), loop_factory=loop_factory))
         return 0
     if args.once:
         stats = asyncio.run(run_worker_once(settings), loop_factory=loop_factory)

@@ -55,6 +55,13 @@ export function fetchSchoolMemberships(schoolId: string): Promise<StaffMembershi
   return apiRequest<StaffMembershipSummary[]>(`/schools/${schoolId}/memberships`);
 }
 
+/** People the school manages as staff. Owners run the school, so they are not on these lists. */
+export function employedStaff(memberships: StaffMembershipSummary[]): StaffMembershipSummary[] {
+  return memberships.filter(
+    (m) => m.context_type === "staff" && !m.grants.some((g) => g.role_code === "owner")
+  );
+}
+
 export function replaceMembershipGrants(
   schoolId: string,
   membershipId: string,
@@ -86,7 +93,8 @@ export interface StaffInvitationSummary {
 
 export interface StaffInvitationCreateResponse {
   invitation: StaffInvitationSummary;
-  invite_token: string;
+  email_sent: boolean;
+  invite_url?: string | null;
 }
 
 export function fetchStaffInvitations(schoolId: string): Promise<StaffInvitationSummary[]> {

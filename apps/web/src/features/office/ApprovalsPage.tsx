@@ -327,7 +327,7 @@ export function ApprovalsPage() {
         : null}
 
       {tab === "rules" && schoolId ? (
-        <ApprovalRules schoolId={schoolId} start={start} />
+        <ApprovalRules schoolId={schoolId} start={start} actorId={me.data?.user_id} />
       ) : requests.error ? (
         <p role="alert" className="rounded-[var(--radius-button)] bg-status-error-bg px-4 py-3 text-sm text-status-error-text">
           {messageOf(requests.error)}

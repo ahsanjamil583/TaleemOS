@@ -12,6 +12,8 @@ export const PLAIN =
 const STATUSES: Record<string, [string, string]> = {
   new: ["Not saved yet", "bg-status-info-bg text-status-info-text"],
   draft: ["Draft", "bg-status-info-bg text-status-info-text"],
+  finalized: ["Finalized", "bg-status-success-bg text-status-success-text"],
+  owner_pending: ["Waiting for Owner Review", "bg-status-warning-bg text-status-warning-text"],
   submitted: ["Waiting for review", "bg-status-warning-bg text-status-warning-text"],
   returned: ["Changes requested", "bg-status-error-bg text-status-error-text"],
   reviewed: ["Reviewed", "bg-status-success-bg text-status-success-text"],

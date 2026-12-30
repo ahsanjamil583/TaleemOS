@@ -4,7 +4,8 @@ from datetime import date, datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import record_audit_event
@@ -17,6 +18,7 @@ from app.core.idempotency import (
 from app.core.outbox import enqueue_outbox_event
 from app.core.policy import (
     PERMISSION_CATALOG,
+    TEACHING_ACCESS,
     VALID_PERMISSION_KEYS,
     assert_can_delegate_permissions,
     get_actor_permissions_in_scope,
@@ -25,8 +27,15 @@ from app.core.policy import (
 )
 from app.core.tenancy import TenantContext, get_tenant_db, set_transaction_school_context
 from app.modules.approvals.decisions import takes_part
-from app.modules.auth.service import get_identity_adapter, hash_token
+from app.modules.auth.service import (
+    check_db_throttle,
+    get_client_ip,
+    get_identity_adapter,
+    hash_token,
+    record_db_attempt,
+)
 from app.modules.payroll.service import own_staff_ids
+from app.modules.registration.delivery import send_message
 from app.modules.rbac.schemas import (
     MembershipGrantSummary,
     MembershipGrantsUpdateRequest,
@@ -37,14 +46,17 @@ from app.modules.rbac.schemas import (
     RoleWithPermissions,
     SchoolBrandingSummary,
     SchoolContextResponse,
+    StaffInvitationAcceptRequest,
+    StaffInvitationAcceptResponse,
     StaffInvitationCreateRequest,
     StaffInvitationCreateResponse,
-    StaffInvitationRedeemRequest,
-    StaffInvitationRedeemResponse,
+    StaffInvitationPreview,
     StaffInvitationSummary,
+    StaffInvitationTokenRequest,
     StaffMembershipSummary,
 )
 from app.modules.setup.models import SchoolSetting
+from app.modules.tenancy.accounts import refuse_operator, refuse_operator_contact
 from app.modules.tenancy.models import (
     Campus,
     Membership,
@@ -81,8 +93,9 @@ def _build_menu_items(
 
     items: list[MenuItemSummary] = [
         MenuItemSummary(key="school-context", label="School Context", path="/choose-school"),
-        MenuItemSummary(key="teach", label="Teaching Today", path="/teach"),
     ]
+    if TEACHING_ACCESS.intersection(permissions):
+        items.append(MenuItemSummary(key="teach", label="Teaching Today", path="/teach"))
     if "setup.manage" in permissions:
         items.append(MenuItemSummary(key="timetable", label="Timetable", path="/office/timetable"))
     elif "attendance.submit" in permissions:
@@ -103,13 +116,17 @@ def _build_menu_items(
         items.append(MenuItemSummary(key="approvals", label="Approvals", path="/approvals"))
     # Every staff member reads the calendar and circulars here; only some may write them.
     items.append(MenuItemSummary(key="communications", label="Calendar & Circulars", path="/office/communications"))
-    if "fees.collect" in permissions or "fees.refund" in permissions:
+    if permissions.intersection(
+        {"fees.collect", "fees.refund", "finance.accounts.manage", "finance.funds.add", "finance.transfer"}
+    ):
         items.append(MenuItemSummary(key="finance", label="Fees & Finance", path="/office/finance"))
     if "students.manage" in permissions or "setup.manage" in permissions:
         items.append(MenuItemSummary(key="documents", label="Templates & Cards", path="/office/documents"))
     if "attendance.submit" in permissions or "results.approve" in permissions or "setup.manage" in permissions:
         items.append(MenuItemSummary(key="exams", label="Exams & Results", path="/office/exams"))
-    if "students.read" in permissions or "fees.collect" in permissions or "setup.manage" in permissions:
+    if permissions.intersection({
+        "students.manage", "guardians.verify", "attendance.submit", "records.export", "fees.collect", "setup.manage"
+    }):
         items.append(MenuItemSummary(key="dashboards", label="Dashboards", path="/office/dashboards"))
     if "staff.read" in permissions or "staff.manage" in permissions:
         items.append(MenuItemSummary(key="staff_ops", label="Staff Attendance & Leave", path="/office/staff-ops"))
@@ -117,8 +134,30 @@ def _build_menu_items(
         items.append(MenuItemSummary(key="planning", label="Planning & Support", path="/office/planning"))
     if "payroll.read" in permissions:
         items.append(MenuItemSummary(key="payroll", label="Payroll", path="/office/payroll"))
-    if "setup.manage" in permissions or "students.manage" in permissions:
-        items.append(MenuItemSummary(key="operations", label="Library & Stock", path="/office/operations"))
+    if "library" in enabled_modules and permissions.intersection({
+        "library.read", "library.manage_catalogue", "library.issue", "library.return",
+        "library.renew", "library.manage_losses", "library.manage_settings", "library.send_reminders",
+        "setup.manage",
+    }):
+        items.append(MenuItemSummary(key="library", label="Library", path="/office/library"))
+    if permissions.intersection({
+        "inventory.read", "inventory.manage", "inventory.receive", "inventory.issue",
+        "inventory.transfer", "inventory.adjust", "inventory.approve", "inventory.request",
+        "setup.manage",
+    }):
+        items.append(MenuItemSummary(key="inventory", label="Stock & Inventory", path="/office/inventory"))
+    if permissions.intersection({
+        "assets.read", "assets.manage", "assets.assign", "assets.maintenance",
+        "assets.retire", "assets.approve", "setup.manage",
+    }):
+        items.append(MenuItemSummary(key="assets", label="Assets", path="/office/assets"))
+    if "transport" in enabled_modules and permissions.intersection({
+        "students.read", "students.manage", "setup.manage",
+    }):
+        items.append(MenuItemSummary(key="transport", label="Transport", path="/office/transport"))
+    if permissions.intersection({"students.read", "students.manage", "setup.manage"}):
+        items.append(MenuItemSummary(key="pickup", label="Authorised Pickup", path="/office/pickup"))
+        items.append(MenuItemSummary(key="visitors", label="Visitor Register", path="/office/visitors"))
     if "students.read_sensitive" in permissions or "setup.manage" in permissions:
         items.append(MenuItemSummary(key="conduct", label="Conduct & Wellbeing", path="/office/conduct"))
     if "setup.manage" in permissions:
@@ -195,12 +234,13 @@ async def get_school_context(
     roles = sorted(set(role_rows.all()))
     permissions = await get_actor_permissions_in_scope(session, tenant)
     school_permissions = await get_actor_permissions_in_scope(session, tenant,require_school_wide=True)
-    menu = _build_menu_items("staff",permissions,entitlements.enabled_modules)
+    menu_permissions = permissions if "payroll.read" in school_permissions else permissions - {"payroll.read"}
+    menu = _build_menu_items("staff", menu_permissions, entitlements.enabled_modules)
     if not school_permissions.intersection({"students.manage","setup.manage"}):
         menu=[item for item in menu if item.key!="admissions"]
+    after = next((i + 1 for i, item in enumerate(menu) if item.key == "teach"), 1)
     if await own_staff_ids(session, tenant):
         # Everyone on the staff list can open their own leave and payslips; no permission is involved.
-        after = next(i for i, item in enumerate(menu) if item.key == "teach") + 1
         menu[after:after] = [
             MenuItemSummary(key="my_leave", label="My Leave", path="/my-leave"),
             MenuItemSummary(key="my_payslips", label="My Payslips", path="/my-payslips"),
@@ -209,7 +249,6 @@ async def get_school_context(
         menu.append(MenuItemSummary(key="approvals", label="Approvals", path="/approvals"))
     if "setup.manage" not in permissions:
         # Whoever sends the school's messages reads their own on the Notifications page.
-        after = next(i for i, item in enumerate(menu) if item.key == "teach") + 1
         menu.insert(after, MenuItemSummary(key="my_messages", label="My Messages", path="/my-messages"))
 
     return SchoolContextResponse(
@@ -690,6 +729,7 @@ async def list_staff_invitations(
 )
 async def create_staff_invitation(
     body: StaffInvitationCreateRequest,
+    request: Request,
     tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("staff.manage")),
 ) -> StaffInvitationCreateResponse:
     session, tenant = tenant_db
@@ -706,18 +746,36 @@ async def create_staff_invitation(
         if campus is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Campus not found")
 
+    email = body.email.strip().lower()
+    await refuse_operator_contact(session, "email", email)
+
+    now = datetime.now(timezone.utc)
+    # Inviting again replaces the earlier link, so a lost one can be sent again.
+    await session.execute(
+        update(StaffInvitation)
+        .where(
+            StaffInvitation.school_id == tenant.school_id,
+            StaffInvitation.email == email,
+            StaffInvitation.role_id == role.id,
+            StaffInvitation.campus_id.is_not_distinct_from(body.campus_id),
+            StaffInvitation.redeemed_at.is_(None),
+            StaffInvitation.revoked_at.is_(None),
+        )
+        .values(revoked_at=now)
+    )
+
     raw_token = secrets.token_urlsafe(32)
     inv = StaffInvitation(
         school_id=tenant.school_id,
         token_hash=hash_token(raw_token),
-        email=body.email.strip().lower(),
+        email=email,
         full_name=body.full_name.strip(),
         role_id=role.id,
         campus_id=body.campus_id,
         section_id=body.section_id,
         subject_id=body.subject_id,
         invited_by_user_id=tenant.user_id,
-        expires_at=datetime.now(timezone.utc) + timedelta(days=7),
+        expires_at=now + timedelta(days=7),
     )
     session.add(inv)
     await session.flush()
@@ -732,7 +790,26 @@ async def create_staff_invitation(
         target_id=str(inv.id),
         metadata={"email": inv.email, "role_code": role.code},
     )
+    school_name = await session.scalar(select(School.name).where(School.id == tenant.school_id))
     await session.commit()
+
+    # Sent after the commit, so no lock is held while the mail server answers.
+    # The token sits in the fragment so it never reaches a server log.
+    settings = request.app.state.settings
+    url = f"{settings.public_app_url.rstrip('/')}/staff-invite#token={raw_token}"
+    outcome = await send_message(
+        settings,
+        channel="email",
+        destination=email,
+        event_type="staff.invitation",
+        data={
+            "school_name": school_name,
+            "full_name": inv.full_name,
+            "role_name": role.name,
+            "invite_url": url,
+            "expires_at": inv.expires_at.isoformat(),
+        },
+    )
     return StaffInvitationCreateResponse(
         invitation=StaffInvitationSummary(
             id=inv.id,
@@ -748,7 +825,8 @@ async def create_staff_invitation(
             revoked_at=inv.revoked_at,
             created_at=inv.created_at,
         ),
-        invite_token=raw_token,
+        email_sent=outcome == "sent",
+        invite_url=None if outcome == "sent" else url,
     )
 
 
@@ -777,39 +855,105 @@ async def revoke_staff_invitation(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@staff_invite_public_router.post(
-    "/staff-invitations/{token}/redeem",
-    response_model=StaffInvitationRedeemResponse,
-    status_code=status.HTTP_201_CREATED,
-    operation_id="redeemStaffInvitation",
-)
-async def redeem_staff_invitation(
-    token: str,
-    body: StaffInvitationRedeemRequest,
-    request: Request,
-) -> StaffInvitationRedeemResponse:
-    settings = request.app.state.settings
-    session_factory = request.app.state.db_session_factory
-    adapter = get_identity_adapter(settings)
-    now = datetime.now(timezone.utc)
-    token_digest = hash_token(token.strip())
-
-    async with session_factory() as db:
-        inv = await db.scalar(
-            select(StaffInvitation).where(StaffInvitation.token_hash == token_digest)
+async def _load_open_staff_invitation(
+    db: AsyncSession, request: Request, token: str
+) -> tuple[StaffInvitation, School, Role, User | None]:
+    """The invitation behind a staff link, counting wrong guesses."""
+    bucket = f"staff_invite_ip:{get_client_ip(request)}"
+    await check_db_throttle(db, bucket, max_attempts=20)
+    # Locked, so one link cannot be used twice at the same moment.
+    inv = await db.scalar(
+        select(StaffInvitation)
+        .where(
+            StaffInvitation.token_hash == hash_token(token.strip()),
+            StaffInvitation.redeemed_at.is_(None),
+            StaffInvitation.revoked_at.is_(None),
+            StaffInvitation.expires_at > datetime.now(timezone.utc),
         )
-        if inv is None or inv.revoked_at is not None or inv.redeemed_at is not None or inv.expires_at <= now:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Invalid, expired, or already redeemed staff invitation",
-            )
+        .with_for_update()
+    )
+    if inv is None:
+        await record_db_attempt(db, bucket)
+        await db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="This invite is wrong, already used or expired. Ask the school for a new one",
+        )
 
-        await set_transaction_school_context(db, inv.school_id, use_runtime_role=False)
-        school = await db.scalar(select(School).where(School.id == inv.school_id))
-        role = await db.scalar(select(Role).where(Role.id == inv.role_id))
-        assert school is not None and role is not None
+    await set_transaction_school_context(db, inv.school_id, use_runtime_role=False)
+    school = await db.scalar(
+        select(School).where(School.id == inv.school_id, School.status == "active")
+    )
+    role = await db.scalar(select(Role).where(Role.id == inv.role_id))
+    if school is None or role is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This invite cannot be used now. Ask the school for help",
+        )
 
-        user = await db.scalar(select(User).where(User.email == inv.email))
+    user = await db.scalar(select(User).where(User.email == inv.email))
+    refuse_operator(user)
+    if user is None:
+        return inv, school, role, None
+    if user.account_state == "invited":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This email has an account that is not activated yet. "
+            "Open its activation email first, then use this invite again",
+        )
+    # The staff import makes accounts without a password. Only the school that
+    # made one may let its holder choose the first password.
+    elsewhere = not user.password_hash and await db.scalar(
+        select(Membership.id)
+        .where(Membership.user_id == user.id, Membership.school_id != inv.school_id)
+        .limit(1)
+    )
+    if user.account_state != "active" or elsewhere:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This email belongs to an account that cannot accept the invite. "
+            "Ask the school to use another email",
+        )
+    return inv, school, role, user
+
+
+@staff_invite_public_router.post(
+    "/staff-invitations/preview",
+    response_model=StaffInvitationPreview,
+    operation_id="previewStaffInvitation",
+)
+async def preview_staff_invitation(
+    body: StaffInvitationTokenRequest, request: Request
+) -> StaffInvitationPreview:
+    """Tell the holder of a valid link who it is for. Changes nothing."""
+    async with request.app.state.db_session_factory() as db:
+        inv, school, role, user = await _load_open_staff_invitation(db, request, body.token)
+        return StaffInvitationPreview(
+            school_name=school.name,
+            full_name=inv.full_name,
+            role_name=role.name,
+            login_identifier=inv.email,
+            has_account=user is not None and bool(user.password_hash),
+        )
+
+
+@staff_invite_public_router.post(
+    "/staff-invitations/accept",
+    response_model=StaffInvitationAcceptResponse,
+    status_code=status.HTTP_201_CREATED,
+    operation_id="acceptStaffInvitation",
+)
+async def accept_staff_invitation(
+    body: StaffInvitationAcceptRequest, request: Request
+) -> StaffInvitationAcceptResponse:
+    """Create the person's account, or join the one they have, and give the role.
+
+    Opens no session: they then sign in through the normal sign-in.
+    """
+    adapter = get_identity_adapter(request.app.state.settings)
+    now = datetime.now(timezone.utc)
+    async with request.app.state.db_session_factory() as db:
+        inv, school, role, user = await _load_open_staff_invitation(db, request, body.token)
         if user is None:
             user = User(
                 email=inv.email,
@@ -819,9 +963,25 @@ async def redeem_staff_invitation(
                 email_verified_at=now,
             )
             db.add(user)
-            await db.flush()
+            try:
+                await db.flush()
+            except IntegrityError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="An account was just created for this email. Open the invite again",
+                ) from exc
         elif not user.password_hash:
             user.password_hash = adapter.hash_password(body.password)
+        else:
+            bucket = f"staff_invite_user:{user.id}"
+            await check_db_throttle(db, bucket)
+            if not adapter.verify_password(body.password, user.password_hash):
+                await record_db_attempt(db, bucket)
+                await db.commit()
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="That is not the current password of this account",
+                )
 
         membership = await db.scalar(
             select(Membership).where(
@@ -878,10 +1038,9 @@ async def redeem_staff_invitation(
         )
         await db.commit()
 
-        return StaffInvitationRedeemResponse(
-            school_id=inv.school_id,
+        return StaffInvitationAcceptResponse(
+            school_id=school.id,
             school_name=school.name,
-            user_id=user.id,
-            membership_id=membership.id,
+            login_identifier=inv.email,
             role_code=role.code,
         )

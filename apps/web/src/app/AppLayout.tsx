@@ -17,11 +17,12 @@ interface AppLayoutProps {
   activePath: string;
   menuItems: NavItem[];
   isSignedIn: boolean;
-  isGuardian: boolean;
   /** Signed in through the operator page; only then is Platform reachable. */
   isPlatformSession?: boolean;
   userEmail?: string | null;
-  contextLabel?: string | null;
+  userName?: string | null;
+  /** The person's role in the current school, in words. */
+  roleLabel?: string | null;
   onNavigate: (path: string) => void;
   children: ReactNode;
 }
@@ -33,10 +34,10 @@ export function AppLayout({
   activePath,
   menuItems,
   isSignedIn,
-  isGuardian,
   isPlatformSession = false,
   userEmail,
-  contextLabel,
+  userName,
+  roleLabel,
   onNavigate,
   children,
 }: AppLayoutProps) {
@@ -159,11 +160,16 @@ export function AppLayout({
               </span>
               <div className="min-w-0">
                 <p className="truncate text-xs font-semibold text-white">
-                  {userEmail ?? "Guest Session"}
+                  {userName ?? userEmail ?? "Guest Session"}
                 </p>
-                <p className="truncate text-[11px] text-sidebar-muted">
-                  {contextLabel ?? "No active school"}
+                <p className="truncate text-[11px] font-semibold text-light-sage" title={roleLabel ?? undefined}>
+                  {roleLabel ?? "No active school"}
                 </p>
+                {userName && userEmail ? (
+                  <p className="truncate text-[11px] text-sidebar-muted" title={userEmail}>
+                    {userEmail}
+                  </p>
+                ) : null}
               </div>
             </div>
           </div>
@@ -274,13 +280,16 @@ export function AppLayout({
             <div className="flex shrink-0 items-center gap-2">
               {isSignedIn ? (
                 <>
-                  <span className="t-pill hidden sm:inline-flex">
-                    <span
-                      className="h-1.5 w-1.5 rounded-full bg-status-success"
-                      aria-hidden="true"
-                    />
-                    {isGuardian ? "Family" : "Staff"}
-                  </span>
+                  {roleLabel ? (
+                    <span className="t-pill" title={`Your role: ${roleLabel}`}>
+                      <span
+                        className="h-1.5 w-1.5 shrink-0 rounded-full bg-status-success"
+                        aria-hidden="true"
+                      />
+                      <span className="sr-only">Your role: </span>
+                      <span className="max-w-24 truncate sm:max-w-48">{roleLabel}</span>
+                    </span>
+                  ) : null}
                   <Button
                     variant="outline"
                     size="sm"

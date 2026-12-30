@@ -1,15 +1,17 @@
 import hashlib
 import hmac
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import select
+from sqlalchemy import and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.guardians.models import Guardian, StudentGuardianLink
-from app.modules.notifications.messages import fill_in
+from app.modules.notifications.messages import ATTENDANCE_PORTAL, active_link, fill_in
 from app.modules.notifications.models import GuardianPreference, NotificationDelivery
+from app.modules.setup.models import ClassLevel, SchoolSetting, Section
+from app.modules.tenancy.models import School
 from app.modules.setup.schemas import NotificationPolicyValue
 from app.modules.students.models import Student
 from app.workers.models import OutboxEvent
@@ -107,6 +109,116 @@ def verify_callback_signature(
     return hmac.compare_digest(expected, signature.strip())
 
 
+async def load_notification_policy(
+    session: AsyncSession, school_id: uuid.UUID
+) -> NotificationPolicyValue:
+    setting = await session.scalar(
+        select(SchoolSetting).where(
+            SchoolSetting.school_id == school_id,
+            SchoolSetting.key == "notification_policy",
+        )
+    )
+    if setting is None:
+        return NotificationPolicyValue()
+    return NotificationPolicyValue.model_validate(setting.value)
+
+
+def portal_release_time(now: datetime, policy: NotificationPolicyValue, zone: str) -> datetime:
+    local = now.astimezone(ZoneInfo(zone))
+    if not is_within_quiet_hours(policy, timezone_name=zone, override_hhmm=local.strftime("%H:%M")):
+        return now
+    end = datetime.combine(local.date(), time.fromisoformat(policy.quiet_hours_end), local.tzinfo)
+    return (end if end > local else end + timedelta(days=1)).astimezone(timezone.utc)
+
+
+async def publish_attendance_alerts(session: AsyncSession, register, events: list[OutboxEvent]) -> None:
+    """Publish only this register's new transitions in the attendance transaction, without external delivery."""
+    if not events:
+        return
+    sid = register.school_id
+    now = await session.scalar(select(func.clock_timestamp()))
+    school = await session.get(School, sid)
+    policy = await load_notification_policy(session, sid)
+    release = portal_release_time(now, policy, school.timezone)
+    level, section = (await session.execute(
+        select(ClassLevel.name, Section.name)
+        .join(Section, and_(Section.class_level_id == ClassLevel.id, Section.school_id == sid))
+        .where(ClassLevel.school_id == sid, Section.id == register.section_id)
+    )).one()
+    recipients = {}
+    if register.notify_on_submit and "portal" in policy.approved_channels:
+        rows = await session.execute(
+            select(Student, Guardian, GuardianPreference)
+            .join_from(Student, StudentGuardianLink, StudentGuardianLink.student_id == Student.id)
+            .join(Guardian, Guardian.id == StudentGuardianLink.guardian_id)
+            .outerjoin(GuardianPreference, and_(
+                GuardianPreference.school_id == sid, GuardianPreference.guardian_id == Guardian.id,
+            ))
+            .where(
+                Student.school_id == sid, Guardian.school_id == sid, Guardian.status == "active",
+                Student.id.in_([uuid.UUID(e.payload["student_id"]) for e in events]),
+                StudentGuardianLink.can_receive_alerts.is_(True), *active_link(sid),
+            )
+        )
+        for student, guardian, prefs in rows:
+            if student.admission_no.startswith("TRAIN-") or (prefs and not prefs.consent_portal):
+                continue
+            language = prefs.preferred_language if prefs else guardian.preferred_language
+            recipients.setdefault(student.id, {})[guardian.id] = (student.full_name, language)
+
+    for event in events:
+        student_id = uuid.UUID(event.payload["student_id"])
+        correction = event.event_type == "attendance.absence_cancelled"
+        event.status = "delivered"
+        event.delivered_at = now
+        event.payload = {
+            **event.payload, "section_id": str(register.section_id), "version": register.version,
+            "subject": "Attendance correction" if correction else "Student absence alert",
+            "subject_ur": "حاضری کی تصحیح" if correction else "غیر حاضری کی اطلاع",
+        }
+        eligible = recipients.get(student_id, {})
+        if correction:
+            # Only the most recent absence for this child in this register (date and slot) qualifies.
+            previous = select(OutboxEvent.id).where(
+                OutboxEvent.school_id == sid, OutboxEvent.aggregate_type == "attendance_register",
+                OutboxEvent.aggregate_id == str(register.id), OutboxEvent.event_type == "attendance.absence_detected",
+                OutboxEvent.payload["student_id"].as_string() == str(student_id),
+            ).order_by(OutboxEvent.created_at.desc()).limit(1).scalar_subquery()
+            originals = await session.scalars(select(NotificationDelivery).where(
+                NotificationDelivery.school_id == sid, NotificationDelivery.student_id == student_id,
+                NotificationDelivery.outbox_event_id == previous,
+                NotificationDelivery.purpose == ATTENDANCE_PORTAL[0], NotificationDelivery.status == "delivered",
+            ).with_for_update())
+            notified = set()
+            for original in originals:
+                if original.created_at > now:
+                    original.status = "cancelled"
+                    original.cancelled_at = now
+                    original.delivered_at = None
+                else:
+                    notified.add(original.guardian_id)
+            eligible = {g: data for g, data in eligible.items() if g in notified}
+
+        for guardian_id, (name, language) in eligible.items():
+            who = f"{name} ({level} {section})"
+            when = register.register_date.strftime("%d %b %Y")
+            if register.slot_key != "DAY":
+                when += f" ({register.slot_key})"
+            if language == "ur":
+                body = (f"{who} کی {when} کی غیر حاضری درست کر دی گئی ہے۔ براہ کرم پچھلی اطلاع نظر انداز کریں۔"
+                        if correction else f"{who} کو {when} کو غیر حاضر درج کیا گیا ہے۔ اگر یہ درست نہیں تو اسکول سے رابطہ کریں۔")
+            else:
+                body = (f"{who} is no longer marked absent for {when}. Please disregard the earlier absence alert."
+                        if correction else f"{who} was marked absent on {when}. Please contact the school if this is unexpected.")
+            session.add(NotificationDelivery(
+                school_id=sid, student_id=student_id, guardian_id=guardian_id, outbox_event_id=event.id,
+                purpose=ATTENDANCE_PORTAL[int(correction)], channel="portal", recipient_ref="portal",
+                locale=language or "en", rendered_body=f"{body} — {school.name}", status="delivered",
+                created_at=release, delivered_at=release, attempts=1,
+            ))
+    await session.flush()
+
+
 async def dispatch_pending_attendance_events(
     session: AsyncSession,
     school_id: uuid.UUID,
@@ -114,7 +226,7 @@ async def dispatch_pending_attendance_events(
     *,
     timezone_name: str = "Asia/Karachi",
 ) -> dict[str, int]:
-    """Process confirmed attendance outbox events into sandbox deliveries or cancellations."""
+    """Process legacy pending events only. New portal alerts complete with the register write."""
     now = datetime.now(timezone.utc)
     events = (
         await session.scalars(

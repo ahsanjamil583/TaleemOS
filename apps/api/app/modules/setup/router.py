@@ -390,6 +390,11 @@ async def update_school_setting(
     tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("setup.manage")),
 ) -> SchoolSettingResponse:
     session, tenant = tenant_db
+    if key == "lesson_plan_policy":
+        from app.modules.planning.service import review_policy
+
+        if not (await review_policy(session, tenant)).can_configure:
+            raise HTTPException(403, "Only a school-wide owner may change lesson plan review rules")
     try:
         validated_value = validate_typed_setting(key, body.value)
     except ValidationError as exc:

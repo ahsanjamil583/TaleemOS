@@ -4,6 +4,7 @@ import asyncio
 import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
+from unittest.mock import patch
 
 from sqlalchemy import func, select, update
 from tests.test_exam_results_live import exam, signed_in
@@ -162,9 +163,18 @@ async def test_two_stages_and_self_approval(world, office) -> None:  # noqa: F81
         await d.rule("expense", {"role_code": "teacher", "permission_key": "setup.manage"}, status=422)
         await d.rule("expense", PRINCIPAL, OWNER)
 
+        account = await d.send(
+            office.c, "POST", "/finance/funding-accounts", {"account_type": "cash", "name": "Repairs"}, 201
+        )
+        await d.send(
+            office.c, "POST", "/finance/funds",
+            {"entry_type": "opening_balance", "financial_account_id": account["id"],
+             "amount_paisa": 3_000_000, "entry_date": str(TODAY), "description": "Repairs budget"}, 201,
+        )
+
         async def spend(c, amount: int) -> dict:
             body = {"entry_date": str(TODAY), "entry_type": "expense", "category": "repairs",
-                    "amount_paisa": amount, "description": f"Repair {amount}"}  # fmt: skip
+                    "financial_account_id": account["id"], "amount_paisa": amount, "description": f"Repair {amount}"}  # fmt: skip
             return await d.send(c, "POST", "/finance/cashbook", body)
 
         async def book() -> dict:
@@ -285,6 +295,7 @@ async def test_discounts_leave_and_expiry(world, office) -> None:  # noqa: F811
         assert [r["status"] for r in rows if r["id"] == leave["id"]] == ["approved"]
 
 
+@patch("app.modules.notifications.service.portal_release_time", new=lambda now, *_: now)
 async def test_attendance_changes_and_announcements(world, office) -> None:  # noqa: F811
     async with desk(world, office) as (d, principal, teacher):
         await d.rule("attendance_change", PRINCIPAL)
@@ -300,6 +311,8 @@ async def test_attendance_changes_and_announcements(world, office) -> None:  # n
         url = f"/registers/{sent['id']}/corrections"
         got = await d.send(office.c, "POST", url, fix)
         assert got["pending_approval"] and got["counts"] == {"A": 1}
+        alerts = "/notifications/deliveries"
+        assert [r["purpose"] for r in await d.send(principal, "GET", alerts)] == ["attendance.portal_absence"]
         assert "already waiting" in await d.send(office.c, "POST", url, fix, 409)
         req = await d.one(principal, "attendance_change")
         assert "Absent → Present" in [f["value"] for f in req["facts"] if f["label"].startswith("Sarim Khan")]
@@ -309,28 +322,52 @@ async def test_attendance_changes_and_announcements(world, office) -> None:  # n
         got = await d.send(office.c, "POST", url, fix)
         done = await d.send(principal, "POST", f"{url}/{got['revision_id']}/approve")
         assert not done["pending_approval"] and done["counts"] == {"P": 1}
+        assert [r["purpose"] for r in await d.send(principal, "GET", alerts)] == [
+            "attendance.portal_correction", "attendance.portal_absence",
+        ]
 
         # Nobody but the writers sees an announcement before it is approved.
         note = {"title": "Sports day", "body": "On Friday"}
-        circ = await d.send(office.c, "POST", "/circulars", note, 201)
+        circ = await d.send(principal, "POST", "/circulars", note, 201)
         assert circ["status"] == "pending_approval"
         assert await d.send(teacher, "GET", "/circulars") == []
-        assert len(await d.send(office.c, "GET", "/circulars")) == 1
-        await d.decide(principal, await d.one(principal, "announcement"), "rejected", "Wrong day")
-        await d.send(office.c, "PATCH", f"/circulars/{circ['id']}", {"title": "Sports day", "body": "On Monday"})
-        waiting = next(r for r in await d.requests(principal, "announcement") if r["status"] == "pending")
-        await d.decide(principal, waiting)
+        assert len(await d.send(principal, "GET", "/circulars")) == 1
+        request = await d.one(office.c, "announcement")
+        await d.decide(principal, request, status=403)
+        await d.decide(office.c, request, "rejected", "Wrong day")
+        await d.send(principal, "PATCH", f"/circulars/{circ['id']}", {"title": "Sports day", "body": "On Monday"})
+        waiting = next(r for r in await d.requests(office.c, "announcement") if r["status"] == "pending")
+        await d.decide(office.c, waiting)
         assert [c["body"] for c in await d.send(teacher, "GET", "/circulars")] == ["On Monday"]
         # Changed wording waits while parents keep the approved one.
         edit = {"title": "Sports day", "body": "On Tuesday"}
-        assert (await d.send(office.c, "PATCH", f"/circulars/{circ['id']}", edit))["change_waiting"]
+        assert (await d.send(principal, "PATCH", f"/circulars/{circ['id']}", edit))["change_waiting"]
         assert [c["body"] for c in await d.send(teacher, "GET", "/circulars")] == ["On Monday"]
-        await d.send(office.c, "PATCH", f"/circulars/{circ['id']}", {**edit, "body": "On Sunday"}, 409)
-        waiting = next(r for r in await d.requests(principal, "announcement") if r["status"] == "pending")
+        await d.send(principal, "PATCH", f"/circulars/{circ['id']}", {**edit, "body": "On Sunday"}, 409)
+        waiting = next(r for r in await d.requests(office.c, "announcement") if r["status"] == "pending")
         facts = {f["label"]: f["value"] for f in waiting["facts"]}
         assert (facts["Message"], facts["Message now"]) == ("On Tuesday", "On Monday")
-        await d.decide(principal, waiting)
+        await d.decide(office.c, waiting)
         assert [(c["body"], c["version"]) for c in await d.send(teacher, "GET", "/circulars")] == [("On Tuesday", 3)]
+        direct = await d.send(office.c, "POST", "/circulars", note, 201)
+        assert direct["status"] == "published"
+        pending = await d.send(principal, "POST", "/circulars", note, 201)
+        url = f"/circulars/{pending['id']}"
+        assert (await d.send(office.c, "PATCH", url, note))["status"] == "published"
+        assert (await d.send(principal, "PATCH", url, edit))["change_waiting"]
+        revised = await d.send(office.c, "PATCH", url, {"body": "New date"})
+        assert revised["body"] == "New date" and not revised["change_waiting"]
+        assert not any(r["status"] == "pending" for r in await d.requests(office.c, "announcement"))
+        draft = await d.send(office.c, "POST", "/circulars", {**note, "draft": True}, 201)
+        assert (await d.send(office.c, "PATCH", f"/circulars/{draft['id']}", note))["status"] == "published"
+        await d.send(principal, "POST", f"/approval-policies/{rule['id']}/turn-off", None, 403)
+        settings = {
+            "domain": "announcement", "name": "Staff circulars", "mode": "direct",
+            "steps": [{"step_order": 1, **PRINCIPAL}], "principal_requires_owner": False,
+        }
+        await d.send(principal, "POST", "/approval-policies", settings, 403)
+        rule = await d.send(office.c, "POST", "/approval-policies", settings, 201)
+        assert (await d.send(principal, "POST", "/circulars", note, 201))["status"] == "published"
         # With the rule off, announcements go out at once again.
         await d.send(office.c, "POST", f"/approval-policies/{rule['id']}/turn-off")
         assert (await d.send(office.c, "POST", "/circulars", {**note, "title": "Holiday"}, 201))["status"] == "published"

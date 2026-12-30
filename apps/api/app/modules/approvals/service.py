@@ -54,6 +54,26 @@ async def waiting_request(
     )
 
 
+OPERATIONS_DOMAINS = {"inventory", "stock_writeoff", "asset_writeoff"}
+
+
+def approval_steps(policy: ApprovalPolicy, target_type: str, payload: dict | None) -> list[dict]:
+    # Freeze the submission route even if roles or school settings later change.
+    if (target_type == "circular" and (payload or {}).get("_circular_owner_review")) or (
+        policy.domain in OPERATIONS_DOMAINS and (payload or {}).get("_owner_review")
+    ):
+        return [{"step_order": 1, "role_code": "owner", "permission_key": "setup.manage"}]
+    return policy.steps
+
+
+def request_changes(req: ApprovalRequest) -> dict:
+    if req.target_type == "circular":
+        return {k: v for k, v in req.payload.items() if k != "_circular_owner_review"}
+    if req.domain in OPERATIONS_DOMAINS:
+        return {k: v for k, v in req.payload.items() if k != "_owner_review"}
+    return req.payload
+
+
 async def open_request(
     db: AsyncSession,
     actor: TenantContext,
@@ -72,6 +92,14 @@ async def open_request(
             raise HTTPException(409, ALREADY_WAITING)
         before.status = "expired"
         await db.flush()
+    if policy.domain in OPERATIONS_DOMAINS:
+        from app.modules.operations.service import user_holds_system_role
+
+        uid = requester_user_id or actor.user_id
+        if await user_holds_system_role(db, actor.school_id, uid, "principal") and not await user_holds_system_role(
+            db, actor.school_id, uid, "owner"
+        ):
+            payload = {**(payload or {}), "_owner_review": True}
     req = ApprovalRequest(
         school_id=actor.school_id,
         policy_id=policy.id,
@@ -82,11 +110,25 @@ async def open_request(
         target_version=version,
         requester_user_id=requester_user_id or actor.user_id,
         current_step=1,
-        total_steps=len(policy.steps),
+        total_steps=len(approval_steps(policy, target_type, payload)),
         status="pending",
         payload=payload or {},
         expires_at=datetime.now(timezone.utc) + timedelta(hours=policy.expiry_hours),
     )
+    if policy.domain in OPERATIONS_DOMAINS and requester_user_id is None:
+        # Validate the new submission before committing it. Older requests retain their assigned rule.
+        from .decisions import People
+        from .domains import SOURCES
+
+        source = SOURCES[target_type]
+        details = (await source.describe(db, actor.school_id, [req]))[req.target_id]
+        people = await People.load(db, actor.school_id)
+        candidates = [
+            set(people.may_decide(step, details.campus_id, source.school_wide)) - {actor.user_id}
+            for step in approval_steps(policy, target_type, payload)
+        ]
+        if any(not stage for stage in candidates) or len(set().union(*candidates)) < len(candidates):
+            raise HTTPException(409, "No independent reviewer is available. Ask the owner to check Approval rules and role assignments.")
     try:
         async with db.begin_nested():
             db.add(req)

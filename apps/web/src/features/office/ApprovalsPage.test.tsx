@@ -31,6 +31,8 @@ function reply(url: string): unknown {
       stages: [{ ...result.stages[0], state: "approved" }, { ...result.stages[1], state: "current" }],
     }; // prettier-ignore
   if (url.endsWith("/approval-requests")) return [result];
+  if (url.endsWith("/planning/review-policy")) return { can_configure: true, version: 1, principal_requires_owner: true };
+  if (url.endsWith("/settings/lesson_plan_policy")) return {};
   if (url.endsWith("/approval-policies")) return [];
   if (url.endsWith("/approval-setup"))
     return {
@@ -47,7 +49,7 @@ beforeEach(() => {
     "fetch",
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input instanceof Request ? input.url : input);
-      if (init?.method === "POST") sent.push({ url, body: JSON.parse(String(init.body ?? "{}")) });
+      if (init?.method === "POST" || init?.method === "PATCH") sent.push({ url, body: JSON.parse(String(init.body ?? "{}")) });
       return new Response(JSON.stringify(reply(url)), { status: 200, headers: { "Content-Type": "application/json" } });
     })
   );
@@ -106,4 +108,38 @@ test("the first and the final approver are chosen, and a lone approver is warned
       steps: [{ step_order: 1, role_code: "owner" }, { step_order: 2, role_code: "principal" }],
     }) // prettier-ignore
   );
+});
+
+test("an owner can change the principal review rule", async () => {
+  fireEvent.click(await screen.findByRole("button", { name: "Approval rules" }));
+  fireEvent.click(await screen.findByLabelText(/Require owner review/));
+  await screen.findByText("Lesson plan rule saved.");
+  expect(sent[0].body).toMatchObject({ expected_version: 1, value: { principal_requires_owner: false } });
+});
+
+test("an owner can allow direct principal circulars without enabling self-approval", async () => {
+  fireEvent.click(await screen.findByRole("button", { name: "Approval rules" }));
+  await screen.findByText(/Leave: 3 waiting/);
+  fireEvent.change(screen.getByLabelText(/What needs approval/), { target: { value: "announcement" } });
+  const option = screen.getByLabelText(/Require owner approval for principal circulars/) as HTMLInputElement;
+  expect(option.checked).toBe(true);
+  fireEvent.click(option);
+  fireEvent.click(screen.getByRole("button", { name: "Save rule" }));
+  await waitFor(() => expect(sent[0]?.body).toMatchObject({
+    domain: "announcement", principal_requires_owner: false, allow_self_approval: false,
+  }));
+});
+
+test("the owner can configure inventory and write-off review without self-approval", async () => {
+  fireEvent.click(await screen.findByRole("button", { name: "Approval rules" }));
+  await screen.findByText(/Leave: 3 waiting/);
+  expect(screen.getByRole("option", { name: "Stock write-offs" })).toBeTruthy();
+  expect(screen.getByRole("option", { name: "Asset write-offs" })).toBeTruthy();
+  fireEvent.change(screen.getByLabelText(/What needs approval/), { target: { value: "inventory" } });
+  expect(screen.queryByLabelText(/one person does both jobs/)).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Save rule" }));
+  await waitFor(() => expect(sent[0]?.body).toMatchObject({
+    domain: "inventory", allow_self_approval: false,
+    steps: [{ role_code: "principal", permission_key: "setup.manage" }],
+  }));
 });

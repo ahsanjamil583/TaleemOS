@@ -6,6 +6,7 @@ import { AttendanceCard, attendanceRate } from "./family/AttendanceCard";
 import { CalendarCard } from "./family/CalendarCard";
 import { ConductCard } from "./family/ConductCard";
 import { FeesCard, isOpen } from "./family/FeesCard";
+import { CombinedSiblingPaymentPanel } from "./family/CombinedSiblingPaymentPanel";
 import { HomeworkCard, isToDo } from "./family/HomeworkCard";
 import { MeetingsCard } from "./family/MeetingsCard";
 import { MessagesCard } from "./family/MessagesCard";
@@ -55,7 +56,7 @@ export function FamilyPortalPage() {
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
 
   const childrenQuery = useQuery({ queryKey: ["family", "children"], queryFn: listFamilyChildren });
-  const children = childrenQuery.data ?? [];
+  const { children = [], verificationPending = false } = childrenQuery.data ?? {};
   const child = children.find((c) => c.link_id === pickedLink) ?? children[0] ?? null;
 
   const locale: SupportedLocale = localeOverride ?? (child?.school_locale === "ur" ? "ur" : "en");
@@ -106,6 +107,7 @@ export function FamilyPortalPage() {
   const messagesQuery = useQuery({
     queryKey: key("messages"),
     queryFn: () => listFamilyMessages(sid, pid),
+    refetchInterval: 30_000,
     enabled: Boolean(detail),
   });
   const circularsQuery = useQuery({
@@ -362,8 +364,8 @@ export function FamilyPortalPage() {
         </p>
       ) : !child ? (
         <div className="rounded-[var(--radius-card)] border border-edge bg-white p-8 text-center">
-          <h2 className="text-lg font-semibold text-ink">{t.noChildrenTitle}</h2>
-          <p className="mt-2 text-sm text-ink-secondary">{t.noChildrenBody}</p>
+          <h2 className="text-lg font-semibold text-ink">{verificationPending ? t.pendingChildTitle : t.noChildrenTitle}</h2>
+          <p className="mt-2 text-sm text-ink-secondary">{verificationPending ? t.pendingChildBody : t.noChildrenBody}</p>
         </div>
       ) : !detail ? (
         <p role="alert" className="rounded-[var(--radius-card)] border border-edge bg-white p-6 text-sm text-status-error-text">
@@ -442,7 +444,16 @@ export function FamilyPortalPage() {
                 <AttendanceCard key={child.link_id} query={attendanceQuery} t={t} locale={locale} />
               ) : null}
               {detail.can_view_fees ? (
-                <FeesCard query={billingQuery} schoolId={sid} onError={fail} t={t} locale={locale} />
+                <>
+                  <CombinedSiblingPaymentPanel
+                    schoolId={sid}
+                    siblings={children.filter((c) => c.school_id === sid && c.can_view_fees)}
+                    t={t}
+                    onSuccess={(text) => setNotice({ ok: true, text })}
+                    onError={fail}
+                  />
+                  <FeesCard query={billingQuery} schoolId={sid} studentId={pid} onError={fail} t={t} locale={locale} />
+                </>
               ) : null}
 
               <Section icon="timetable" title={t.leave}>

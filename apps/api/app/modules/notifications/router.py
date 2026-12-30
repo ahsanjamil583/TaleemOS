@@ -3,14 +3,14 @@ import uuid
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
-from sqlalchemy import select
+from sqlalchemy import String, cast, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import record_audit_event
-from app.core.policy import has_permission
+from app.core.policy import campuses_in_scope, has_permission
 from app.core.tenancy import TenantContext, get_tenant_db
 from app.modules.guardians.models import Guardian
-from app.modules.notifications.messages import MESSAGE_PURPOSES
+from app.modules.notifications.messages import ATTENDANCE_PORTAL, MESSAGE_PURPOSES
 from app.modules.notifications.models import (
     ConsentHistory,
     GuardianPreference,
@@ -34,30 +34,17 @@ from app.modules.notifications.schemas import (
 )
 from app.modules.notifications.service import (
     dispatch_pending_attendance_events,
+    load_notification_policy,
     is_within_quiet_hours,
     render_safe_text,
     resolve_eligible_channel,
     verify_callback_signature,
 )
-from app.modules.setup.models import SchoolSetting
-from app.modules.setup.schemas import NotificationPolicyValue
+from app.modules.setup.models import Section
+from app.workers.models import OutboxEvent
 from app.modules.tenancy.models import School
 
 router = APIRouter(prefix="/schools/{school_id}", tags=["notifications"])
-
-
-async def _load_notification_policy(
-    session: AsyncSession, school_id: uuid.UUID
-) -> NotificationPolicyValue:
-    setting = await session.scalar(
-        select(SchoolSetting).where(
-            SchoolSetting.school_id == school_id,
-            SchoolSetting.key == "notification_policy",
-        )
-    )
-    if setting is None:
-        return NotificationPolicyValue()
-    return NotificationPolicyValue.model_validate(setting.value)
 
 
 async def _require_template_manage(session: AsyncSession, tenant: TenantContext) -> None:
@@ -227,7 +214,7 @@ async def preview_message_template(
 
     school = await session.scalar(select(School).where(School.id == tenant.school_id))
     assert school is not None
-    policy = await _load_notification_policy(session, tenant.school_id)
+    policy = await load_notification_policy(session, tenant.school_id)
 
     prefs: GuardianPreference | None = None
     if body.guardian_id is not None:
@@ -425,7 +412,7 @@ async def dispatch_notification_outbox(
     await _require_template_manage(session, tenant)
     school = await session.scalar(select(School).where(School.id == tenant.school_id))
     assert school is not None
-    policy = await _load_notification_policy(session, tenant.school_id)
+    policy = await load_notification_policy(session, tenant.school_id)
     counts = await dispatch_pending_attendance_events(
         session, tenant.school_id, policy, timezone_name=school.timezone
     )
@@ -447,6 +434,19 @@ async def list_notification_deliveries(
         NotificationDelivery.school_id == tenant.school_id,
         NotificationDelivery.purpose.not_in(MESSAGE_PURPOSES),  # written messages have their own list
     )
+    # Portal records contain child names, so restrict them to the manager's campuses.
+    campuses = await campuses_in_scope(session, tenant, "setup.manage")
+    if campuses is not None:
+        allowed_events = select(OutboxEvent.id).join(
+            Section, cast(Section.id, String) == OutboxEvent.payload["section_id"].as_string(),
+        ).where(
+            Section.school_id == tenant.school_id, OutboxEvent.school_id == tenant.school_id,
+            Section.campus_id.in_(campuses),
+        )
+        stmt = stmt.where(or_(
+            NotificationDelivery.purpose.not_in(ATTENDANCE_PORTAL),
+            NotificationDelivery.outbox_event_id.in_(allowed_events),
+        ))
     if status_filter:
         stmt = stmt.where(NotificationDelivery.status == status_filter)
     rows = (await session.scalars(stmt.order_by(NotificationDelivery.created_at.desc()).limit(100))).all()
@@ -469,7 +469,7 @@ async def reconcile_notification_delivery(
         select(NotificationDelivery).where(
             NotificationDelivery.school_id == tenant.school_id,
             NotificationDelivery.id == delivery_id,
-            NotificationDelivery.purpose.not_in(MESSAGE_PURPOSES),
+            NotificationDelivery.purpose.not_in((*MESSAGE_PURPOSES, *ATTENDANCE_PORTAL)),
         )
     )
     if delivery is None:
@@ -512,7 +512,7 @@ async def retry_notification_delivery(
         select(NotificationDelivery).where(
             NotificationDelivery.school_id == tenant.school_id,
             NotificationDelivery.id == delivery_id,
-            NotificationDelivery.purpose.not_in(MESSAGE_PURPOSES),
+            NotificationDelivery.purpose.not_in((*MESSAGE_PURPOSES, *ATTENDANCE_PORTAL)),
         )
     )
     if delivery is None:
@@ -602,7 +602,7 @@ async def handle_sandbox_provider_callback(
                     GuardianPreference.guardian_id == delivery.guardian_id,
                 )
             )
-            policy = await _load_notification_policy(session, tenant.school_id)
+            policy = await load_notification_policy(session, tenant.school_id)
             if (
                 prefs is not None
                 and prefs.fallback_channel

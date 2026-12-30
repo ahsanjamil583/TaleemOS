@@ -6,17 +6,22 @@ import uuid
 from datetime import UTC, date, datetime, timedelta, timezone
 
 from fastapi import HTTPException
-from sqlalchemy import and_, case, func, select
+from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
 from app.core.audit import record_audit_event
-from app.core.policy import has_permission
+from app.core.policy import campuses_in_scope, has_permission
+from app.modules.finance.scope import campus_enrolments
 from app.core.tenancy import TenantContext
 from app.modules.approvals.service import active_policy, ask_approval
 from app.modules.documents import designs
 from app.modules.documents.service import _resolve_template_snapshot, build_letterhead, load_people
 from app.modules.finance import schemas as s
+from app.modules.finance.accounts_and_sequences import (
+    list_payment_accounts,
+    next_sequence_number,
+)
 from app.modules.finance.models import (
     BankSettlementLine,
     CashbookEntry,
@@ -25,16 +30,19 @@ from app.modules.finance.models import (
     FeeInvoice,
     FeeInvoiceLine,
     FeePayment,
+    FeePaymentSubmission,
+    FeePaymentSubmissionAllocation,
     FeeRule,
     FinancePeriod,
     PaymentIntent,
     PaymentProviderBinding,
     PaymentProviderEvent,
+    SchoolPaymentAccount,
 )
 from app.modules.guardians.models import Guardian, StudentGuardianLink
 from app.modules.imports.parser import sanitize_csv_cell
 from app.modules.setup.models import Section
-from app.modules.students.models import Enrolment, Student
+from app.modules.students.models import Enrolment, Student, school_day
 from app.modules.tenancy.models import Campus, School
 
 EXPENSE_APPROVAL_THRESHOLD_PAISA = 500_000
@@ -155,9 +163,34 @@ def compute_cashbook_totals(
     other_income = sum(
         e.amount_paisa for e in entries if e.status == "posted" and e.entry_type == "other_income"
     )
+    contributions = sum(
+        e.amount_paisa
+        for e in entries
+        if e.status == "posted"
+        and e.entry_type in ("opening_balance", "owner_contribution", "owner_loan")
+    )
+    transfers_in = sum(
+        e.amount_paisa for e in entries if e.status == "posted" and e.entry_type == "transfer_in"
+    )
+    salary_reversals = sum(
+        e.amount_paisa for e in entries if e.status == "posted" and e.entry_type == "salary_reversal"
+    )
     expenses = sum(e.amount_paisa for e in entries if e.status == "posted" and e.entry_type == "expense")
     refunds = sum(e.amount_paisa for e in entries if e.status == "posted" and e.entry_type == "refund")
-    closing = opening_balance_paisa + receipts + other_income - expenses - refunds
+    transfers_out = sum(
+        e.amount_paisa for e in entries if e.status == "posted" and e.entry_type == "transfer_out"
+    )
+    closing = (
+        opening_balance_paisa
+        + receipts
+        + other_income
+        + contributions
+        + transfers_in
+        + salary_reversals
+        - expenses
+        - refunds
+        - transfers_out
+    )
     return receipts, other_income, expenses, refunds, closing
 
 
@@ -304,12 +337,22 @@ async def preview_and_issue_billing_run(
     db: AsyncSession, actor: TenantContext, body: s.BillingRunRequest
 ) -> s.BillingRunResponse:
     sid = actor.school_id
+    today = await db.scalar(select(school_day(sid)))
     stmt = (
         select(Enrolment, Student, Section)
         .join(Student, and_(Student.school_id == Enrolment.school_id, Student.id == Enrolment.student_id))
         .join(Section, and_(Section.school_id == Enrolment.school_id, Section.id == Enrolment.section_id))
-        .where(Enrolment.school_id == sid, Enrolment.status == "active")
+        .where(
+            Enrolment.school_id == sid,
+            Enrolment.status == "active",
+            Enrolment.starts_on <= today,
+            or_(Enrolment.ends_on.is_(None), Enrolment.ends_on >= today),
+            Student.current_status == "active",
+        )
     )
+    allowed = await campuses_in_scope(db, actor, "fees.collect")
+    if allowed is not None:
+        stmt = stmt.where(Section.campus_id.in_(allowed))
     if body.class_level_id:
         stmt = stmt.where(Section.class_level_id == body.class_level_id)
     if body.enrolment_id:
@@ -380,7 +423,9 @@ async def preview_and_issue_billing_run(
 
         if not body.dry_run:
             if existing_inv is None:
-                inv_num = f"CH-{body.period_key}-{str(enr.id)[:8].upper()}"
+                bill_year = body.due_date.year
+                inv_num = await next_sequence_number(db, sid, "challan", bill_year)
+                pay_ref = await next_sequence_number(db, sid, "payment_ref", bill_year)
                 existing_inv = FeeInvoice(
                     school_id=sid,
                     student_id=student.id,
@@ -393,6 +438,7 @@ async def preview_and_issue_billing_run(
                     net_amount_paisa=net_amount,
                     paid_paisa=0,
                     prior_arrears_paisa=prior_arrears,
+                    payment_reference=pay_ref,
                     status="issued",
                 )
                 db.add(existing_inv)
@@ -414,6 +460,10 @@ async def preview_and_issue_billing_run(
                         )
                     )
                 await db.flush()
+                if body.reminder_days_before is not None or body.reminder_days_after is not None:
+                    from app.modules.finance.notices import schedule_reminders
+
+                    await schedule_reminders(db, existing_inv, body, today)
                 created_count += 1
             else:
                 skipped_count += 1
@@ -523,9 +573,11 @@ async def issue_admission_fee_hook(
 
 
 async def list_invoices(
-    db: AsyncSession, school_id: uuid.UUID, student_id: uuid.UUID | None = None
+    db: AsyncSession, school_id: uuid.UUID, student_id: uuid.UUID | None = None, *, allowed=None
 ) -> list[s.FeeInvoiceOut]:
     stmt = select(FeeInvoice).where(FeeInvoice.school_id == school_id)
+    if allowed is not None:
+        stmt = stmt.where(FeeInvoice.enrolment_id.in_(campus_enrolments(school_id, allowed)))
     if student_id:
         stmt = stmt.where(FeeInvoice.student_id == student_id)
     invoices = list(await db.scalars(stmt.order_by(FeeInvoice.due_date.asc(), FeeInvoice.created_at.asc())))
@@ -566,6 +618,7 @@ async def list_invoices(
             net_amount_paisa=inv.net_amount_paisa,
             paid_paisa=inv.paid_paisa,
             prior_arrears_paisa=inv.prior_arrears_paisa,
+            payment_reference=inv.payment_reference,
             status=inv.status,
             lines=lines_by_inv.get(inv.id, []),
         )
@@ -574,7 +627,7 @@ async def list_invoices(
 
 
 async def list_overdue_reminders(
-    db: AsyncSession, school_id: uuid.UUID, as_of: date
+    db: AsyncSession, school_id: uuid.UUID, as_of: date, *, allowed=None
 ) -> list[s.FeeReminderOut]:
     rows = (
         await db.execute(
@@ -584,6 +637,7 @@ async def list_overdue_reminders(
                 FeeInvoice.school_id == school_id,
                 FeeInvoice.status.in_(["issued", "partial"]),
                 FeeInvoice.due_date < as_of,
+                FeeInvoice.enrolment_id.in_(campus_enrolments(school_id, allowed)) if allowed is not None else True,
             )
             .order_by(FeeInvoice.due_date.asc())
         )
@@ -650,7 +704,22 @@ async def render_challan_pdf(db: AsyncSession, school_id: uuid.UUID, invoice_id:
     )
     _, _, logo_url, header, signer, wording = await _resolve_template_snapshot(db, school_id, "challan")
     head = await build_letterhead(db, school_id, "challan", header, signer, logo_url, wording)
-    head.number = inv.invoice_number
+    head.number = (
+        f"{inv.invoice_number} (Ref: {inv.payment_reference})"
+        if inv.payment_reference
+        else inv.invoice_number
+    )
+    campus = await db.scalar(select(Section.campus_id).join(Enrolment, Enrolment.section_id == Section.id)
+                             .where(Enrolment.id == inv.enrolment_id, Enrolment.school_id == school_id,
+                                    Section.school_id == school_id))
+    active_accounts = await list_payment_accounts(db, school_id, active_only=True,
+                                                   allowed_campuses={campus} if campus else set())
+    if active_accounts:
+        acc_notes = " | ".join(
+            f"{a.label}: {a.account_number or a.iban or a.mobile_number or a.account_title}"
+            for a in active_accounts[:2]
+        )
+        head.wording = f"Pay via: {acc_notes}" + (f" • {head.wording}" if head.wording else "")
     head.issued = inv.created_at.astimezone(PAKISTAN).date()
     person = (await load_people(db, school_id, [student]))[student.id]
     return await run_in_threadpool(designs.challan, head, person, bill)
@@ -680,6 +749,25 @@ def allocate_amount_to_lines(
     return allocs
 
 
+async def reserve_reference(db, sid, account, reference, *, exclude=None):
+    ref = (reference or "").strip().upper()
+    if not ref:
+        raise HTTPException(422, "Enter a transaction reference or cheque number")
+    # An unassigned account must not be usable to repeat an already identified transfer.
+    await db.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(f"fee:{sid}:{ref}", 0))))
+    stmt = select(FeePayment.id).where(
+        FeePayment.school_id == sid, FeePayment.status.in_(("confirmed", "pending_clearance")),
+        func.upper(func.trim(func.coalesce(FeePayment.reference, FeePayment.cheque_number))) == ref,
+    )
+    if account:
+        stmt = stmt.where(or_(FeePayment.receiving_account_id == account, FeePayment.receiving_account_id.is_(None)))
+    if exclude:
+        stmt = stmt.where(FeePayment.id != exclude)
+    if await db.scalar(stmt.limit(1)):
+        raise HTTPException(409, "This transaction is already recorded")
+    return ref
+
+
 async def collect_payment_with_lock(
     db: AsyncSession, actor: TenantContext, body: s.PaymentCreateRequest
 ) -> s.FeePaymentOut:
@@ -687,51 +775,151 @@ async def collect_payment_with_lock(
     period_key = body.payment_date.strftime("%Y-%m")
     await assert_period_open(db, sid, period_key)
 
-    existing = await db.scalar(
-        select(FeePayment).where(
-            FeePayment.school_id == sid, FeePayment.receipt_number == body.receipt_number
+    allowed = await campuses_in_scope(db, actor, "fees.collect") if actor.context_type == "staff" else None
+    if body.campus_id is not None:
+        if allowed is not None and body.campus_id not in allowed:
+            raise HTTPException(403, "Campus access denied")
+        allowed = {body.campus_id}
+    if body.receiving_account_id is not None:
+        acc = await db.scalar(
+            select(SchoolPaymentAccount).where(
+                SchoolPaymentAccount.school_id == sid,
+                SchoolPaymentAccount.id == body.receiving_account_id,
+            )
         )
-    )
-    if existing is not None:
-        allocs = list(
-            await db.scalars(
-                select(FeeAllocation).where(
-                    FeeAllocation.school_id == sid, FeeAllocation.payment_id == existing.id
+        if acc is None or not acc.is_active:
+            raise HTTPException(404, "Active receiving account not found")
+        if acc.campus_id is not None:
+            if allowed is not None and acc.campus_id not in allowed:
+                raise HTTPException(403, "Campus access denied")
+            allowed = {acc.campus_id}
+    if allowed is not None:
+        if not await db.scalar(select(Enrolment.id).where(
+            Enrolment.id.in_(campus_enrolments(sid, allowed)), Enrolment.student_id == body.student_id
+        )):
+            raise HTTPException(403, "Student outside payment scope")
+        if len(allowed) == 1:
+            body.campus_id = next(iter(allowed))
+    if body.payment_method != "cash":
+        body.reference = (body.reference or body.cheque_number or "").strip().upper()
+
+    raw_receipt = (body.receipt_number or "").strip()
+    if raw_receipt and raw_receipt.upper() != "AUTO":
+        receipt_no = raw_receipt
+        existing = await db.scalar(
+            select(FeePayment).where(
+                FeePayment.school_id == sid, FeePayment.receipt_number == receipt_no
+            )
+        )
+        if existing is not None:
+            if (
+                existing.student_id != body.student_id
+                or existing.receiving_account_id != body.receiving_account_id
+                or (existing.reference or "").strip().upper() != (body.reference or "").strip().upper()
+                or existing.amount_paisa != body.amount_paisa
+                or existing.payment_date != body.payment_date
+                or existing.payment_method != body.payment_method
+            ):
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"Receipt number '{receipt_no}' already exists for another payment.",
+                )
+            allocs = list(
+                await db.scalars(
+                    select(FeeAllocation).where(
+                        FeeAllocation.school_id == sid, FeeAllocation.payment_id == existing.id
+                    )
                 )
             )
-        )
-        return _payment_to_out(existing, allocs)
+            return _payment_to_out(existing, allocs)
 
-    rows = (
-        await db.execute(
-            select(FeeInvoice, FeeInvoiceLine)
-            .join(
-                FeeInvoiceLine,
-                and_(
-                    FeeInvoiceLine.school_id == FeeInvoice.school_id,
-                    FeeInvoiceLine.invoice_id == FeeInvoice.id,
-                ),
-            )
-            .where(
-                FeeInvoice.school_id == sid,
-                FeeInvoice.student_id == body.student_id,
-                FeeInvoice.status.in_(["issued", "partial"]),
-            )
-            .order_by(FeeInvoice.due_date.asc(), FeeInvoice.created_at.asc(), FeeInvoiceLine.id.asc())
-            .with_for_update()
+    is_pending_cheque = (
+        body.payment_method == "cheque" and body.clearance_status == "pending_clearance"
+    )
+    if body.payment_method != "cash":
+        body.reference = await reserve_reference(db, sid, body.receiving_account_id, body.reference)
+    if not raw_receipt or raw_receipt.upper() == "AUTO":
+        receipt_no = await next_sequence_number(db, sid, "receipt", body.payment_date.year)
+    if is_pending_cheque and body.invoice_ids:
+        raise HTTPException(422, "Pending cheques are allocated to the oldest open bills at clearance")
+    if is_pending_cheque:
+        payment = FeePayment(
+            school_id=sid,
+            student_id=body.student_id,
+            receipt_number=receipt_no,
+            payment_method=body.payment_method,
+            amount_paisa=body.amount_paisa,
+            payment_date=body.payment_date,
+            reference=body.reference,
+            receiving_account_id=body.receiving_account_id,
+            cheque_number=body.cheque_number,
+            cheque_date=body.cheque_date,
+            bank_name=body.bank_name,
+            status="pending_clearance",
+            created_by_user_id=actor.user_id,
         )
-    ).all()
+        db.add(payment)
+        await db.flush()
+        await record_audit_event(
+            db,
+            school_id=sid,
+            actor_user_id=actor.user_id,
+            actor_context=actor.context_type,
+            action="finance.payment.pending_clearance",
+            target_type="fee_payment",
+            target_id=str(payment.id),
+            metadata={"receipt_number": receipt_no, "amount_paisa": body.amount_paisa},
+        )
+        return _payment_to_out(payment, [])
 
+    stmt = (
+        select(FeeInvoice, FeeInvoiceLine)
+        .join(
+            FeeInvoiceLine,
+            and_(
+                FeeInvoiceLine.school_id == FeeInvoice.school_id,
+                FeeInvoiceLine.invoice_id == FeeInvoice.id,
+            ),
+        )
+        .where(
+            FeeInvoice.school_id == sid,
+            FeeInvoice.student_id == body.student_id,
+            FeeInvoice.status.in_(["issued", "partial"]),
+        )
+        .order_by(FeeInvoice.due_date.asc(), FeeInvoice.created_at.asc(), FeeInvoiceLine.id.asc())
+        .with_for_update()
+    )
+    if allowed is not None:
+        stmt = stmt.where(FeeInvoice.enrolment_id.in_(campus_enrolments(sid, allowed)))
+    if body.invoice_ids:
+        stmt = stmt.where(FeeInvoice.id.in_(body.invoice_ids))
+
+    rows = (await db.execute(stmt)).all()
+    if body.invoice_ids and set(body.invoice_ids) != {inv.id for inv, _ in rows}:
+        raise HTTPException(409, "A selected invoice is no longer payable in this scope")
     plan = allocate_amount_to_lines(rows, body.amount_paisa)
+    if body.campus_id is None:
+        campuses = set(await db.scalars(select(Section.campus_id).join(
+            Enrolment, Enrolment.section_id == Section.id
+        ).where(Section.school_id == sid, Enrolment.school_id == sid,
+                Enrolment.id.in_([inv.enrolment_id for inv, _, _ in plan]))))
+        if len(campuses) == 1:
+            body.campus_id = next(iter(campuses))
 
+    now_utc = datetime.now(UTC)
     payment = FeePayment(
         school_id=sid,
         student_id=body.student_id,
-        receipt_number=body.receipt_number,
+        receipt_number=receipt_no,
         payment_method=body.payment_method,
         amount_paisa=body.amount_paisa,
         payment_date=body.payment_date,
         reference=body.reference,
+        receiving_account_id=body.receiving_account_id,
+        cheque_number=body.cheque_number,
+        cheque_date=body.cheque_date,
+        bank_name=body.bank_name,
+        cleared_at=now_utc if body.payment_method == "cheque" else None,
         status="confirmed",
         created_by_user_id=actor.user_id,
     )
@@ -756,15 +944,21 @@ async def collect_payment_with_lock(
     for inv in touched_invoices:
         inv.status = "paid" if inv.paid_paisa >= inv.net_amount_paisa else "partial"
 
+    from app.modules.finance.funding_accounts import resolve_financial_account_for_receiving
+
+    fin_acc_id = await resolve_financial_account_for_receiving(
+        db, sid, body.receiving_account_id, body.payment_method
+    )
     db.add(
         CashbookEntry(
             school_id=sid,
             campus_id=body.campus_id,
+            financial_account_id=fin_acc_id,
             entry_date=body.payment_date,
             entry_type="receipt",
             category="fee_receipt",
             amount_paisa=body.amount_paisa,
-            description=f"Fee receipt {body.receipt_number}",
+            description=f"Fee receipt {receipt_no}",
             source_payment_id=payment.id,
             status="posted",
             created_by_user_id=actor.user_id,
@@ -779,7 +973,121 @@ async def collect_payment_with_lock(
         action="finance.payment.collected",
         target_type="fee_payment",
         target_id=str(payment.id),
-        metadata={"receipt_number": body.receipt_number, "amount_paisa": body.amount_paisa},
+        metadata={"receipt_number": receipt_no, "amount_paisa": body.amount_paisa},
+    )
+    return _payment_to_out(payment, alloc_rows)
+
+
+async def clear_pending_payment(
+    db: AsyncSession,
+    actor: TenantContext,
+    payment_id: uuid.UUID,
+    campus_id: uuid.UUID | None = None,
+) -> s.FeePaymentOut:
+    """Confirm a pending-clearance cheque, allocate to open invoices, and post to cashbook."""
+    sid = actor.school_id
+    payment = await db.scalar(
+        select(FeePayment)
+        .where(FeePayment.school_id == sid, FeePayment.id == payment_id)
+        .with_for_update()
+    )
+    if payment is None:
+        raise HTTPException(status_code=404, detail="Payment not found")
+    if payment.status != "pending_clearance":
+        raise HTTPException(
+            status_code=409,
+            detail=f"Payment cannot be cleared from status '{payment.status}'",
+        )
+    await assert_period_open(db, sid, payment.payment_date.strftime("%Y-%m"))
+    allowed = await campuses_in_scope(db, actor, "fees.collect")
+    if campus_id is not None:
+        if allowed is not None and campus_id not in allowed:
+            raise HTTPException(403, "Campus access denied")
+        allowed = {campus_id}
+    if payment.receiving_account_id:
+        account_campus = await db.scalar(select(SchoolPaymentAccount.campus_id).where(
+            SchoolPaymentAccount.school_id == sid, SchoolPaymentAccount.id == payment.receiving_account_id))
+        if account_campus:
+            if allowed is not None and account_campus not in allowed:
+                raise HTTPException(403, "Campus access denied")
+            allowed = {account_campus}
+    if allowed is not None and len(allowed) == 1:
+        campus_id = next(iter(allowed))
+    payment.reference = await reserve_reference(db, sid, payment.receiving_account_id,
+                                               payment.reference or payment.cheque_number, exclude=payment.id)
+    rows = (
+        await db.execute(
+            select(FeeInvoice, FeeInvoiceLine)
+            .join(
+                FeeInvoiceLine,
+                and_(
+                    FeeInvoiceLine.school_id == FeeInvoice.school_id,
+                    FeeInvoiceLine.invoice_id == FeeInvoice.id,
+                ),
+            )
+            .where(
+                FeeInvoice.school_id == sid,
+                FeeInvoice.student_id == payment.student_id,
+                FeeInvoice.enrolment_id.in_(campus_enrolments(sid, allowed)) if allowed is not None else True,
+                FeeInvoice.status.in_(["issued", "partial"]),
+            )
+            .order_by(FeeInvoice.due_date.asc(), FeeInvoice.created_at.asc(), FeeInvoiceLine.id.asc())
+            .with_for_update()
+        )
+    ).all()
+    plan = allocate_amount_to_lines(rows, payment.amount_paisa)
+
+    alloc_rows: list[FeeAllocation] = []
+    touched_invoices: set[FeeInvoice] = set()
+    for inv, ln, take in plan:
+        ln.paid_paisa += take
+        inv.paid_paisa += take
+        touched_invoices.add(inv)
+        fa = FeeAllocation(
+            school_id=sid,
+            payment_id=payment.id,
+            invoice_line_id=ln.id,
+            amount_paisa=take,
+        )
+        db.add(fa)
+        alloc_rows.append(fa)
+
+    for inv in touched_invoices:
+        inv.status = "paid" if inv.paid_paisa >= inv.net_amount_paisa else "partial"
+
+    payment.status = "confirmed"
+    payment.cleared_at = datetime.now(UTC)
+
+    from app.modules.finance.funding_accounts import resolve_financial_account_for_receiving
+
+    fin_acc_id = await resolve_financial_account_for_receiving(
+        db, sid, payment.receiving_account_id, payment.payment_method
+    )
+    db.add(
+        CashbookEntry(
+            school_id=sid,
+            campus_id=campus_id,
+            financial_account_id=fin_acc_id,
+            entry_date=payment.payment_date,
+            entry_type="receipt",
+            category="fee_receipt",
+            amount_paisa=payment.amount_paisa,
+            description=f"Cleared cheque receipt {payment.receipt_number}",
+            source_payment_id=payment.id,
+            status="posted",
+            created_by_user_id=actor.user_id,
+        )
+    )
+    await db.flush()
+    await record_audit_event(
+        db,
+        school_id=sid,
+        actor_user_id=actor.user_id,
+        actor_context=actor.context_type,
+        action="finance.payment.cleared",
+        target_type="fee_payment",
+        target_id=str(payment.id),
+        metadata={"receipt_number": payment.receipt_number, "amount_paisa": payment.amount_paisa},
     )
     return _payment_to_out(payment, alloc_rows)
 
@@ -794,6 +1102,11 @@ def _payment_to_out(payment: FeePayment, allocs: list[FeeAllocation]) -> s.FeePa
         amount_paisa=payment.amount_paisa,
         payment_date=payment.payment_date,
         reference=payment.reference,
+        receiving_account_id=payment.receiving_account_id,
+        cheque_number=payment.cheque_number,
+        cheque_date=payment.cheque_date,
+        bank_name=payment.bank_name,
+        cleared_at=payment.cleared_at,
         status=payment.status,
         created_at=payment.created_at,
         allocations=[
@@ -809,9 +1122,21 @@ def _payment_to_out(payment: FeePayment, allocs: list[FeeAllocation]) -> s.FeePa
 
 
 async def list_payments(
-    db: AsyncSession, school_id: uuid.UUID, student_id: uuid.UUID | None = None
+    db: AsyncSession, school_id: uuid.UUID, student_id: uuid.UUID | None = None, *, allowed=None
 ) -> list[s.FeePaymentOut]:
     stmt = select(FeePayment).where(FeePayment.school_id == school_id)
+    if allowed is not None:
+        coverage = select(FeeAllocation.payment_id).join(
+            FeeInvoiceLine, FeeInvoiceLine.id == FeeAllocation.invoice_line_id
+        ).join(FeeInvoice, FeeInvoice.id == FeeInvoiceLine.invoice_id).where(
+            FeeAllocation.school_id == school_id, FeeInvoiceLine.school_id == school_id,
+            FeeInvoice.school_id == school_id,
+        ).group_by(FeeAllocation.payment_id).having(func.bool_and(
+            FeeInvoice.enrolment_id.in_(campus_enrolments(school_id, allowed))))
+        pending_students = select(Enrolment.student_id).where(
+            Enrolment.id.in_(campus_enrolments(school_id, allowed)), Enrolment.status == "active")
+        stmt = stmt.where(or_(FeePayment.id.in_(coverage), and_(
+            FeePayment.status == "pending_clearance", FeePayment.student_id.in_(pending_students))))
     if student_id:
         stmt = stmt.where(FeePayment.student_id == student_id)
     payments = list(await db.scalars(stmt.order_by(FeePayment.payment_date.desc(), FeePayment.created_at.desc())))
@@ -837,20 +1162,34 @@ async def render_receipt_pdf(db: AsyncSession, school_id: uuid.UUID, payment_id:
         raise HTTPException(status_code=404, detail="Payment receipt not found")
     school = await db.scalar(select(School).where(School.id == school_id))
     student = await db.scalar(select(Student).where(Student.school_id == school_id, Student.id == payment.student_id))
-    allocs = list(
-        await db.scalars(
-            select(FeeAllocation).where(FeeAllocation.school_id == school_id, FeeAllocation.payment_id == payment.id)
+    alloc_rows = (
+        await db.execute(
+            select(FeeAllocation, FeeInvoiceLine.description, FeeInvoiceLine.period_key)
+            .outerjoin(
+                FeeInvoiceLine,
+                and_(
+                    FeeInvoiceLine.school_id == FeeAllocation.school_id,
+                    FeeInvoiceLine.id == FeeAllocation.invoice_line_id,
+                ),
+            )
+            .where(FeeAllocation.school_id == school_id, FeeAllocation.payment_id == payment.id)
         )
-    )
+    ).all()
     lines = [
         f"Receipt No: {payment.receipt_number}   Status: {payment.status.upper()}",
         f"Date: {payment.payment_date.isoformat()}   Method: {payment.payment_method}",
-        f"Student: {student.full_name if student else payment.student_id}",
+        f"Student: {student.full_name if student else payment.student_id}"
+        + (f" ({student.admission_no})" if student else ""),
         f"Amount Paid: {_format_pkr(payment.amount_paisa)}",
-        "------------------------------------------------------------------",
     ]
-    for al in allocs:
-        lines.append(f"Allocated to line {al.invoice_line_id}: {_format_pkr(al.amount_paisa)}")
+    if payment.reference:
+        lines.append(f"Reference: {payment.reference}")
+    if payment.cheque_number:
+        lines.append(f"Cheque No: {payment.cheque_number}")
+    lines.append("------------------------------------------------------------------")
+    for al, desc, pkey in alloc_rows:
+        label = f"{desc} ({pkey})" if desc and pkey else (desc or f"Fee line {al.invoice_line_id}")
+        lines.append(f"{label}: {_format_pkr(al.amount_paisa)}")
     title = f"{school.name if school else 'TaleemOS'} - Official Fee Receipt"
     return _build_simple_pdf(title, lines)
 
@@ -879,10 +1218,15 @@ async def assert_guardian_can_view_fees(
         .where(
             StudentGuardianLink.school_id == actor.school_id,
             Guardian.user_id == actor.user_id,
+            Guardian.status == "active",
             StudentGuardianLink.student_id == student_id,
             StudentGuardianLink.verification_status == "verified",
             StudentGuardianLink.revoked_at.is_(None),
             StudentGuardianLink.can_view_fees.is_(True),
+            or_(
+                StudentGuardianLink.expires_at.is_(None),
+                StudentGuardianLink.expires_at > datetime.now(UTC),
+            ),
         )
     )
     if link is None:
@@ -893,15 +1237,38 @@ async def get_family_billing_summary(
     db: AsyncSession, actor: TenantContext, student_id: uuid.UUID
 ) -> s.FamilyBillingSummaryOut:
     await assert_guardian_can_view_fees(db, actor, student_id)
-    invoices = await list_invoices(db, actor.school_id, student_id=student_id)
-    payments = await list_payments(db, actor.school_id, student_id=student_id)
+    allowed = await campuses_in_scope(db, actor, "fees.collect") if actor.context_type == "staff" else None
+    invoices = await list_invoices(db, actor.school_id, student_id=student_id, allowed=allowed)
+    payments = await list_payments(db, actor.school_id, student_id=student_id, allowed=allowed)
     total_billed = sum(inv.net_amount_paisa for inv in invoices if inv.status != "void")
     total_paid = sum(inv.paid_paisa for inv in invoices if inv.status != "void")
+    pending_verif = int(
+        (
+            await db.scalar(
+                select(func.coalesce(func.sum(FeePaymentSubmissionAllocation.amount_paisa), 0))
+                .join(
+                    FeePaymentSubmission,
+                    and_(
+                        FeePaymentSubmission.school_id == FeePaymentSubmissionAllocation.school_id,
+                        FeePaymentSubmission.id == FeePaymentSubmissionAllocation.submission_id,
+                    ),
+                )
+                .where(
+                    FeePaymentSubmissionAllocation.school_id == actor.school_id,
+                    FeePaymentSubmissionAllocation.student_id == student_id,
+                    FeePaymentSubmissionAllocation.invoice_id.in_([inv.id for inv in invoices]),
+                    FeePaymentSubmission.status == "pending",
+                )
+            )
+        )
+        or 0
+    )
     return s.FamilyBillingSummaryOut(
         student_id=student_id,
         total_billed_paisa=total_billed,
         total_paid_paisa=total_paid,
         balance_due_paisa=max(0, total_billed - total_paid),
+        pending_verification_paisa=pending_verif,
         invoices=invoices,
         payments=payments,
     )
@@ -912,14 +1279,39 @@ async def create_cashbook_entry(
 ) -> CashbookEntry:
     sid = actor.school_id
     await assert_period_open(db, sid, body.entry_date.strftime("%Y-%m"))
+    from app.modules.finance.funding_accounts import (
+        _lock_account,
+        assert_account_in_scope,
+        assert_sufficient_funds,
+    )
+
+    acc = await _lock_account(db, sid, body.financial_account_id)
+    await assert_account_in_scope(db, actor, "fees.collect", acc)
+    if acc.campus_id:
+        if body.campus_id and body.campus_id != acc.campus_id:
+            raise HTTPException(422, "The campus must match the funding account")
+        body.campus_id = acc.campus_id
+    if not acc.is_active:
+        raise HTTPException(status_code=409, detail=f"Funding account '{acc.name}' is inactive")
+
     status = (
         "pending_approval"
         if body.entry_type == "expense" and body.amount_paisa > EXPENSE_APPROVAL_THRESHOLD_PAISA
         else "posted"
     )
+    if body.entry_type == "expense" and status == "posted":
+        await assert_sufficient_funds(
+            db,
+            actor,
+            body.amount_paisa,
+            financial_account_id=acc.id,
+            entry_date=body.entry_date,
+            campus_perm="fees.collect",
+        )
     row = CashbookEntry(
         school_id=sid,
-        campus_id=body.campus_id,
+        campus_id=body.campus_id if body.campus_id is not None else acc.campus_id,
+        financial_account_id=acc.id,
         entry_date=body.entry_date,
         entry_type=body.entry_type,
         category=body.category,
@@ -992,6 +1384,15 @@ async def approve_cashbook_expense(
 ) -> CashbookEntry:
     row = await _waiting_expense(db, actor, entry_id)
     await assert_period_open(db, actor.school_id, row.entry_date.strftime("%Y-%m"))
+    from app.modules.finance.funding_accounts import assert_sufficient_funds
+
+    await assert_sufficient_funds(
+        db,
+        actor,
+        row.amount_paisa,
+        financial_account_id=row.financial_account_id,
+        entry_date=row.entry_date,
+    )
     row.status = "posted"
     await db.flush()
     await record_audit_event(
@@ -1006,16 +1407,18 @@ async def approve_cashbook_expense(
     return row
 
 
-async def _brought_forward(db: AsyncSession, school_id: uuid.UUID, period: FinancePeriod | None, period_key: str) -> int:
+async def _brought_forward(db: AsyncSession, school_id: uuid.UUID, period: FinancePeriod | None, period_key: str, allowed=None) -> int:
     """What earlier months left over. A closed month keeps the opening balance it was closed with."""
-    if period is not None and period.status == "closed":
+    if allowed is None and period is not None and period.status == "closed":
         return period.opening_balance_paisa
     try:
         first_day = datetime.strptime(period_key, "%Y-%m").date()
     except ValueError:
         return 0
+    from app.modules.finance.funding_accounts import INFLOW_ENTRY_TYPES
+
     signed = case(
-        (CashbookEntry.entry_type.in_(["receipt", "other_income"]), CashbookEntry.amount_paisa),
+        (CashbookEntry.entry_type.in_(INFLOW_ENTRY_TYPES), CashbookEntry.amount_paisa),
         else_=-CashbookEntry.amount_paisa,
     )
     return int(
@@ -1024,35 +1427,89 @@ async def _brought_forward(db: AsyncSession, school_id: uuid.UUID, period: Finan
                 CashbookEntry.school_id == school_id,
                 CashbookEntry.status == "posted",
                 CashbookEntry.entry_date < first_day,
+                CashbookEntry.campus_id.in_(allowed) if allowed is not None else True,
             )
         )
     )
 
 
+async def payroll_obligations(db, school_id, allowed=None) -> tuple[int, int]:
+    from app.modules.payroll.models import PayrollRun, Payslip
+    from app.modules.staff.models import StaffProfile
+
+    if allowed is None:
+        source = select(PayrollRun.id, PayrollRun.status,
+                        (PayrollRun.total_net_paisa - PayrollRun.paid_paisa).label("due")).where(
+            PayrollRun.school_id == school_id
+        )
+    else:
+        source = (
+            select(PayrollRun.id, PayrollRun.status, (Payslip.net_pay_paisa - Payslip.paid_paisa).label("due"))
+            .join(Payslip, (Payslip.payroll_run_id == PayrollRun.id) & (Payslip.school_id == school_id))
+            .join(StaffProfile, (StaffProfile.id == Payslip.staff_id) & (StaffProfile.school_id == school_id))
+            .where(PayrollRun.school_id == school_id, StaffProfile.campus_id.in_(allowed))
+        )
+    rows = source.subquery()
+    due, pending = (await db.execute(select(
+        func.sum(rows.c.due).filter(rows.c.status == "approved", rows.c.due > 0),
+        func.count(rows.c.id.distinct()).filter(rows.c.status == "prepared"),
+    ))).one()
+    return int(due or 0), int(pending)
+
+
 async def get_daily_cashbook_summary(
-    db: AsyncSession, school_id: uuid.UUID, period_key: str
+    db: AsyncSession, school_id: uuid.UUID, period_key: str, *, allowed=None
 ) -> s.DailyCashbookSummaryOut:
     period = await db.scalar(
         select(FinancePeriod).where(FinancePeriod.school_id == school_id, FinancePeriod.period_key == period_key)
     )
-    opening = await _brought_forward(db, school_id, period, period_key)
+    opening = await _brought_forward(db, school_id, period, period_key, allowed)
     all_entries = list(
         await db.scalars(
             select(CashbookEntry)
-            .where(CashbookEntry.school_id == school_id)
+            .where(CashbookEntry.school_id == school_id,
+                   CashbookEntry.campus_id.in_(allowed) if allowed is not None else True)
             .order_by(CashbookEntry.entry_date.desc(), CashbookEntry.created_at.desc())
         )
     )
     entries = [e for e in all_entries if e.entry_date.strftime("%Y-%m") == period_key]
     receipts, other_inc, expenses, refunds, closing = compute_cashbook_totals(opening, entries)
+    contributions = sum(
+        e.amount_paisa
+        for e in entries
+        if e.status == "posted"
+        and e.entry_type in ("opening_balance", "owner_contribution", "owner_loan")
+    )
+    salary_reversals = sum(
+        e.amount_paisa for e in entries if e.status == "posted" and e.entry_type == "salary_reversal"
+    )
+    salaries_paid = (
+        sum(
+            e.amount_paisa
+            for e in entries
+            if e.status == "posted" and e.entry_type == "expense" and e.category == "salaries"
+        )
+        - salary_reversals
+    )
+    other_expenses = sum(
+        e.amount_paisa
+        for e in entries
+        if e.status == "posted" and e.entry_type == "expense" and e.category != "salaries"
+    )
+    outstanding_salaries, _ = await payroll_obligations(db, school_id, allowed)
     return s.DailyCashbookSummaryOut(
         period_key=period_key,
         opening_balance_paisa=opening,
         total_receipts_paisa=receipts,
         total_other_income_paisa=other_inc,
+        total_contributions_paisa=contributions,
         total_expenses_paisa=expenses,
+        total_salaries_paid_paisa=salaries_paid,
+        total_other_expenses_paisa=other_expenses,
         total_refunds_paisa=refunds,
         pending_expenses_paisa=sum(e.amount_paisa for e in entries if e.status == "pending_approval"),
+        outstanding_salaries_paisa=outstanding_salaries,
+        projected_balance_after_salaries_paisa=closing - outstanding_salaries,
         status=period.status if period else "open",
         closing_balance_paisa=closing,
         entries=[
@@ -1060,6 +1517,7 @@ async def get_daily_cashbook_summary(
                 id=e.id,
                 school_id=e.school_id,
                 campus_id=e.campus_id,
+                financial_account_id=e.financial_account_id,
                 entry_date=e.entry_date,
                 entry_type=e.entry_type,
                 category=e.category,
@@ -1074,38 +1532,21 @@ async def get_daily_cashbook_summary(
     )
 
 
-async def create_and_match_bank_settlement(
-    db: AsyncSession, actor: TenantContext, body: s.BankSettlementCreate
-) -> BankSettlementLine:
-    sid = actor.school_id
-    matched_payment = await db.scalar(
-        select(FeePayment).where(
-            FeePayment.school_id == sid,
-            FeePayment.status == "confirmed",
-            FeePayment.amount_paisa == body.amount_paisa,
-            FeePayment.reference == body.reference,
-        )
-    )
-    line = BankSettlementLine(
-        school_id=sid,
-        settlement_date=body.settlement_date,
-        reference=body.reference,
-        amount_paisa=body.amount_paisa,
-        matched_payment_id=matched_payment.id if matched_payment else None,
-        match_status="matched" if matched_payment else "unmatched",
-    )
-    db.add(line)
-    await db.flush()
-    return line
-
-
 async def list_bank_settlements(db: AsyncSession, school_id: uuid.UUID) -> list[BankSettlementLine]:
     rows = await db.scalars(
         select(BankSettlementLine)
         .where(BankSettlementLine.school_id == school_id)
         .order_by(BankSettlementLine.settlement_date.desc())
     )
-    return list(rows)
+    lines = list(rows)
+    receipts = {}
+    for lid, number in await db.execute(select(FeePayment.settlement_id, FeePayment.receipt_number).where(
+        FeePayment.school_id == school_id, FeePayment.settlement_id.is_not(None)
+    ).order_by(FeePayment.receipt_number)):
+        receipts.setdefault(lid, []).append(number)
+    for line in lines:
+        line.receipt_numbers = receipts.get(line.id, [])
+    return lines
 
 
 async def refund_payment(
@@ -1120,6 +1561,11 @@ async def refund_payment(
         raise HTTPException(status_code=404, detail="Payment not found")
     if payment.status == "reversed":
         raise HTTPException(status_code=409, detail="Payment has already been reversed")
+    if payment.status == "pending_clearance":
+        raise HTTPException(
+            status_code=409,
+            detail="Pending clearance cheque has not been posted yet and cannot be refunded",
+        )
 
     allocs = list(
         await db.scalars(
@@ -1147,11 +1593,31 @@ async def refund_payment(
                 inv.status = "issued" if inv.paid_paisa == 0 else "partial"
         al.reversed_at = now
 
+    from app.modules.finance.funding_accounts import assert_sufficient_funds
+
+    fin_acc_id = body.financial_account_id or await db.scalar(
+        select(CashbookEntry.financial_account_id).where(
+            CashbookEntry.school_id == sid,
+            CashbookEntry.source_payment_id == payment.id,
+            CashbookEntry.entry_type == "receipt",
+            CashbookEntry.status == "posted",
+        )
+    )
+    await assert_sufficient_funds(
+        db,
+        actor,
+        payment.amount_paisa,
+        financial_account_id=fin_acc_id,
+        entry_date=body.refund_date,
+        campus_perm="fees.refund",
+    )
+
     payment.status = "reversed"
     db.add(
         CashbookEntry(
             school_id=sid,
             campus_id=body.campus_id,
+            financial_account_id=fin_acc_id,
             entry_date=body.refund_date,
             entry_type="refund",
             category="fee_refund",

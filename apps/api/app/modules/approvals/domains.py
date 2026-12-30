@@ -21,13 +21,16 @@ from app.modules.communications.models import Circular
 from app.modules.exams.models import ExamSession, ResultSnapshot
 from app.modules.files.models import AuditEvent
 from app.modules.finance.models import CashbookEntry, FeeConcession, FeeRule
+from app.modules.operations.models import StockAdjustment, StockItem, SupplyRequest, SupplyRequestItem
 from app.modules.setup.models import ClassLevel, Section
 from app.modules.staff.models import StaffProfile
 from app.modules.staff_ops.models import StaffLeaveRequest
 from app.modules.students.models import Enrolment, Student
 from app.modules.tenancy.models import Campus, Membership, School
+from app.modules.timetable.models import SchoolRoom
 
 from .models import ApprovalRequest
+from .service import request_changes
 
 MARKS = {"P": "Present", "A": "Absent", "L": "Late", "LV": "On leave", "H": "Holiday"}
 GONE = "The record behind this request no longer exists"
@@ -452,7 +455,7 @@ class Announcements(Source):
             select(Circular).where(Circular.school_id == sid, Circular.id.in_(_ids(requests)))
         )
         places = await Places.load(db, sid)
-        edits = {req.target_id: req.payload for req in requests}
+        edits = {req.target_id: request_changes(req) for req in requests}
         out = {}
         for row in rows:
             new = edits.get(str(row.id)) or {}
@@ -485,10 +488,10 @@ class Announcements(Source):
         )
         if circ is None:
             raise HTTPException(409, GONE)
-        if req.payload:  # the wording parents see stays as it is unless the change is approved
+        if request_changes(req):  # the wording parents see stays as it is unless the change is approved
             if decision.approved:
                 shown = circulars.is_shown(circ)
-                circulars.fill(circ, req.payload)
+                circulars.fill(circ, request_changes(req))
                 circ.version += 1
                 await circulars.publish(db, actor, circ, changed=shown)
         elif circ.status != "pending_approval":
@@ -527,11 +530,166 @@ class Admissions(Source):
         return None
 
 
+class StockAdjustments(Source):
+    domain, target_type = "inventory", "stock_adjustment"
+
+    async def waiting(self, db, sid):
+        rows = await db.execute(
+            select(StockAdjustment.id, StockAdjustment.requested_by_user_id).where(
+                StockAdjustment.school_id == sid, StockAdjustment.status == "pending"
+            )
+        )
+        return [Waiting(*row) for row in rows]
+
+    async def describe(self, db, sid, requests):
+        rows = (
+            await db.execute(
+                select(StockAdjustment, StockItem.name, StockItem.unit, StockItem.campus_id, SchoolRoom.name)
+                .join(StockItem, and_(StockItem.school_id == sid, StockItem.id == StockAdjustment.item_id))
+                .join(SchoolRoom, and_(SchoolRoom.school_id == sid, SchoolRoom.id == StockAdjustment.room_id))
+                .where(StockAdjustment.school_id == sid, StockAdjustment.id.in_(_ids(requests)))
+            )
+        ).all()
+        return {
+            str(adj.id): Details(
+                f"Stock adjustment: {item_name} ({room_name})",
+                [
+                    ("Item", item_name),
+                    ("Room", room_name),
+                    ("Recorded", f"{adj.recorded_qty} {unit}"),
+                    ("Counted", f"{adj.counted_qty} {unit}"),
+                    ("Difference", f"{adj.difference_qty:+} {unit}"),
+                    ("Reason", adj.reason),
+                ],
+                campus_id,
+                adj.requested_by_user_id,
+            )
+            for adj, item_name, unit, campus_id, room_name in rows
+        }
+
+    async def apply(self, db, actor, req, decision):
+        from app.modules.operations import inventory_service, schemas as op_s
+
+        return await inventory_service.decide_stock_adjustment(
+            db,
+            actor,
+            uuid.UUID(req.target_id),
+            op_s.StockAdjustmentDecide(
+                decision="approved" if decision.approved else "rejected",
+                decision_note=decision.comment or ("Approved" if decision.approved else "Rejected"),
+            ),
+            _from_central_approval=True,
+        )
+
+
+class SupplyRequests(Source):
+    domain, target_type = "inventory", "supply_request"
+
+    async def waiting(self, db, sid):
+        rows = await db.execute(
+            select(SupplyRequest.id, SupplyRequest.requester_user_id).where(
+                SupplyRequest.school_id == sid, SupplyRequest.status == "submitted"
+            )
+        )
+        return [Waiting(*row) for row in rows]
+
+    async def describe(self, db, sid, requests):
+        rows = list(
+            await db.scalars(
+                select(SupplyRequest).where(
+                    SupplyRequest.school_id == sid, SupplyRequest.id.in_(_ids(requests))
+                )
+            )
+        )
+        if not rows:
+            return {}
+        req_ids = [r.id for r in rows]
+        item_rows = (
+            await db.execute(
+                select(SupplyRequestItem.request_id, StockItem.name, SupplyRequestItem.requested_qty, StockItem.unit)
+                .join(StockItem, and_(StockItem.school_id == sid, StockItem.id == SupplyRequestItem.item_id))
+                .where(SupplyRequestItem.school_id == sid, SupplyRequestItem.request_id.in_(req_ids))
+            )
+        ).all()
+        by_req: dict[uuid.UUID, list[str]] = defaultdict(list)
+        for rid, iname, rqty, unit in item_rows:
+            by_req[rid].append(f"{iname}: {rqty} {unit}")
+        return {
+            str(r.id): Details(
+                f"Supply request for {r.department_or_class}",
+                [
+                    ("Class / Dept", r.department_or_class),
+                    ("Purpose", r.purpose),
+                    ("Items", "; ".join(by_req.get(r.id, []))),
+                    *(
+                        [("Required by", _day(r.required_date))]
+                        if r.required_date is not None
+                        else []
+                    ),
+                ],
+                r.campus_id,
+                r.requester_user_id,
+            )
+            for r in rows
+        }
+
+    async def apply(self, db, actor, req, decision):
+        from app.modules.operations import inventory_service, schemas as op_s
+
+        return await inventory_service.review_supply_request(
+            db,
+            actor,
+            uuid.UUID(req.target_id),
+            op_s.SupplyRequestReviewIn(
+                decision="approved" if decision.approved else "rejected",
+                review_note=decision.comment or ("Approved" if decision.approved else "Rejected"),
+            ),
+            _from_central_approval=True,
+        )
+
+
+class WriteOffs(Source):
+    """A proposal has no effect on the source record until its final approval."""
+
+    def __init__(self, domain):
+        self.domain = self.target_type = domain
+
+    async def describe(self, db, sid, requests):
+        return {
+            req.target_id: Details(
+                req.payload["title"],
+                [(label, value) for label, value in req.payload["facts"]],
+                uuid.UUID(req.payload["campus"]) if req.payload.get("campus") else None,
+            )
+            for req in requests
+        }
+
+    async def apply(self, db, actor, req, decision):
+        from app.modules.operations import assets_service, inventory_service, schemas
+        from app.modules.operations.models import SchoolAsset
+
+        if not decision.approved:
+            return
+        data = req.payload["body"]
+        if self.domain == "stock_writeoff":
+            return await inventory_service.issue_stock_out(
+                db, actor, schemas.StockOutRequest.model_validate(data), reviewed=True
+            )
+        asset_id = uuid.UUID(req.target_id)
+        asset = await db.scalar(select(SchoolAsset).where(
+            SchoolAsset.school_id == req.school_id, SchoolAsset.id == asset_id).with_for_update())
+        if not asset or asset.status != req.payload["previous_status"]:
+            raise HTTPException(409, "Asset status changed. Reject and submit a fresh request")
+        return await assets_service.update_asset_lifecycle(
+            db, actor, asset_id, schemas.AssetLifecycleRequest.model_validate(data), reviewed=True
+        )
+
+
 SOURCES: dict[str, Source] = {
     source.target_type: source
     for source in (
         Discounts(), AttendanceChanges(), StudentLeave(), StaffLeave(), Results(), Admissions(), Expenses(),
-        Announcements(),
+        Announcements(), StockAdjustments(), SupplyRequests(), WriteOffs("stock_writeoff"), WriteOffs("asset_writeoff"),
     )
 }  # fmt: skip
 
@@ -550,7 +708,7 @@ async def describe_all(
             continue
         # A circular can have several requests, each with its own wording.
         repeated = len({req.target_id for req in group}) < len(group)
-        for batch in [[req] for req in group] if repeated and target_type == "circular" else [group]:
+        for batch in [[req] for req in group] if repeated and target_type in {"circular", "stock_writeoff", "asset_writeoff"} else [group]:
             found = await source.describe(db, sid, batch)
             out |= {req.id: found[req.target_id] for req in batch if req.target_id in found}
     return out

@@ -20,7 +20,7 @@ from app.modules.tenancy.models import Campus, Membership, Role, RoleGrant, Role
 from . import schemas as s
 from .domains import SOURCES, Decision, Details, describe_all
 from .models import ApprovalDecision, ApprovalPolicy, ApprovalRequest
-from .service import ALREADY_WAITING, active_policy, open_request, status_of
+from .service import ALREADY_WAITING, active_policy, approval_steps, open_request, request_changes, status_of
 
 # What a role must be able to do to approve. The first one it holds is used.
 APPROVER_PERMISSIONS = ("setup.manage", "results.approve", "students.manage", "staff.manage", "fees.collect")
@@ -102,10 +102,10 @@ def _why_not(
     source = SOURCES.get(req.target_type)
     if source is None:
         return "This request is not connected to a record"
-    step = policy.steps[req.current_step - 1]
+    step = approval_steps(policy, req.target_type, req.payload)[req.current_step - 1]
     if user_id not in people.may_decide(step, about.campus_id, source.school_wide):
         return f"This stage must be decided by: {people.role_name(step)}"
-    if policy.allow_self_approval:
+    if policy.allow_self_approval and req.domain not in {"announcement", "inventory", "stock_writeoff", "asset_writeoff"}:
         return None
     if about.for_user_id == user_id:
         return "This is for you, so someone else must approve it"
@@ -274,7 +274,10 @@ async def list_requests(db: AsyncSession, actor: TenantContext, domain: str | No
         policies = [
             row.id
             for row in await db.scalars(select(ApprovalPolicy).where(ApprovalPolicy.school_id == sid))
-            if actor.context_type == "staff" and any(step.get("role_code") in mine for step in row.steps)
+            if actor.context_type == "staff" and (
+                any(step.get("role_code") in mine for step in row.steps)
+                or (row.domain in {"announcement", "inventory", "stock_writeoff", "asset_writeoff"} and "owner" in mine)
+            )
         ]
         seen = [ApprovalRequest.requester_user_id == actor.user_id, ApprovalRequest.policy_id.in_(policies)]
         if "students.manage" in rights:
@@ -320,8 +323,10 @@ async def present(
         source, status = SOURCES.get(req.target_type), status_of(req)
         by_step = {d.step_order: d for d in decided}
         stages, reach = [], set()
-        for number, step in enumerate(policy.steps, start=1):
+        for number, step in enumerate(approval_steps(policy, req.target_type, req.payload), start=1):
             who = people.may_decide(step, about.campus_id, bool(source and source.school_wide))
+            if req.target_type == "circular" or req.domain in {"inventory", "stock_writeoff", "asset_writeoff"}:
+                who.pop(req.requester_user_id, None)
             reach |= set(who)
             done = by_step.get(number)
             stages.append(
@@ -400,7 +405,7 @@ async def resubmit(db: AsyncSession, actor: TenantContext, req: ApprovalRequest)
     if not _can_resubmit(req, status_of(req), {req.domain: policy.id} if policy else {}, entitled):
         raise HTTPException(409, "This request cannot be sent again")
     source = SOURCES[req.target_type]
-    if not req.payload and uuid.UUID(req.target_id) not in {w.id for w in await source.waiting(db, req.school_id)}:
+    if not request_changes(req) and uuid.UUID(req.target_id) not in {w.id for w in await source.waiting(db, req.school_id)}:
         raise HTTPException(409, "The original record is no longer waiting for approval")
     if req.status == "pending":
         req.status = "expired" if status_of(req) == "expired" else "cancelled"

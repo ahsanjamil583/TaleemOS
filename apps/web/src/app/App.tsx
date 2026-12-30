@@ -1,6 +1,7 @@
 import { Suspense, lazy, useEffect, useState } from "react";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { fetchMe } from "../features/auth/api";
+import { currentRole } from "../features/auth/roleLabel";
 import { fetchSchoolContext } from "../features/rbac/api";
 import { Button, Card, ErrorBoundary, LoadingSkeleton } from "../shared/ui";
 import { AppLayout } from "./AppLayout";
@@ -20,6 +21,9 @@ const RegistrationStatusPage = lazy(() =>
 );
 const ParentInvitePage = lazy(() =>
   import("../features/auth/ParentInvitePage").then((m) => ({ default: m.ParentInvitePage }))
+);
+const StaffInvitePage = lazy(() =>
+  import("../features/auth/StaffInvitePage").then((m) => ({ default: m.StaffInvitePage }))
 );
 const ActivateAccountPage = lazy(() =>
   import("../features/registration/ActivateAccountPage").then((m) => ({
@@ -87,6 +91,24 @@ const NotificationsConfigPage = lazy(() =>
 );
 const OperationsPage = lazy(() =>
   import("../features/office/OperationsPage").then((m) => ({ default: m.OperationsPage }))
+);
+const LibraryPage = lazy(() =>
+  import("../features/office/operations/LibraryPage").then((m) => ({ default: m.LibraryPage }))
+);
+const InventoryPage = lazy(() =>
+  import("../features/office/operations/InventoryPage").then((m) => ({ default: m.InventoryPage }))
+);
+const AssetsPage = lazy(() =>
+  import("../features/office/operations/AssetsPage").then((m) => ({ default: m.AssetsPage }))
+);
+const TransportPage = lazy(() =>
+  import("../features/office/operations/TransportPage").then((m) => ({ default: m.TransportPage }))
+);
+const PickupPage = lazy(() =>
+  import("../features/office/operations/PickupPage").then((m) => ({ default: m.PickupPage }))
+);
+const VisitorsPage = lazy(() =>
+  import("../features/office/operations/VisitorsPage").then((m) => ({ default: m.VisitorsPage }))
 );
 const PayrollPage = lazy(() =>
   import("../features/office/PayrollPage").then((m) => ({ default: m.PayrollPage }))
@@ -176,6 +198,12 @@ type AppRoute =
   | "/office/planning"
   | "/office/payroll"
   | "/office/operations"
+  | "/office/library"
+  | "/office/inventory"
+  | "/office/assets"
+  | "/office/transport"
+  | "/office/pickup"
+  | "/office/visitors"
   | "/office/rollover"
   | "/office/forms-reports"
   | "/office/audit"
@@ -214,6 +242,12 @@ function normalizeRoute(pathname: string): AppRoute {
   if (pathname === "/office/planning") return "/office/planning";
   if (pathname === "/office/payroll") return "/office/payroll";
   if (pathname === "/office/operations") return "/office/operations";
+  if (pathname === "/office/library") return "/office/library";
+  if (pathname === "/office/inventory") return "/office/inventory";
+  if (pathname === "/office/assets") return "/office/assets";
+  if (pathname === "/office/transport") return "/office/transport";
+  if (pathname === "/office/pickup") return "/office/pickup";
+  if (pathname === "/office/visitors") return "/office/visitors";
   if (pathname === "/office/rollover") return "/office/rollover";
   if (pathname === "/office/forms-reports") return "/office/forms-reports";
   if (pathname === "/office/audit") return "/office/audit";
@@ -265,7 +299,6 @@ function AppShell() {
   const isSignedIn = Boolean(meQuery.data);
   // Hides what the API would refuse anyway; the backend makes the decision.
   const isPlatformSession = meQuery.data?.audience === "platform";
-  const isGuardian = meQuery.data?.active_context_type === "guardian";
   const isSchoolScopedRoute =
     route !== "/" &&
     route !== "/login" &&
@@ -286,14 +319,10 @@ function AppShell() {
       activePath={route}
       menuItems={serverMenuItems}
       isSignedIn={isSignedIn}
-      isGuardian={isGuardian}
       isPlatformSession={isPlatformSession}
       userEmail={meQuery.data?.email ?? meQuery.data?.phone}
-      contextLabel={
-        meQuery.data?.active_context_type
-          ? `${meQuery.data.active_context_type} context`
-          : null
-      }
+      userName={meQuery.data?.full_name}
+      roleLabel={currentRole(meQuery.data)}
       onNavigate={(path) => navigate(normalizeRoute(path))}
     >
       <ErrorBoundary>
@@ -357,7 +386,7 @@ function AppShell() {
             {route === "/office/notifications" ? <NotificationsConfigPage /> : null}
             {route === "/office/communications" ? <CommunicationsPage /> : null}
             {route === "/office/conduct" ? <ConductPage /> : null}
-            {route === "/office/dashboards" ? <DashboardsPage /> : null}
+            {route === "/office/dashboards" ? <DashboardsPage onNavigate={(path) => navigate(path as AppRoute)} /> : null}
             {route === "/office/documents" ? <DocumentsPage /> : null}
             {route === "/office/exams" ? <ExamsPage /> : null}
             {route === "/office/finance" ? <FinancePage /> : null}
@@ -365,6 +394,12 @@ function AppShell() {
             {route === "/office/planning" ? <PlanningPage /> : null}
             {route === "/office/payroll" ? <PayrollPage /> : null}
             {route === "/office/operations" ? <OperationsPage /> : null}
+            {route === "/office/library" ? <LibraryPage /> : null}
+            {route === "/office/inventory" ? <InventoryPage /> : null}
+            {route === "/office/assets" ? <AssetsPage /> : null}
+            {route === "/office/transport" ? <TransportPage /> : null}
+            {route === "/office/pickup" ? <PickupPage /> : null}
+            {route === "/office/visitors" ? <VisitorsPage /> : null}
             {route === "/office/rollover" ? <RolloverPage /> : null}
             {route === "/office/forms-reports" ? <FormsReportsPage /> : null}
             {route === "/office/audit" ? <AuditLogPage /> : null}
@@ -444,6 +479,8 @@ export function App() {
           <ActivateAccountPage onNavigate={navigateTop} />
         ) : pathname === "/parent-invite" ? (
           <ParentInvitePage onNavigate={navigateTop} />
+        ) : pathname === "/staff-invite" ? (
+          <StaffInvitePage onNavigate={navigateTop} />
         ) : (
           <AppShell />
         )}

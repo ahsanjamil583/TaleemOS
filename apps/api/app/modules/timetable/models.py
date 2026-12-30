@@ -25,6 +25,8 @@ class SchoolRoom(Base):
 
     __tablename__ = "school_rooms"
     __table_args__ = (
+        ForeignKeyConstraint(["school_id", "campus_id"], ["campuses.school_id", "campuses.id"],
+                             name="fk_school_room_campus", ondelete="RESTRICT"),
         UniqueConstraint("school_id", "id", name="uq_school_rooms_school_id_id"),
         UniqueConstraint("school_id", "name", name="uq_school_rooms_name"),
     )
@@ -34,6 +36,7 @@ class SchoolRoom(Base):
         UUID(as_uuid=True), ForeignKey("schools.id", ondelete="RESTRICT"), nullable=False, index=True
     )
     name: Mapped[str] = mapped_column(String(80), nullable=False)
+    campus_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
     capacity: Mapped[int] = mapped_column(Integer, nullable=False, default=40)
 
 

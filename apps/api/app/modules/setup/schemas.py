@@ -12,6 +12,7 @@ SettingKey = Literal[
     "fee_policy",
     "branding_policy",
     "notification_policy",
+    "lesson_plan_policy",
 ]
 
 
@@ -57,6 +58,10 @@ class NotificationPolicyValue(BaseModel):
     use_simulated_recipients: bool = True
 
 
+class LessonPlanPolicyValue(BaseModel):
+    principal_requires_owner: bool
+
+
 SETTING_SCHEMA_BY_KEY: dict[str, type[BaseModel]] = {
     "attendance_policy": AttendancePolicyValue,
     "locale_policy": LocalePolicyValue,
@@ -64,6 +69,7 @@ SETTING_SCHEMA_BY_KEY: dict[str, type[BaseModel]] = {
     "fee_policy": FeePolicyValue,
     "branding_policy": BrandingPolicyValue,
     "notification_policy": NotificationPolicyValue,
+    "lesson_plan_policy": LessonPlanPolicyValue,
 }
 
 

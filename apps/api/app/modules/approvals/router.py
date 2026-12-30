@@ -46,6 +46,13 @@ async def list_approval_policies(
     return [ApprovalPolicySummary.model_validate(r) for r in rows]
 
 
+async def _require_policy_owner(session, tenant):
+    from app.modules.planning.service import leadership_for_audiences
+
+    if await leadership_for_audiences(session, tenant, {None}) != "owner":
+        raise HTTPException(403, "Only a school owner can change this approval rule")
+
+
 @router.post(
     "/approval-policies",
     response_model=ApprovalPolicySummary,
@@ -58,6 +65,13 @@ async def create_approval_policy(
     tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("setup.manage")),
 ) -> ApprovalPolicySummary:
     session, tenant = tenant_db
+    if body.domain == "announcement":
+        await _require_policy_owner(session, tenant)
+    if body.domain in {"inventory", "stock_writeoff", "asset_writeoff"}:
+        await _require_policy_owner(session, tenant)
+        if any(step.role_code not in ("principal", "owner") or step.permission_key != "setup.manage"
+               for step in body.steps):
+            raise HTTPException(422, "Choose a principal or owner for operational approvals")
     if body.domain == "admissions":
         if (request.state.active_school_id != tenant.school_id or
                 not await session.scalar(school_grants(("setup.manage",)).where(
@@ -99,13 +113,15 @@ async def create_approval_policy(
         {**step.model_dump(mode="json"), "step_order": number}
         for number, step in enumerate(sorted(body.steps, key=lambda x: x.step_order), start=1)
     ]
+    if body.domain == "announcement":
+        ordered_steps[0]["principal_requires_owner"] = body.principal_requires_owner
     policy = ApprovalPolicy(
         school_id=tenant.school_id,
         domain=body.domain,
         name=body.name.strip(),
         mode=body.mode,
         steps=ordered_steps,
-        allow_self_approval=body.allow_self_approval,
+        allow_self_approval=body.allow_self_approval and body.domain not in {"announcement", "inventory", "stock_writeoff", "asset_writeoff"},
         expiry_hours=body.expiry_hours,
         version=next_version,
         is_active=True,
@@ -144,6 +160,8 @@ async def turn_off_approval_policy(
     )
     if policy is None:
         raise HTTPException(404, "Approval rule not found")
+    if policy.domain in {"announcement", "inventory", "stock_writeoff", "asset_writeoff"}:
+        await _require_policy_owner(session, tenant)
     if not policy.is_active:
         raise HTTPException(409, "This approval rule is already off")
     policy.is_active = False

@@ -11,9 +11,13 @@ import {
 import { CARD, FIELD, LABEL, PLAIN, PRIMARY, Problem, StatusBadge } from "./ui";
 
 export function LessonPlanner({
-  schoolId, place, term, plans, topics, canEdit, onUnsaved,
+  schoolId, place, term, plans, topics, canEdit, onUnsaved, initialWeek, finalize, owner, principal,
 }: {
   schoolId: string;
+  initialWeek?: string;
+  finalize: boolean;
+  owner: boolean;
+  principal: boolean;
   place: Place;
   term: TermSummary;
   plans: LessonPlanOut[];
@@ -25,11 +29,14 @@ export function LessonPlanner({
   // The form keeps its own copy, so a background refresh never overwrites what is being typed.
   const [weeks, setWeeks] = useState<Week[]>(() => plans.map(fromSaved));
   const [removed, setRemoved] = useState<string[]>([]);
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(initialWeek || null);
   const [problems, setProblems] = useState<Problems>({});
   const [done, setDone] = useState("");
   const [dirty, setDirty] = useState(false);
   const form = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (initialWeek) form.current?.querySelector<HTMLElement>('[aria-expanded="true"]')?.focus();
+  }, [initialWeek]);
   const [focusProblem, setFocusProblem] = useState(0);
 
   useEffect(() => {
@@ -66,11 +73,12 @@ export function LessonPlanner({
 
   const save = useMutation({
     mutationFn: ({ sent, submit }: { sent: Week[]; submit: boolean }) =>
-      saveLessonPlans(schoolId, toPayload(place, sent, removed, submit)),
+      saveLessonPlans(schoolId, { ...toPayload(place, sent, removed, submit), expect_finalize: finalize }),
     onSuccess: (rows, { submit }) => {
       showSaved(rows);
       setOpen(null);
-      setDone(submit ? "Sent for review." : "Draft saved.");
+      setDone(!submit ? "Draft saved." : finalize ? "Lesson plan finalized." :
+        principal ? "Waiting for Owner Review" : "Sent for review.");
       void queryClient.invalidateQueries({ queryKey: ["planning"] });
     },
     onError: (err, { sent }) => {
@@ -79,13 +87,19 @@ export function LessonPlanner({
         const [, index, field] = /^weeks\.(\d+)\.(\w+)/.exec(path) ?? [];
         if (field) found[`${index}.${field}`] ??= message;
       }
-      showProblems(found, sent);
+      const indexed: Problems = {};
+      for (const [key, message] of Object.entries(found)) {
+        const [index, field] = key.split(".");
+        const position = weeks.findIndex((w) => w.uid === sent[Number(index)]?.uid);
+        indexed[`${position}.${field}`] = message;
+      }
+      showProblems(indexed, weeks);
     },
   });
   const reload = useMutation({
     mutationFn: () => listLessonPlans(schoolId),
     onSuccess: (rows) => {
-      queryClient.setQueryData(["planning", "lesson-plans", schoolId], rows);
+      void queryClient.invalidateQueries({ queryKey: ["planning", "lesson-plans", schoolId] });
       showSaved(rows.filter((p) => inPlace(p, place)));
       save.reset();
     },
@@ -99,7 +113,7 @@ export function LessonPlanner({
     const found = checkWeeks(sent, submit);
     if (Object.keys(found).length) return showProblems(found, sent);
     setProblems({});
-    save.mutate({ sent, submit });
+    save.mutate({ sent: sent.filter((w) => w.isAuthor !== false || w.status === "reviewed"), submit });
   };
 
   const add = () => {
@@ -158,7 +172,7 @@ export function LessonPlanner({
             problems={problems}
             syllabus={topics}
             term={term}
-            locked={!canEdit || busy}
+            locked={!canEdit || busy || (week.isAuthor === false && week.status !== "reviewed")}
           />
         ))}
         {weeks.length === 0 ? (
@@ -207,11 +221,12 @@ export function LessonPlanner({
           </button>
           <button
             type="button"
-            disabled={busy || !weeks.some((w) => dirty || w.status === "draft" || w.status === "returned")}
+            disabled={busy || !weeks.some((w) => dirty || (w.isAuthor !== false && (w.status === "draft" || w.status === "returned" || (owner && w.status === "submitted"))))}
             onClick={() => send(true)}
             className={PRIMARY}
           >
-            {weeks.length > 1 ? "Submit all weeks for review" : "Submit for review"}
+            {finalize ? "Save & Finalize" : principal ? "Submit for owner review" :
+              weeks.filter((w) => w.isAuthor !== false).length > 1 ? "Submit all weeks for review" : "Submit for review"}
           </button>
           {dirty ? <span className="text-sm text-ink-secondary">You have unsaved changes.</span> : null}
         </div>
@@ -259,7 +274,7 @@ function WeekCard({
       <div className="flex flex-wrap items-center justify-between gap-2 p-3">
         <button type="button" aria-expanded={open} onClick={onToggle} className="min-w-48 flex-1 text-left">
           <span className="font-medium text-ink">Week {week.week_number || "?"}</span>{" "}
-          <StatusBadge status={week.status} />
+          <StatusBadge status={week.finalized ? "finalized" : week.ownerPending ? "owner_pending" : week.status} />
           <span className="block text-xs text-ink-secondary">
             {week.week_start ? formatSpan(week.week_start, week.week_end || null) : "No dates"}
             {week.topics.length ? `. ${week.topics.map((t) => t.title).join(", ")}` : ""}
@@ -284,7 +299,7 @@ function WeekCard({
           ) : null}
           {week.status === "reviewed" && !locked ? (
             <p className="text-sm text-ink-secondary">
-              This week is reviewed. If you change it, the new version has to be reviewed again.
+              Changing this week creates a new version. The previous version stays in Saved versions.
             </p>
           ) : null}
           <div className="grid gap-3 sm:grid-cols-3">

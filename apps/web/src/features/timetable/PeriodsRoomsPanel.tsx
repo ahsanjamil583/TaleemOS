@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
-import { useMutation } from "@tanstack/react-query";
+import { fetchSchoolCampuses } from "../auth/api";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { Button, Card, Input } from "../../shared/ui";
 import {
   createPeriod,
@@ -98,6 +99,8 @@ export function PeriodsRoomsPanel({
     breakLength: "30",
   });
   const [extra, setExtra] = useState({ label: "", start: "", end: "" });
+  const [campusId, setCampusId] = useState("");
+  const campuses = useQuery({ queryKey: ["campuses", schoolId], queryFn: () => fetchSchoolCampuses(schoolId) });
   const [roomName, setRoomName] = useState("");
 
   // One mutation for both cards, so their controls lock together.
@@ -155,7 +158,7 @@ export function PeriodsRoomsPanel({
   function handleRoom(e: FormEvent) {
     e.preventDefault();
     run.mutate(
-      { card: "rooms", steps: [() => createRoom(schoolId, roomName.trim())] },
+      { card: "rooms", steps: [() => createRoom(schoolId, roomName.trim(), campusId)] },
       { onSuccess: () => setRoomName("") }
     );
   }
@@ -266,7 +269,7 @@ export function PeriodsRoomsPanel({
             variant={rooms.length === 0 ? "primary" : "outline"}
             disabled={run.isPending}
             onClick={() =>
-              run.mutate({ card: "rooms", steps: missingRooms.map((n) => () => createRoom(schoolId, n)) })
+              run.mutate({ card: "rooms", steps: missingRooms.map((n) => () => createRoom(schoolId, n, campusId)) })
             }
           >
             Create a room for each section
@@ -283,6 +286,15 @@ export function PeriodsRoomsPanel({
               placeholder="Science Lab"
             />
           </div>
+          {campuses.data?.length ? (
+            <label className="text-sm">Campus
+              <select className="block rounded border border-edge p-2" value={campusId}
+                onChange={(e) => setCampusId(e.target.value)}>
+                <option value="">Shared or default campus</option>
+                {campuses.data.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+            </label>
+          ) : null}
           <Button type="submit" variant="outline" disabled={run.isPending || !roomName.trim()}>
             Add room
           </Button>

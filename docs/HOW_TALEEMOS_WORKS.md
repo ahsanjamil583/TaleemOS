@@ -31,8 +31,8 @@ In PostgreSQL, `users` is a global identity table (not tied to a single school).
    - The sidebar (`apps/web/src/app/AppLayout.tsx`) renders only those allowed routes, and `App.tsx` blocks unauthorized routes with `403 Access Denied`.
 
 ### Staff Invitations & Password Reset (Built Into `/login`)
-- **Accept Staff Invite:** New staff members switch to the **Accept Staff Invite** tab, paste their invitation token, and set their password (`POST /api/v1/staff-invitations/redeem`).
-- **Reset Password:** Users can request and confirm a password reset on the **Reset Password** tab.
+- **Accept Staff Invite:** The invited person gets an email with a link to `/staff-invite`. They choose a password there and are signed in. The button on the sign-in page opens the same page for a pasted token.
+- **Forgot password?:** A link under the sign-in form. The user enters their email, types the 6-digit code sent to it, then chooses a new password. Every open session ends. Platform operators cannot use it; their password is changed on the server with `apps/api/scripts/set_admin.py`.
 
 ---
 
@@ -49,7 +49,7 @@ Because TaleemOS is a **multi-tenant B2B school platform**, open public self-reg
    - Configures campuses, academic years, grades, sections, subjects, grading scales, and school settings.
 3. **School Staff & Parents Join via Invitation:**
    - **Staff:** Invited by School Admin/Principal via staff invitation tokens, then redeemed on `/login`.
-   - **Parents/Guardians:** Invited via guardian invitation codes (`redeemGuardianInvitation`) linked to specific students.
+   - **Parents/Guardians:** Created by the school office with a required email address, linked to specific students, and invited via **Send Invite** (which emails a single-use 72-hour activation link). Account activation and per-child relationship verification (**Verify Link**) remain separate steps.
 4. **Public Admissions (`/public/{school-slug}`):**
    - Prospective families can view a school's public admissions page and submit applications without needing an account first.
 
@@ -90,23 +90,23 @@ Every school's data lives in PostgreSQL and is protected by **two independent is
 | **Platform Admin** | `/platform` | Create/manage schools, plans, subscriptions, school suspension (`schools.status`), and SaaS usage. |
 | **Setup Wizard** | `/setup` | Campuses, school years, grades, sections, subjects, and school branding/settings. |
 | **Roles & Permissions** | `/roles` | Role grants (school-wide, campus-scoped, section/subject-scoped) and staff invitations. |
-| **Teaching Today** | `/teach` | Teacher daily view, offline-ready attendance register (`P`, `A`, `L`, `LV`, `H`) with optimistic concurrency (`409 REGISTER_CHANGED`), and homework publishing/completion. |
+| **Teaching Today** | `/teach` | Available with attendance submission, attendance correction, staff management or setup management permissions. Teacher daily view, offline-ready attendance register (`P`, `A`, `L`, `LV`, `H`) with optimistic concurrency (`409 REGISTER_CHANGED`), and homework publishing/completion. |
 | **Principal Overview** | `/principal` | School-wide attendance summary, register completion, and approvals overview. |
 | **Admissions** | `/office/admissions` | Public admissions website builder (`/public/{slug}`), application review, and student admission conversion. |
 | **Students** | `/office/students` | Student directory, enrolments, transfers, withdrawals, readmissions, and academic history. |
 | **Guardians** | `/office/guardians` | Guardian directory, student-guardian links, and invitation management. |
 | **Imports & OCR** | `/office/imports` | CSV/XLSX bulk student/guardian imports and staged OCR register batches with human verification gate. |
 | **Exams & Results** | `/office/exams` | Grading scales, exam sessions, assessments, marks entry, approval, report cards, and roll slips. |
-| **Finance** | `/office/finance` | Fee rules, concessions, invoice generation, payments (with `Idempotency-Key`), cashbook, bank reconciliation, and multi-page PDF receipts/statements. |
-| **Payroll & Staff Ops** | `/office/payroll`, `/office/staff-ops` | Staff profiles, attendance, leave requests, salary structures, payroll runs, and payslips. |
+| **Finance** | `/office/finance` | Fee rules, concessions, invoice generation (with auto `CH-YYYY-NNNNNN` & `PAY-YYYY-NNNNNN`), multi-channel payments (Cash, Bank, JazzCash, Easypaisa, Raast, Cheque with pending clearance), auto `RCP-YYYY-NNNNNN` receipts, configurable payment receiving accounts, guardian payment proof verification queue, cashbook, bank statement CSV import & manual reconciliation, payment QR images, optional billing reminders, PDF receipts and challans, and monthly CSV/PDF reports. A sibling payment can share one bank settlement across several receipts. |
+| **Payroll & Staff Ops** | `/office/payroll`, `/office/staff-ops` | Salary changes apply from the selected month and refresh affected drafts. Review leave deductions and the cashbook date before posting. Recalculate outdated drafts. Posted payslips stay fixed. |
 | **Planning & Conduct** | `/office/planning`, `/office/conduct` | Lesson plans, syllabus tracking, week-filtered weekly student summaries, and conduct cases/actions. |
 | **Operations** | `/office/operations` | Library loans/returns, inventory stock movements, asset maintenance, transport routes, pickup handovers, and visitor logs. |
 | **Documents & Forms** | `/office/documents`, `/office/forms-reports` | Certificates/ID cards, bulk document batches, custom forms, and reports. |
 | **Communications & Notifications** | `/office/communications`, `/office/notifications` | Announcements, message templates, guardian channel consent (`portal`, `email`, `whatsapp`, `sms`), and delivery logs. |
 | **Audit & Files** | `/office/audit`, `/office/files` | Immutable audit event viewer (`audit.read`) and stored file approval/retention governance. |
-| **Dashboards & Rollover** | `/office/dashboards`, `/office/rollover` | Owner KPI Bento dashboard, reception/accounts queues, campus comparison, and end-of-year student rollover. |
+| **Dashboards & Rollover** | `/office/dashboards`, `/office/rollover` | Role-based Dashboards: Owner KPI Bento, reception/accounts queues, financial analytics (collection trend, aging, payment methods, class-wise collection), campus comparison, and a dedicated personalized Teacher Dashboard for staff with `attendance.submit` (timetable, attendance by slot, active homework, marks progress, published performance, open support flags, leave, posted payslip availability and messages), plus end-of-year student rollover. |
 | **Approvals & Pilot** | `/approvals`, `/pilot` | Pending approval workflows and pilot feedback/feature requests. |
-| **Family Portal** | `/family` | Mobile-first parent portal (including Urdu RTL support) for attendance, homework, fees, results, meetings, and complaints. |
+| **Family Portal** | `/family` | Mobile-first parent portal (including Urdu RTL support) for attendance, homework, fees (challan downloads, school payment accounts, single-child and combined sibling payment proof submission, tracking, preview and download), results, meetings, and complaints. |
 
 ---
 

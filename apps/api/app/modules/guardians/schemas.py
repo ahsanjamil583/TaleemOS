@@ -9,9 +9,13 @@ from app.modules.rbac.schemas import SchoolBrandingSummary
 
 class GuardianCreateRequest(BaseModel):
     full_name: str = Field(min_length=2, max_length=200)
-    phone: str | None = Field(default=None, max_length=32)
-    email: str | None = Field(default=None, max_length=255)
+    phone: str = Field(min_length=7, max_length=32)
+    email: str = Field(min_length=5, max_length=255)
     preferred_language: Literal["en", "ur"] = "en"
+
+
+class GuardianEmailUpdateRequest(BaseModel):
+    email: str = Field(min_length=5, max_length=255)
 
 
 class StudentGuardianLinkCreateRequest(BaseModel):
@@ -110,6 +114,19 @@ class GuardianSummary(BaseModel):
     contact_verified_at: datetime | None
     preferred_language: str
     status: str
+    invitation_status: Literal[
+        "active",
+        "no_email",
+        "no_student",
+        "not_sent",
+        "sent",
+        "failed",
+        "expired",
+        "revoked",
+    ] = "not_sent"
+    last_invited_at: datetime | None = None
+    invitation_expires_at: datetime | None = None
+    invitation_id: uuid.UUID | None = None
     links: list[StudentGuardianLinkSummary] = Field(default_factory=list)
 
 
@@ -121,6 +138,18 @@ class GuardianInvitationCreatedResponse(BaseModel):
     target_contact: str
     expires_at: datetime
     invite_token: str
+
+
+class GuardianInvitationSendResponse(BaseModel):
+    invitation_id: uuid.UUID
+    school_id: uuid.UUID
+    guardian_id: uuid.UUID
+    target_email: str
+    expires_at: datetime
+    email_sent: bool
+    delivery_status: Literal["sent", "failed", "unavailable", "development"]
+    message: str
+    public_url_warning: str | None = None
 
 
 class GuardianInvitationRedeemResponse(BaseModel):

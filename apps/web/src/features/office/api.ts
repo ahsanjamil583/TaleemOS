@@ -1,4 +1,6 @@
 import type {
+  VerificationSection,
+  PaymentQRCode,
   LessonPlanOut,
   LessonPlanSave,
   SyllabusTopicCreate,
@@ -40,6 +42,7 @@ import type {
   GuardianInvitationCreatedResponse,
   GuardianInvitationCreateRequest,
   GuardianInvitationRedeemResponse,
+  GuardianInvitationSendResponse,
   GuardianPreferenceSummary,
   GuardianPreferenceUpdateRequest,
   GuardianSummary,
@@ -79,10 +82,12 @@ import type {
   SupportCaseSummary,
   TemplatePreviewRequest,
   TemplatePreviewResponse,
+  TeacherDashboardOut,
 } from "../../generated/schema";
 import { apiRequest, readCsrfCookie } from "../auth/api";
 
 export type {
+  TeacherDashboardOut,
   ApproverRole,
   ApprovalPolicySummary,
   ApprovalRequestSummary,
@@ -95,6 +100,7 @@ export type {
   StudentLeaveSummary,
   GuardianInvitationCreatedResponse,
   GuardianInvitationRedeemResponse,
+  GuardianInvitationSendResponse,
   GuardianPreferenceSummary,
   GuardianSummary,
   ImportBatchDetailResponse,
@@ -315,6 +321,46 @@ export function createGuardianInvitation(
   );
 }
 
+export function updateGuardianEmail(
+  schoolId: string,
+  guardianId: string,
+  email: string
+): Promise<GuardianSummary> {
+  return apiRequest<GuardianSummary>(
+    `/schools/${schoolId}/guardians/${guardianId}/email`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({ email }),
+    }
+  );
+}
+
+export function sendGuardianInvitation(
+  schoolId: string,
+  guardianId: string,
+  payload: GuardianInvitationCreateRequest = {}
+): Promise<GuardianInvitationSendResponse> {
+  return apiRequest<GuardianInvitationSendResponse>(
+    `/schools/${schoolId}/guardians/${guardianId}/invitations/send`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export function revokeGuardianInvitation(
+  schoolId: string,
+  guardianId: string
+): Promise<void> {
+  return apiRequest<void>(
+    `/schools/${schoolId}/guardians/${guardianId}/invitations/revoke`,
+    {
+      method: "POST",
+    }
+  );
+}
+
 export function previewGuardianInvitation(token: string): Promise<GuardianInvitationPreview> {
   return apiRequest<GuardianInvitationPreview>("/guardian-invitations/preview", {
     method: "POST",
@@ -340,8 +386,12 @@ export function redeemGuardianInvitation(
   });
 }
 
-export function listFamilyChildren(): Promise<FamilyChildSummary[]> {
-  return apiRequest<FamilyChildSummary[]>("/family/children");
+export async function listFamilyChildren() {
+  let verificationPending = false;
+  const children = await apiRequest<FamilyChildSummary[]>("/family/children", {}, (headers) => {
+    verificationPending = headers.get("X-Family-Verification-Pending") === "true";
+  });
+  return { children, verificationPending };
 }
 
 export function getFamilyChildDetail(
@@ -719,6 +769,8 @@ export interface FeeInvoiceSummary {
 }
 
 export interface BillingRunPayload {
+  reminder_days_before?: number;
+  reminder_days_after?: number;
   period_key: string;
   due_date: string;
   dry_run: boolean;
@@ -778,6 +830,7 @@ export interface CashbookEntrySummary {
   id: string;
   school_id: string;
   campus_id: string | null;
+  financial_account_id?: string | null;
   entry_date: string;
   entry_type: string;
   category: string;
@@ -793,15 +846,22 @@ export interface DailyCashbookSummary {
   opening_balance_paisa: number;
   total_receipts_paisa: number;
   total_other_income_paisa: number;
+  total_contributions_paisa?: number;
   total_expenses_paisa: number;
+  total_salaries_paid_paisa?: number;
+  total_other_expenses_paisa?: number;
   total_refunds_paisa: number;
   pending_expenses_paisa: number;
+  outstanding_salaries_paisa?: number;
+  projected_balance_after_salaries_paisa?: number;
   closing_balance_paisa: number;
   status: string;
   entries: CashbookEntrySummary[];
 }
 
 export interface BankSettlementSummary {
+  receipt_numbers?: string[];
+  receiving_account_id?: string | null;
   id: string;
   school_id: string;
   settlement_date: string;
@@ -851,21 +911,435 @@ export function listFeeReminders(schoolId: string): Promise<FeeReminderSummary[]
   return apiRequest<FeeReminderSummary[]>(`/schools/${schoolId}/finance/reminders`);
 }
 
+export interface FinanceStudentSearchItem {
+  id: string;
+  admission_no: string;
+  full_name: string;
+  section_name?: string | null;
+  roll_no?: string | null;
+}
+
+export interface SchoolPaymentAccountSummary {
+  id: string;
+  school_id: string;
+  campus_id?: string | null;
+  method_type: "bank_transfer" | "bank_deposit" | "jazzcash" | "easypaisa" | "raast" | "other";
+  label: string;
+  account_title: string;
+  bank_name?: string | null;
+  account_number?: string | null;
+  iban?: string | null;
+  mobile_number?: string | null;
+  instructions_en?: string | null;
+  instructions_ur?: string | null;
+  qr_file_id?: string | null;
+  is_default: boolean;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface FinancialSequenceSummary {
+  seq_type: "receipt" | "challan" | "payment_ref";
+  period_year: number;
+  prefix: string;
+  last_value: number;
+}
+
+export async function searchFinanceStudents(
+  schoolId: string,
+  q = "",
+  limit = 50
+): Promise<FinanceStudentSearchItem[]> {
+  const params = new URLSearchParams({ q, limit: String(limit) });
+  const res = await apiRequest<FinanceStudentSearchItem[] | { items: FinanceStudentSearchItem[] }>(
+    `/schools/${schoolId}/finance/students/search?${params.toString()}`
+  );
+  return Array.isArray(res) ? res : (res?.items ?? []);
+}
+
+export function verificationSections(schoolId: string) {
+  return apiRequest<VerificationSection[]>("/schools/" + schoolId + "/finance/verification-sections");
+}
+
+export function paymentQRUrl(schoolId: string, accountId: string) {
+  return (import.meta.env.VITE_API_ORIGIN ?? "") + "/api/v1/schools/" + schoolId + "/finance/payment-accounts/" + accountId + "/qr";
+}
+
+export function updatePaymentQR(schoolId: string, accountId: string, image: PaymentQRCode | null) {
+  return apiRequest<SchoolPaymentAccountSummary>(
+    "/schools/" + schoolId + "/finance/payment-accounts/" + accountId + "/qr",
+    { method: "PUT", body: JSON.stringify(image) },
+  );
+}
+
+export function downloadFeeReport(schoolId: string, period: string, kind: string, fmt: "pdf" | "csv") {
+  return downloadFinanceBlob(
+    "/schools/" + schoolId + "/finance/reports/fees/" + kind + "." + fmt + "?period_key=" + encodeURIComponent(period),
+    kind + "-" + period + "." + fmt,
+  );
+}
+
+export function listPaymentAccounts(
+  schoolId: string,
+  activeOnly = false
+): Promise<SchoolPaymentAccountSummary[]> {
+  return apiRequest<SchoolPaymentAccountSummary[]>(
+    `/schools/${schoolId}/finance/payment-accounts?active_only=${String(activeOnly)}`
+  );
+}
+
+export function createPaymentAccount(
+  schoolId: string,
+  payload: Omit<SchoolPaymentAccountSummary, "id" | "school_id" | "created_at">
+): Promise<SchoolPaymentAccountSummary> {
+  return apiRequest<SchoolPaymentAccountSummary>(`/schools/${schoolId}/finance/payment-accounts`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updatePaymentAccount(
+  schoolId: string,
+  accountId: string,
+  payload: Partial<Omit<SchoolPaymentAccountSummary, "id" | "school_id" | "method_type" | "created_at">>
+): Promise<SchoolPaymentAccountSummary> {
+  return apiRequest<SchoolPaymentAccountSummary>(
+    `/schools/${schoolId}/finance/payment-accounts/${accountId}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export function listFinancialSequences(schoolId: string): Promise<FinancialSequenceSummary[]> {
+  return apiRequest<FinancialSequenceSummary[]>(`/schools/${schoolId}/finance/number-sequences`);
+}
+
+export function updateFinancialSequence(
+  schoolId: string,
+  payload: { seq_type: "receipt" | "challan" | "payment_ref"; prefix: string; period_year?: number }
+): Promise<FinancialSequenceSummary> {
+  return apiRequest<FinancialSequenceSummary>(`/schools/${schoolId}/finance/number-sequences`, {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+}
+
 export function collectFeePayment(
   schoolId: string,
   payload: {
     student_id: string;
-    receipt_number: string;
-    payment_method: "cash" | "bank_transfer" | "cheque" | "online";
+    receipt_number?: string;
+    payment_method:
+      | "cash"
+      | "bank_transfer"
+      | "bank_deposit"
+      | "jazzcash"
+      | "easypaisa"
+      | "raast"
+      | "cheque"
+      | "online";
     amount_paisa: number;
     payment_date: string;
     reference?: string;
+    receiving_account_id?: string;
+    cheque_number?: string;
+    cheque_date?: string;
+    bank_name?: string;
+    clearance_status?: "confirmed" | "pending_clearance";
+    invoice_ids?: string[];
   }
 ): Promise<FeePaymentSummary> {
   return apiRequest<FeePaymentSummary>(`/schools/${schoolId}/finance/payments`, {
     method: "POST",
     body: JSON.stringify(payload),
   });
+}
+
+export function clearPendingFeePayment(
+  schoolId: string,
+  paymentId: string
+): Promise<FeePaymentSummary> {
+  return apiRequest<FeePaymentSummary>(
+    `/schools/${schoolId}/finance/payments/${paymentId}/clear`,
+    { method: "POST" }
+  );
+}
+
+export interface PaymentSubmissionPayload {
+  payment_method: "bank_transfer" | "bank_deposit" | "jazzcash" | "easypaisa" | "raast" | "other";
+  receiving_account_id?: string | null;
+  amount_paisa: number;
+  payment_date: string;
+  transaction_reference?: string | null;
+  notes?: string | null;
+  filename: string;
+  content_type: "application/pdf" | "image/png" | "image/jpeg";
+  content_base64: string;
+  allocations: Array<{ student_id: string; invoice_id: string; amount_paisa: number }>;
+}
+
+export interface PaymentSubmissionSummary {
+  id: string;
+  school_id: string;
+  guardian_id: string;
+  guardian_name: string;
+  payment_method: string;
+  receiving_account_id?: string | null;
+  receiving_account_label?: string | null;
+  amount_paisa: number;
+  payment_date: string;
+  transaction_reference?: string | null;
+  notes?: string | null;
+  proof_file_id?: string | null;
+  proof_filename?: string | null;
+  status: "pending" | "approved" | "rejected" | "withdrawn" | "superseded";
+  rejection_reason?: string | null;
+  review_notes?: string | null;
+  reviewed_at?: string | null;
+  approved_payment_id?: string | null;
+  superseded_by_id?: string | null;
+  created_at: string;
+  allocations: Array<{
+    id: string;
+    student_id: string;
+    student_name: string;
+    invoice_id: string;
+    invoice_number: string;
+    period_key: string;
+    amount_paisa: number;
+  }>;
+  history: Array<{
+    id: string;
+    action: string;
+    reason?: string | null;
+    notes?: string | null;
+    created_at: string;
+  }>;
+}
+
+export function createGuardianSubmission(
+  schoolId: string,
+  payload: PaymentSubmissionPayload
+): Promise<PaymentSubmissionSummary> {
+  return apiRequest<PaymentSubmissionSummary>(`/schools/${schoolId}/finance/submissions`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function listMySubmissions(schoolId: string): Promise<PaymentSubmissionSummary[]> {
+  return apiRequest<PaymentSubmissionSummary[]>(`/schools/${schoolId}/finance/submissions/mine`);
+}
+
+export function withdrawGuardianSubmission(
+  schoolId: string,
+  submissionId: string
+): Promise<PaymentSubmissionSummary> {
+  return apiRequest<PaymentSubmissionSummary>(
+    `/schools/${schoolId}/finance/submissions/${submissionId}/withdraw`,
+    { method: "POST" }
+  );
+}
+
+export function resubmitGuardianSubmission(
+  schoolId: string,
+  submissionId: string,
+  payload: PaymentSubmissionPayload
+): Promise<PaymentSubmissionSummary> {
+  return apiRequest<PaymentSubmissionSummary>(
+    `/schools/${schoolId}/finance/submissions/${submissionId}/resubmit`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export async function fetchPaymentProof(schoolId: string, submissionId: string, signal: AbortSignal) {
+  const origin = import.meta.env.VITE_API_ORIGIN ?? "";
+  const response = await fetch(
+    `${origin}/api/v1/schools/${schoolId}/finance/submissions/${submissionId}/proof`,
+    { credentials: "include", cache: "no-store", signal }
+  );
+  if (!response.ok) throw new Error(String(response.status));
+  const file = await response.blob();
+  if (!["image/png", "image/jpeg", "application/pdf"].includes(file.type)) {
+    throw new Error("Unexpected proof format");
+  }
+  return file;
+}
+
+export interface PaymentVerificationQueueResponse {
+  summary: {
+    pending_count: number;
+    pending_amount_paisa: number;
+    approved_today_count: number;
+    rejected_today_count: number;
+    possible_duplicates_count: number;
+  };
+  items: Array<PaymentSubmissionSummary & { possible_duplicate?: boolean }>;
+}
+
+export function listPaymentVerificationQueue(
+  schoolId: string,
+  filters: {
+    status?: string;
+    payment_method?: string;
+    receiving_account_id?: string;
+    campus_id?: string;
+    class_id?: string;
+    section_id?: string;
+    min_amount_paisa?: number;
+    max_amount_paisa?: number;
+    date_from?: string;
+    date_to?: string;
+    q?: string;
+  } = {}
+): Promise<PaymentVerificationQueueResponse> {
+  const params = new URLSearchParams();
+  if (filters.status) params.set("status", filters.status);
+  if (filters.payment_method) params.set("payment_method", filters.payment_method);
+  if (filters.receiving_account_id) params.set("receiving_account_id", filters.receiving_account_id);
+  if (filters.class_id) params.set("class_id", filters.class_id);
+  if (filters.section_id) params.set("section_id", filters.section_id);
+  if (filters.campus_id) params.set("campus_id", filters.campus_id);
+  if (filters.min_amount_paisa !== undefined) params.set("min_amount_paisa", String(filters.min_amount_paisa));
+  if (filters.max_amount_paisa !== undefined) params.set("max_amount_paisa", String(filters.max_amount_paisa));
+  if (filters.date_from) params.set("date_from", filters.date_from);
+  if (filters.date_to) params.set("date_to", filters.date_to);
+  if (filters.q) params.set("q", filters.q);
+  return apiRequest<PaymentVerificationQueueResponse>(
+    `/schools/${schoolId}/finance/submissions?${params.toString()}`
+  );
+}
+
+export function approvePaymentSubmission(
+  schoolId: string,
+  submissionId: string,
+  notes?: string
+): Promise<PaymentSubmissionSummary> {
+  return apiRequest<PaymentSubmissionSummary>(
+    `/schools/${schoolId}/finance/submissions/${submissionId}/approve`,
+    {
+      method: "POST",
+      body: JSON.stringify({ notes: notes || null }),
+    }
+  );
+}
+
+export function rejectPaymentSubmission(
+  schoolId: string,
+  submissionId: string,
+  reason: string,
+  notes?: string
+): Promise<PaymentSubmissionSummary> {
+  return apiRequest<PaymentSubmissionSummary>(
+    `/schools/${schoolId}/finance/submissions/${submissionId}/reject`,
+    {
+      method: "POST",
+      body: JSON.stringify({ reason, notes: notes || null }),
+    }
+  );
+}
+
+export interface FinanceAnalyticsResponse {
+  summary: {
+    period_key: string;
+    total_billed_paisa: number;
+    confirmed_collection_paisa: number;
+    outstanding_fees_paisa: number;
+    pending_verification_paisa: number;
+    overdue_fees_paisa: number;
+    collection_rate_pct: number;
+    fully_paid_students: number;
+    partially_paid_students: number;
+    unpaid_students: number;
+    today_collections_paisa: number;
+    pending_cheque_clearance_paisa: number;
+    unmatched_bank_lines: number;
+  };
+  method_breakdown: Array<{ payment_method: string; count: number; amount_paisa: number }>;
+  monthly_trend: Array<{ period_key: string; billed_paisa: number; collected_paisa: number }>;
+  class_collection: Array<{
+    class_name: string;
+    billed_paisa: number;
+    collected_paisa: number;
+    outstanding_paisa: number;
+  }>;
+  aging: {
+    current_paisa: number;
+    days_1_30_paisa: number;
+    days_31_60_paisa: number;
+    days_60_plus_paisa: number;
+  };
+}
+
+export function getFinanceAnalytics(
+  schoolId: string,
+  periodKey: string
+): Promise<FinanceAnalyticsResponse> {
+  return apiRequest<FinanceAnalyticsResponse>(
+    `/schools/${schoolId}/finance/analytics?period_key=${encodeURIComponent(periodKey)}`
+  );
+}
+
+export interface BankStatementImportResult {
+  dry_run: boolean;
+  total_rows: number;
+  imported_count: number;
+  matched_count: number;
+  unmatched_count: number;
+  duplicate_count: number;
+  rows: Array<{
+    row_number: number;
+    settlement_date: string;
+    reference: string;
+    amount_paisa: number;
+    status: "matched" | "unmatched" | "ambiguous" | "duplicate";
+    matched_payment_id?: string | null;
+    matched_receipt_number?: string | null;
+  }>;
+}
+
+export function importBankStatementCsv(
+  schoolId: string,
+  payload: {
+    receiving_account_id?: string;
+    csv_text: string;
+    date_col: string;
+    ref_col: string;
+    amount_col: string;
+    amount_in_rupees: boolean;
+    dry_run: boolean;
+  }
+): Promise<BankStatementImportResult> {
+  return apiRequest<BankStatementImportResult>(
+    `/schools/${schoolId}/finance/settlements/import-csv`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export function manuallyMatchBankSettlement(
+  schoolId: string,
+  lineId: string,
+  paymentId: string,
+  exceptionReason?: string
+): Promise<BankSettlementSummary> {
+  return apiRequest<BankSettlementSummary>(
+    `/schools/${schoolId}/finance/settlements/${lineId}/match`,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        payment_id: paymentId,
+        ...(exceptionReason ? { exception_reason: exceptionReason } : {}),
+      }),
+    }
+  );
 }
 
 export function listFeePayments(schoolId: string): Promise<FeePaymentSummary[]> {
@@ -875,7 +1349,7 @@ export function listFeePayments(schoolId: string): Promise<FeePaymentSummary[]> 
 export function refundFeePayment(
   schoolId: string,
   paymentId: string,
-  payload: { refund_date: string; reason: string }
+  payload: { refund_date: string; reason: string; financial_account_id?: string }
 ): Promise<FeePaymentSummary> {
   return apiRequest<FeePaymentSummary>(`/schools/${schoolId}/finance/payments/${paymentId}/refund`, {
     method: "POST",
@@ -902,8 +1376,9 @@ export function getCashbookSummary(
 export function createCashbookEntry(
   schoolId: string,
   payload: {
+    financial_account_id: string;
     entry_date: string;
-    entry_type: "receipt" | "other_income" | "expense" | "refund";
+    entry_type: "other_income" | "expense";
     category: string;
     amount_paisa: number;
     description: string;
@@ -930,7 +1405,7 @@ export function listBankSettlements(schoolId: string): Promise<BankSettlementSum
 
 export function createBankSettlement(
   schoolId: string,
-  payload: { settlement_date: string; reference: string; amount_paisa: number }
+  payload: { receiving_account_id?: string; settlement_date: string; reference: string; amount_paisa: number }
 ): Promise<BankSettlementSummary> {
   return apiRequest<BankSettlementSummary>(`/schools/${schoolId}/finance/settlements`, {
     method: "POST",
@@ -1413,6 +1888,17 @@ export interface OwnerOverviewSummary {
   refunds_paisa: number;
   net_paisa: number;
   campus_breakdown: CampusFinancialRowSummary[];
+  total_available_funds_paisa?: number;
+  account_balances?: {
+    id: string;
+    name: string;
+    account_type: string;
+    available_balance_paisa: number;
+  }[];
+  salaries_paid_paisa?: number;
+  outstanding_salaries_paisa?: number;
+  pending_payroll_approval_count?: number;
+  insufficient_funds_alert?: boolean;
 }
 
 export interface ReceptionQueueSummary {
@@ -1450,6 +1936,10 @@ export function getAccountsQueue(
   return apiRequest<AccountsQueueSummary>(
     `/schools/${schoolId}/dashboards/accounts?period_key=${encodeURIComponent(periodKey)}`
   );
+}
+
+export function getTeacherDashboard(schoolId: string): Promise<TeacherDashboardOut> {
+  return apiRequest<TeacherDashboardOut>(`/schools/${schoolId}/dashboards/teacher`);
 }
 
 // --- School Core Gate (T40) ---
@@ -1567,13 +2057,58 @@ export function cancelCoverAssignment(schoolId: string, coverId: string): Promis
 
 // --- Planning, Syllabus & Early Support Flags (T43) ---
 
+export interface EarlySupportFlagHistoryItem {
+  status: string;
+  decision_note: string;
+  actor_user_id: string;
+  actor_name: string;
+  decided_at: string;
+}
+
 export interface EarlySupportFlagSummary {
+  can_dismiss?: boolean;
   id: string;
+  school_id?: string;
   student_id: string;
+  student_name?: string;
+  admission_no?: string;
+  class_name?: string;
+  section_name?: string;
   source_type: string;
+  origin?: string;
+  raised_by_name?: string;
   reason: string;
+  evidence_json?: Record<string, unknown>;
   status: string;
   decision_note: string | null;
+  decided_by_name?: string | null;
+  decided_at?: string | null;
+  history_json?: EarlySupportFlagHistoryItem[];
+  created_at?: string;
+}
+
+export interface SupportFlagStudentOption {
+  student_id: string;
+  student_name: string;
+  admission_no: string;
+  class_name: string;
+  section_id: string;
+  section_name: string;
+}
+
+export interface SupportFlagThresholds {
+  flag_failed_result: boolean;
+  flag_failed_subjects: boolean;
+  flag_consistently_low: boolean;
+  low_score_pct: number;
+  low_score_count: number;
+  repeated_absences_days: number;
+  falling_scores_drop_pct: number;
+  unfinished_work_count: number;
+}
+
+export function getLessonReviewPolicy(schoolId: string) {
+  return apiRequest<import("../../generated/schema").LessonReviewPolicy>(`/schools/${schoolId}/planning/review-policy`);
 }
 
 export function listLessonPlans(schoolId: string): Promise<LessonPlanOut[]> {
@@ -1631,8 +2166,60 @@ export function deleteSyllabusTopic(schoolId: string, topicId: string): Promise<
   return apiRequest<void>(`/schools/${schoolId}/planning/syllabus/${topicId}`, { method: "DELETE" });
 }
 
-export function listEarlySupportFlags(schoolId: string): Promise<EarlySupportFlagSummary[]> {
-  return apiRequest<EarlySupportFlagSummary[]>(`/schools/${schoolId}/planning/support-flags`);
+export function listEarlySupportFlags(
+  schoolId: string,
+  status?: string
+): Promise<EarlySupportFlagSummary[]> {
+  const qs = status && status !== "all" ? `?status=${encodeURIComponent(status)}` : "";
+  return apiRequest<EarlySupportFlagSummary[]>(`/schools/${schoolId}/planning/support-flags${qs}`);
+}
+
+export function createEarlySupportFlag(
+  schoolId: string,
+  payload: {
+    student_id: string;
+    source_type: "repeated_absences" | "falling_scores" | "unfinished_work";
+    reason: string;
+    evidence_note?: string | null;
+  }
+): Promise<EarlySupportFlagSummary> {
+  return apiRequest<EarlySupportFlagSummary>(`/schools/${schoolId}/planning/support-flags`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function scanEarlySupportFlags(
+  schoolId: string
+): Promise<{ created_count: number; skipped_duplicates: number }> {
+  return apiRequest(`/schools/${schoolId}/planning/support-flags/scan`, {
+    method: "POST",
+  });
+}
+
+export function listSupportFlagStudents(schoolId: string): Promise<SupportFlagStudentOption[]> {
+  return apiRequest<SupportFlagStudentOption[]>(
+    `/schools/${schoolId}/planning/support-flags/students`
+  );
+}
+
+export function getSupportFlagThresholds(schoolId: string): Promise<SupportFlagThresholds> {
+  return apiRequest<SupportFlagThresholds>(
+    `/schools/${schoolId}/planning/support-flags/thresholds`
+  );
+}
+
+export function updateSupportFlagThresholds(
+  schoolId: string,
+  payload: SupportFlagThresholds
+): Promise<SupportFlagThresholds> {
+  return apiRequest<SupportFlagThresholds>(
+    `/schools/${schoolId}/planning/support-flags/thresholds`,
+    {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }
+  );
 }
 
 export function decideEarlySupportFlag(
@@ -1660,17 +2247,47 @@ export interface PayslipSummary {
   unpaid_leave_days: number;
   leave_deduction_paisa: number;
   net_pay_paisa: number;
+  paid_paisa?: number;
+  outstanding_paisa?: number;
+  payment_status?: string;
 }
 
 export interface PayrollRunSummary {
+  needs_recalculation: boolean;
+  revision: string | null;
+  missing_staff_ids: string[];
   id: string;
   period_key: string;
   status: string;
   total_net_paisa: number;
+  paid_paisa?: number;
+  outstanding_paisa?: number;
+  payment_status?: string;
+  legacy_review_required?: boolean;
+  legacy_entries?: { id: string; entry_date: string; amount_paisa: number; reversed: boolean }[];
   /** How much of this month is already in the cashbook as an expense. */
   cashbook_paisa: number;
+  approved_at?: string | null;
   posted_at: string | null;
   payslips: PayslipSummary[];
+}
+
+export interface SalaryPaymentSummary {
+  id: string;
+  school_id: string;
+  payroll_run_id: string;
+  payslip_id: string;
+  staff_id: string;
+  financial_account_id: string;
+  account_name: string;
+  payment_method: "cash" | "bank_transfer" | "easypaisa" | "jazzcash" | "other";
+  amount_paisa: number;
+  payment_date: string;
+  reference: string;
+  transaction_reference: string | null;
+  notes: string | null;
+  status: string;
+  created_at: string;
 }
 
 export function listPayrollRuns(schoolId: string): Promise<PayrollRunSummary[]> {
@@ -1679,10 +2296,14 @@ export function listPayrollRuns(schoolId: string): Promise<PayrollRunSummary[]> 
 
 export interface MyPayslip extends PayslipSummary {
   period_key: string;
+  run_status?: string;
   posted_at: string | null;
+  approved_at?: string | null;
+  payments?: SalaryPaymentSummary[];
 }
 
 export interface SalarySummary {
+  effective_from: string;
   id: string;
   staff_id: string;
   base_salary_paisa: number;
@@ -1694,22 +2315,23 @@ export function listMyPayslips(schoolId: string): Promise<MyPayslip[]> {
   return apiRequest<MyPayslip[]>(`/schools/${schoolId}/payroll/my-payslips`);
 }
 
-export function listSalaries(schoolId: string): Promise<SalarySummary[]> {
-  return apiRequest<SalarySummary[]>(`/schools/${schoolId}/payroll/salaries`);
+export function listSalaries(schoolId: string, month?: string): Promise<SalarySummary[]> {
+  const query = month ? `?period_key=${encodeURIComponent(month)}` : "";
+  return apiRequest<SalarySummary[]>(`/schools/${schoolId}/payroll/salaries${query}`);
 }
 
-export function addMissingPayslips(schoolId: string, runId: string, paidOn: string): Promise<PayrollRunSummary> {
+export function addMissingPayslips(schoolId: string, runId: string, paidOn: string, accountId: string): Promise<PayrollRunSummary> {
   return apiRequest<PayrollRunSummary>(`/schools/${schoolId}/payroll/runs/${runId}/add-missing`, {
     method: "POST",
-    body: JSON.stringify({ paid_on: paidOn }),
+    body: JSON.stringify({ paid_on: paidOn, financial_account_id: accountId }),
   });
 }
 
 /** For a month posted before salaries went into the cashbook by themselves. */
-export function recordSalariesPaid(schoolId: string, runId: string, paidOn: string): Promise<PayrollRunSummary> {
+export function recordSalariesPaid(schoolId: string, runId: string, paidOn: string, accountId: string): Promise<PayrollRunSummary> {
   return apiRequest<PayrollRunSummary>(`/schools/${schoolId}/payroll/runs/${runId}/record-paid`, {
     method: "POST",
-    body: JSON.stringify({ paid_on: paidOn }),
+    body: JSON.stringify({ paid_on: paidOn, financial_account_id: accountId }),
   });
 }
 
@@ -1740,12 +2362,116 @@ export function preparePayrollRun(
 export function postPayrollRun(
   schoolId: string,
   runId: string,
-  paidOn: string
+  paidOn: string,
+  revision: string | null
 ): Promise<PayrollRunSummary> {
   return apiRequest<PayrollRunSummary>(`/schools/${schoolId}/payroll/runs/${runId}/post`, {
     method: "POST",
-    body: JSON.stringify({ paid_on: paidOn }),
+    body: JSON.stringify({ paid_on: paidOn, reviewed_revision: revision }),
   });
+}
+
+export function approvePayrollRun(
+  schoolId: string,
+  runId: string,
+  revision: string | null
+): Promise<PayrollRunSummary> {
+  return apiRequest<PayrollRunSummary>(`/schools/${schoolId}/payroll/runs/${runId}/approve`, {
+    method: "POST",
+    body: JSON.stringify({ reviewed_revision: revision }),
+  });
+}
+
+export function reverseLegacySalary(schoolId: string, runId: string, entryId: string, reason: string, date: string) {
+  return apiRequest<void>(`/schools/${schoolId}/payroll/runs/${runId}/legacy/${entryId}/reverse`, {
+    method: "POST",
+    body: JSON.stringify({ reason, reversal_date: date, confirmed_error_or_recovery: true }),
+  });
+}
+
+export function reopenPayrollRun(
+  schoolId: string,
+  runId: string,
+  reason: string
+): Promise<PayrollRunSummary> {
+  return apiRequest<PayrollRunSummary>(`/schools/${schoolId}/payroll/runs/${runId}/reopen`, {
+    method: "POST",
+    body: JSON.stringify({ reason }),
+  });
+}
+
+export function payIndividualPayslip(
+  schoolId: string,
+  runId: string,
+  payslipId: string,
+  payload: {
+    financial_account_id: string;
+    payment_method: SalaryPaymentSummary["payment_method"];
+    amount_paisa: number;
+    payment_date: string;
+    transaction_reference?: string | null;
+    notes?: string | null;
+  },
+  idempotencyKey: string
+): Promise<SalaryPaymentSummary> {
+  return apiRequest<SalaryPaymentSummary>(
+    `/schools/${schoolId}/payroll/runs/${runId}/payslips/${payslipId}/pay`,
+    {
+      method: "POST",
+      headers: { "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export function payBulkSalaries(
+  schoolId: string,
+  runId: string,
+  payload: {
+    financial_account_id: string;
+    payment_method: SalaryPaymentSummary["payment_method"];
+    payment_date: string;
+    transaction_reference?: string | null;
+    notes?: string | null;
+    payslip_ids?: string[] | null;
+  },
+  idempotencyKey: string
+): Promise<PayrollRunSummary> {
+  return apiRequest<PayrollRunSummary>(`/schools/${schoolId}/payroll/runs/${runId}/pay-all`, {
+    method: "POST",
+    headers: { "Idempotency-Key": idempotencyKey },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function listRunSalaryPayments(
+  schoolId: string,
+  runId: string
+): Promise<SalaryPaymentSummary[]> {
+  return apiRequest<SalaryPaymentSummary[]>(`/schools/${schoolId}/payroll/runs/${runId}/payments`);
+}
+
+export function reverseSalaryPayment(
+  schoolId: string,
+  paymentId: string,
+  reason: string,
+  reversalDate?: string
+): Promise<{ id: string; amount_paisa: number; reversal_date: string; reason: string }> {
+  return apiRequest(`/schools/${schoolId}/payroll/payments/${paymentId}/reverse`, {
+    method: "POST",
+    body: JSON.stringify({ reason, reversal_date: reversalDate ?? null }),
+  });
+}
+
+export async function downloadSalaryPaymentReceiptPdf(
+  schoolId: string,
+  paymentId: string,
+  reference: string
+): Promise<void> {
+  return downloadFinanceBlob(
+    `/schools/${schoolId}/payroll/payments/${paymentId}/receipt.pdf`,
+    `salary-receipt-${reference}.pdf`
+  );
 }
 
 // --- Library, Stock & Assets (T46) ---
@@ -2449,5 +3175,150 @@ export function checkInVisitor(
 export function checkOutVisitor(schoolId: string, visitorId: string): Promise<unknown> {
   return apiRequest(`/schools/${schoolId}/operations/visitors/${visitorId}/check-out`, {
     method: "POST",
+  });
+}
+
+export interface FinancialAccountSummary {
+  id: string;
+  school_id: string;
+  campus_id: string | null;
+  account_type: "cash" | "bank" | "easypaisa" | "jazzcash" | "other";
+  name: string;
+  receiving_account_id: string | null;
+  account_number: string | null;
+  bank_name: string | null;
+  is_default: boolean;
+  is_active: boolean;
+  available_balance_paisa: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface FinancialAccountsSummary {
+  total_available_paisa: number;
+  unassigned_cashbook_balance_paisa: number;
+  accounts: FinancialAccountSummary[];
+}
+
+export interface FinancialContributionSummary {
+  id: string;
+  school_id: string;
+  campus_id: string | null;
+  financial_account_id: string;
+  account_name: string;
+  entry_type: "opening_balance" | "owner_contribution" | "owner_loan" | "other_income";
+  amount_paisa: number;
+  entry_date: string;
+  reference: string;
+  description: string;
+  cashbook_entry_id: string | null;
+  created_at: string;
+}
+
+export interface FinancialAccountTransferSummary {
+  id: string;
+  school_id: string;
+  from_account_id: string;
+  from_account_name: string;
+  to_account_id: string;
+  to_account_name: string;
+  amount_paisa: number;
+  transfer_date: string;
+  reference: string;
+  description: string;
+  created_at: string;
+}
+
+export function listFundingAccounts(
+  schoolId: string,
+  activeOnly = false
+): Promise<FinancialAccountsSummary> {
+  const qs = activeOnly ? "?active_only=true" : "";
+  return apiRequest<FinancialAccountsSummary>(`/schools/${schoolId}/finance/funding-accounts${qs}`);
+}
+
+export function createFundingAccount(
+  schoolId: string,
+  payload: {
+    account_type: FinancialAccountSummary["account_type"];
+    name: string;
+    campus_id?: string | null;
+    receiving_account_id?: string | null;
+    account_number?: string | null;
+    bank_name?: string | null;
+    is_default?: boolean;
+    is_active?: boolean;
+  }
+): Promise<FinancialAccountSummary> {
+  return apiRequest<FinancialAccountSummary>(`/schools/${schoolId}/finance/funding-accounts`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateFundingAccount(
+  schoolId: string,
+  accountId: string,
+  payload: {
+    name?: string;
+    campus_id?: string | null;
+    receiving_account_id?: string | null;
+    account_number?: string | null;
+    bank_name?: string | null;
+    is_default?: boolean;
+    is_active?: boolean;
+  }
+): Promise<FinancialAccountSummary> {
+  return apiRequest<FinancialAccountSummary>(
+    `/schools/${schoolId}/finance/funding-accounts/${accountId}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export function listFunds(schoolId: string): Promise<FinancialContributionSummary[]> {
+  return apiRequest<FinancialContributionSummary[]>(`/schools/${schoolId}/finance/funds`);
+}
+
+export function addFunds(
+  schoolId: string,
+  payload: {
+    entry_type: FinancialContributionSummary["entry_type"];
+    financial_account_id: string;
+    amount_paisa: number;
+    entry_date: string;
+    reference?: string | null;
+    description: string;
+    campus_id?: string | null;
+  }
+): Promise<FinancialContributionSummary> {
+  return apiRequest<FinancialContributionSummary>(`/schools/${schoolId}/finance/funds`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function listAccountTransfers(schoolId: string): Promise<FinancialAccountTransferSummary[]> {
+  return apiRequest<FinancialAccountTransferSummary[]>(
+    `/schools/${schoolId}/finance/transfers`
+  );
+}
+
+export function createAccountTransfer(
+  schoolId: string,
+  payload: {
+    from_account_id: string;
+    to_account_id: string;
+    amount_paisa: number;
+    transfer_date: string;
+    reference?: string | null;
+    description: string;
+  }
+): Promise<FinancialAccountTransferSummary> {
+  return apiRequest<FinancialAccountTransferSummary>(`/schools/${schoolId}/finance/transfers`, {
+    method: "POST",
+    body: JSON.stringify(payload),
   });
 }

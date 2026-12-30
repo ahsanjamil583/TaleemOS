@@ -24,7 +24,7 @@ from app.core.mailer import send_email, smtp_configured
 from app.core.policy import require_permission
 from app.core.tenancy import TenantContext, get_tenant_db, set_transaction_school_context
 from app.modules.guardians.models import Guardian, StudentGuardianLink
-from app.modules.notifications.models import ConsentHistory, NotificationDelivery, StaffMessageDelivery
+from app.modules.notifications.models import ConsentHistory, GuardianPreference, NotificationDelivery, StaffMessageDelivery
 from app.modules.setup.models import Section
 from app.modules.staff.models import StaffProfile, TeachingAssignment
 from app.modules.students.models import Enrolment, Student
@@ -33,6 +33,7 @@ from app.workers.models import OutboxEvent
 
 PORTAL, EMAIL = "message", "message.email"
 MESSAGE_PURPOSES = (PORTAL, EMAIL)
+ATTENDANCE_PORTAL = ("attendance.portal_absence", "attendance.portal_correction")
 # The name dates from when only parents could be written to. Messages already sent carry it.
 MESSAGE_EVENT = "guardian.message"
 # Written by the platform itself, for example when a circular is published. Shown with the messages.
@@ -678,7 +679,25 @@ async def list_family_messages(
             NotificationDelivery.school_id == tenant.school_id,
             OutboxEvent.school_id == tenant.school_id,
             NotificationDelivery.guardian_id == guardian_id,
-            NotificationDelivery.purpose == PORTAL,
+            or_(
+                NotificationDelivery.purpose == PORTAL,
+                and_(
+                    NotificationDelivery.purpose.in_(ATTENDANCE_PORTAL),
+                    select(Guardian.id).where(
+                        Guardian.school_id == tenant.school_id, Guardian.id == guardian_id, Guardian.status == "active",
+                    ).exists(),
+                    select(StudentGuardianLink.id).where(
+                        *active_link(tenant.school_id), StudentGuardianLink.student_id == student_id,
+                        StudentGuardianLink.guardian_id == guardian_id, StudentGuardianLink.can_receive_alerts.is_(True),
+                    ).exists(),
+                    ~select(GuardianPreference.id).where(
+                        GuardianPreference.school_id == tenant.school_id, GuardianPreference.guardian_id == guardian_id,
+                        GuardianPreference.consent_portal.is_(False),
+                    ).exists(),
+                    NotificationDelivery.status == "delivered",
+                    NotificationDelivery.channel == "portal",
+                ),
+            ),
             NotificationDelivery.created_at <= func.now(),
             or_(NotificationDelivery.student_id.is_(None), NotificationDelivery.student_id == student_id),
         )
@@ -686,6 +705,9 @@ async def list_family_messages(
         .limit(20)
     )
     return [
-        FamilyMessageOut(id=row.id, subject=payload["subject"], body=row.rendered_body, sent_at=row.created_at)
+        FamilyMessageOut(
+            id=row.id, body=row.rendered_body, sent_at=row.created_at,
+            subject=payload.get("subject_ur", payload["subject"]) if row.locale == "ur" else payload["subject"],
+        )
         for row, payload in rows
     ]

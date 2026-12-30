@@ -1,14 +1,10 @@
 """Payroll from saved salaries to each person's own payslip, over HTTP against a disposable database."""
 
-import uuid
-
 from sqlalchemy import select
 from tests.test_documents_live import words
 from tests.test_exam_results_live import signed_in
-from tests.test_guardian_invites_live import office  # noqa: F401
-from tests.test_hybrid_flows_live import pytestmark, world  # noqa: F401
-
-from app.modules.files.models import AuditEvent
+from tests.test_guardian_invites_live import office  # noqa: F811
+from tests.test_hybrid_flows_live import pytestmark, world  # noqa: F811
 
 
 async def test_staff_see_only_their_own_posted_payslips(world, office) -> None:  # noqa: F811
@@ -37,15 +33,15 @@ async def test_staff_see_only_their_own_posted_payslips(world, office) -> None: 
         await signed_in(office.school, t2, "t2")
         slip = run["payslips"][0]["id"]
         assert (await t1.get(f"{pay}/my-payslips")).json() == []
-        assert (await t1.get(f"{pay}/payslips/{slip}")).status_code == 404, "hidden until posted"
+        assert (await t1.get(f"{pay}/payslips/{slip}")).status_code == 404, "hidden until approved"
         assert "DRAFT" in words((await office.c.get(f"{pay}/payslips/{slip}/pdf")).content)
 
-        # Until it is posted, preparing again picks up a corrected salary without a second payslip.
+        # Until it is approved, preparing again picks up a corrected salary without a second payslip.
         await salary("t1", 600_000)
         again = await prepare()
         assert again["id"] == run["id"] and [p["id"] for p in again["payslips"]] == [slip]
         assert again["total_net_paisa"] == 640_000
-        assert (await office.c.post(f"{pay}/runs/{run['id']}/post")).status_code == 200
+        assert (await office.c.post(f"{pay}/runs/{run['id']}/approve", json={"reviewed_revision": again["revision"]})).status_code == 200
 
         mine = (await t1.get(f"{pay}/my-payslips")).json()
         assert [(m["period_key"], m["net_pay_paisa"]) for m in mine] == [("2026-12", 640_000)]
@@ -61,16 +57,19 @@ async def test_staff_see_only_their_own_posted_payslips(world, office) -> None: 
         for path in (f"payslips/{slip}", f"payslips/{slip}/pdf", "runs", "salaries"):
             assert (await t2.get(f"{pay}/{path}")).status_code == 403, path
 
-        # Someone left out of a posted month is added; the posted payslip does not change.
-        await salary("t2", 400_000)
-        await salary("t1", 900_000)
-        assert len((await prepare())["payslips"]) == 1, "a posted month is not worked out again"
-        assert (await t2.post(f"{pay}/runs/{run['id']}/add-missing")).status_code == 403
-        done = await office.c.post(f"{pay}/runs/{run['id']}/add-missing")
-        assert done.status_code == 200 and done.json()["total_net_paisa"] == 640_000 + 440_000
-        assert (await t2.get(f"{pay}/my-payslips")).json()[0]["net_pay_paisa"] == 440_000
-        assert (await t1.get(f"{pay}/my-payslips")).json()[0]["net_pay_paisa"] == 640_000
-        assert (await office.c.post(f"{pay}/runs/{run['id']}/add-missing")).status_code == 409
-    async with world.db() as db:
-        events = await db.scalars(select(AuditEvent.action).where(AuditEvent.school_id == uuid.UUID(office.school.sid)))
-        assert "payroll.run.payslips_added" in set(events)
+        from app.modules.payroll.models import PayrollRun
+
+        async with world.db() as db:
+            db_run = await db.get(PayrollRun, run["id"])
+            assert db_run is not None
+            assert db_run.status == "approved"
+
+        reopened = await office.c.post(f"{pay}/runs/{run['id']}/reopen", json={"reason": "Correct allowance"})
+        assert reopened.status_code == 200 and reopened.json()["status"] == "prepared"
+        assert (await t1.get(f"{pay}/my-payslips")).json() == []
+        await salary("t1", 610_000)
+        revised = await prepare()
+        assert revised["total_net_paisa"] == 650_000
+        approved = await office.c.post(f"{pay}/runs/{run['id']}/approve", json={"reviewed_revision": revised["revision"]})
+        assert approved.status_code == 200
+        assert (await t1.get(f"{pay}/payslips/{slip}")).json()["outstanding_paisa"] == 650_000

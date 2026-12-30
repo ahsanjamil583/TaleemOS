@@ -6,7 +6,10 @@ export const AREAS = {
   attendance_change: ["Attendance changes", "Corrections after the register was submitted."],
   discount: ["Fee discounts", "Before a discount is used on a challan."],
   expense: ["Expenses", "Expenses above PKR 5,000. Smaller ones are recorded at once."],
-  announcement: ["Announcements", "Circulars, before parents and teachers see them."],
+  inventory: ["Inventory", "Stock adjustments and supply requests."],
+  stock_writeoff: ["Stock write-offs", "Loss, damage and disposal of supplies."],
+  asset_writeoff: ["Asset write-offs", "Loss, retirement and disposal of equipment."],
+  announcement: ["Announcements", "Choose who reviews staff circulars and whether principals need owner approval."],
 } as const;
 
 export type Area = keyof typeof AREAS;

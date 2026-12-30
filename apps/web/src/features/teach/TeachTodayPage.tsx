@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchMe, fetchSchoolCampuses } from "../auth/api";
-import { fetchSchoolContext, fetchSchoolMemberships } from "../rbac/api";
+import { staffRole } from "../auth/roleLabel";
+import { employedStaff, fetchSchoolContext, fetchSchoolMemberships } from "../rbac/api";
 import { getSetupState } from "../setup/api";
 import { AttendanceRegisterPanel } from "./AttendanceRegisterPanel";
 import { classChoices, seesWholeSchool } from "./classChoices";
@@ -244,11 +245,10 @@ export function TeachTodayPage() {
                 className="rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm"
               >
                 <option value="">Staff membership...</option>
-                {(membershipsQuery.data ?? [])
-                  .filter((m) => m.context_type === "staff")
+                {employedStaff(membershipsQuery.data ?? [])
                   .map((m) => (
                     <option key={m.membership_id} value={m.membership_id}>
-                      {m.full_name} ({m.email ?? m.user_id})
+                      {m.full_name} ({staffRole(m, dailyQuery.data?.school_date)})
                     </option>
                   ))}
               </select>

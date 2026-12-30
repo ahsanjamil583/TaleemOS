@@ -12,6 +12,9 @@ ApprovalDomain = Literal[
     "discount",
     "expense",
     "announcement",
+    "inventory",
+    "stock_writeoff",
+    "asset_writeoff",
 ]
 
 
@@ -27,6 +30,7 @@ class ApprovalPolicyCreateRequest(BaseModel):
     mode: Literal["direct", "multi_stage"] = "direct"
     steps: list[ApprovalStepSpec] = Field(min_length=1, max_length=5)
     allow_self_approval: bool = False
+    principal_requires_owner: bool = True
     expiry_hours: int = Field(default=72, ge=1, le=720)
 
     @model_validator(mode="after")

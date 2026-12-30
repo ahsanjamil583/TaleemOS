@@ -25,6 +25,8 @@ function show(page: ReactElement, extra: Record<string, unknown> = {}) {
     const known = Object.keys(extra).find((end) => path.endsWith(end));
     const reply = known ? extra[known]
       : path === "/me" ? { active_school_id: "s1" }
+      : path.endsWith("/context") ? { permissions: ["payroll.manage", "payroll.pay", "payroll.prepare", "payroll.approve"] }
+      : path.includes("funding-accounts") ? { accounts: [{ id: "cash", name: "Cash" }] }
       : path.endsWith("/staff") ? [{ id: "t1", full_name: "Sana Iqbal" }, { id: "t2", full_name: "Bilal Ahmed" }]
       : path.includes("/students") ? { items: [{ id: "p1", full_name: "Sarim Khan", admission_no: "A001" }] }
       : path.includes("cashbook") ? null : [];
@@ -79,6 +81,7 @@ it("names staff left out of a posted month and adds them only when asked", async
   expect(screen.getByText(/Posted, staff can see it • In the cashbook/)).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Record in cashbook" })).toBeNull();
   expect(sent).toEqual([]);
+  type("Historical funding account", "cash");
   press("Add to December 2026");
   await waitFor(() => expect(sent[0]?.path).toBe("/schools/s1/payroll/runs/r1/add-missing"));
 });
@@ -97,9 +100,10 @@ it("records a posted month in the cashbook on the date salaries were paid", asyn
   show(<PayrollPage />, { "/payroll/runs": [run], "/payroll/salaries": [salary("t1")] });
   expect((await screen.findByText(/Not in the cashbook yet/)).textContent).toContain("PKR 6,400.00");
   type("Date salaries are paid", "2026-12-20");
+  type("Historical funding account", "cash");
   press("Record in cashbook");
   await waitFor(() => expect(sent).toEqual([
-    { method: "POST", path: "/schools/s1/payroll/runs/r1/record-paid", body: { paid_on: "2026-12-20" } },
+    { method: "POST", path: "/schools/s1/payroll/runs/r1/record-paid", body: { paid_on: "2026-12-20", financial_account_id: "cash" } },
   ]));
 });
 
@@ -119,4 +123,20 @@ it("shows spending taken off, and says when an expense still waits for approval"
   expect(screen.getByText(/Expenses and salaries/).textContent).toContain("− PKR 10,900.00");
   expect(screen.getByText(/^Waiting for approval/).textContent).toContain("PKR 8,000.00");
   expect(screen.getAllByRole("button", { name: "Approve" })).toHaveLength(1);
+});
+
+it("shows historical salaries without asserting a payment or debt", async () => {
+  show(<MyPayslipsPage />, { "/my-payslips": [{
+    ...slip, run_status: "posted", period_key: "2026-12", posted_at: null,
+    paid_paisa: 0, outstanding_paisa: 640000, payments: [],
+  }] });
+  expect(await screen.findByText("Review required")).toBeTruthy();
+  expect(screen.getByText("Unverified")).toBeTruthy();
+});
+
+it("keeps payroll changes unavailable with read-only permission", async () => {
+  show(<PayrollPage />, { "/context": { permissions: ["payroll.read"] } });
+  await screen.findByRole("option", { name: "Sana Iqbal" });
+  expect(screen.queryByRole("button", { name: "Prepare Payroll" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Save Salary" })).toBeNull();
 });

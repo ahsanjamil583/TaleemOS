@@ -1,14 +1,22 @@
 import uuid
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.policy import require_permission
+from app.core.policy import has_permission, require_permission
 from app.core.tenancy import TenantContext, get_tenant_db
 from app.modules.planning import schemas as s
 from app.modules.planning import service
+from app.modules.planning import support_flags as sf_svc
 
 router = APIRouter(prefix="/schools/{school_id}/planning", tags=["planning"])
+
+
+@router.get("/review-policy", response_model=s.LessonReviewPolicy)
+async def get_review_policy(
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("setup.manage")),
+):
+    return await service.review_policy(*tenant_db)
 
 
 @router.post("/lesson-plans", response_model=list[s.LessonPlanOut])
@@ -95,32 +103,82 @@ async def delete_syllabus_topic(
 @router.post("/support-flags", response_model=s.EarlySupportFlagOut)
 async def create_support_flag(
     body: s.EarlySupportFlagCreate,
-    tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("attendance.submit")),
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(get_tenant_db),
 ):
     db, actor = tenant_db
-    row = await service.create_early_support_flag(db, actor, body)
+    if not (
+        await has_permission(db, actor, "attendance.submit")
+        or await has_permission(db, actor, "setup.manage")
+        or await has_permission(db, actor, "students.manage")
+    ):
+        raise HTTPException(status_code=403, detail="Permission denied: raise support flag")
+    row = await sf_svc.create_early_support_flag(db, actor, body)
     await db.commit()
     return row
+
+
+@router.post("/support-flags/scan", response_model=s.SupportFlagScanOut)
+async def scan_support_flags(
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("setup.manage")),
+):
+    db, actor = tenant_db
+    res = await sf_svc.scan_support_flags(db, actor)
+    await db.commit()
+    return res
+
+
+@router.get("/support-flags/students", response_model=list[s.SupportFlagStudentOptionOut])
+async def list_support_flag_students(
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("students.read")),
+):
+    db, actor = tenant_db
+    return await sf_svc.list_accessible_students(db, actor)
+
+
+@router.get("/support-flags/thresholds", response_model=s.SupportFlagThresholdsOut)
+async def get_support_flag_thresholds(
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("students.read")),
+):
+    db, actor = tenant_db
+    return await sf_svc.get_thresholds(db, actor.school_id)
+
+
+@router.put("/support-flags/thresholds", response_model=s.SupportFlagThresholdsOut)
+async def update_support_flag_thresholds(
+    body: s.SupportFlagThresholdsUpdate,
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("setup.manage")),
+):
+    db, actor = tenant_db
+    res = await sf_svc.update_thresholds(db, actor, body)
+    await db.commit()
+    return res
 
 
 @router.post("/support-flags/{flag_id}/decide", response_model=s.EarlySupportFlagOut)
 async def decide_support_flag(
     flag_id: uuid.UUID,
     body: s.EarlySupportDecisionRequest,
-    tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("students.read")),
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(get_tenant_db),
 ):
     db, actor = tenant_db
-    row = await service.decide_early_support_flag(db, actor, flag_id, body)
+    if not (
+        await has_permission(db, actor, "attendance.submit")
+        or await has_permission(db, actor, "setup.manage")
+        or await has_permission(db, actor, "students.manage")
+    ):
+        raise HTTPException(status_code=403, detail="Permission denied: decide support flag")
+    row = await sf_svc.decide_early_support_flag(db, actor, flag_id, body)
     await db.commit()
     return row
 
 
 @router.get("/support-flags", response_model=list[s.EarlySupportFlagOut])
 async def list_support_flags(
+    status: str | None = Query(default=None),
     tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("students.read")),
 ):
     db, actor = tenant_db
-    return await service.list_early_support_flags(db, actor.school_id)
+    return await sf_svc.list_early_support_flags(db, actor, status_filter=status)
 
 
 @router.post("/weekly-summaries/draft", response_model=s.WeeklySummaryOut)

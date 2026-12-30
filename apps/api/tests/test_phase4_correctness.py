@@ -59,7 +59,9 @@ async def test_bug07_existing_owner_email_returns_409_unless_reuse_opted_in() ->
     mock_db.begin.return_value.__aexit__ = AsyncMock(return_value=False)
 
     existing_plan = MagicMock(id=uuid.uuid4(), code="professional")
-    existing_user = MagicMock(id=uuid.uuid4(), email="owner.a@example.test")
+    existing_user = MagicMock(
+        id=uuid.uuid4(), email="owner.a@example.test", is_platform_operator=False
+    )
     # 1st scalar: existing_slug=None; 2nd: plan; 3rd: owner_user=existing_user
     mock_db.scalar = AsyncMock(side_effect=[None, existing_plan, existing_user])
     mock_db.add = MagicMock()

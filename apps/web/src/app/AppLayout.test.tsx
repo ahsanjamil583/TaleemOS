@@ -14,15 +14,18 @@ describe("AppLayout", () => {
           { key: "students", label: "Students", path: "/office/students" },
         ]}
         isSignedIn={true}
-        isGuardian={false}
         userEmail="teacher@example.test"
-        contextLabel="staff context"
+        userName="Sana Tariq"
+        roleLabel="Teacher"
         onNavigate={onNavigate}
       >
         <div>Page Content</div>
       </AppLayout>
     );
 
+    // In the sidebar card and in the top bar.
+    expect(screen.getAllByText("Teacher")).toHaveLength(2);
+    expect(screen.getByText("Sana Tariq")).toBeInTheDocument();
     expect(screen.getByText("Skip to main content")).toHaveAttribute("href", "#main-content");
     const teachBtn = screen.getByRole("button", { name: "Teaching Today" });
     expect(teachBtn).toHaveAttribute("aria-current", "page");

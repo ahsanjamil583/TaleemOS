@@ -1,6 +1,7 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Button, Input } from "../../shared/ui";
+import { useCountdown } from "../../shared/lib/useCountdown";
 import {
   sendRegistrationCode,
   verifySchoolRegistrationContact,
@@ -44,16 +45,8 @@ export function VerifyContactForm({
   onVerified: (status: RegistrationStatusResponse) => void;
 }) {
   const [code, setCode] = useState("");
-  const [resendAt, setResendAt] = useState(0);
-  const [now, setNow] = useState(() => Date.now());
-  const wait = Math.max(0, Math.ceil((resendAt - now) / 1000));
+  const [wait, startWait] = useCountdown();
   const waiting = wait > 0;
-
-  useEffect(() => {
-    if (!waiting) return;
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [waiting]);
 
   const verify = useMutation({
     mutationFn: () => verifySchoolRegistrationContact({ ...tracking, code }),
@@ -68,8 +61,7 @@ export function VerifyContactForm({
     onMutate: () => verify.reset(),
     onSuccess: (data) => {
       setCode("");
-      setNow(Date.now());
-      setResendAt(Date.now() + data.resend_after_seconds * 1000);
+      startWait(data.resend_after_seconds);
     },
   });
 

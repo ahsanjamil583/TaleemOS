@@ -56,7 +56,10 @@ def _dates_overlap(a_start: date, a_end: date | None, b_start: date, b_end: date
 
 
 async def create_room(db: AsyncSession, actor: TenantContext, body: s.RoomCreate) -> SchoolRoom:
-    row = SchoolRoom(school_id=actor.school_id, name=body.name.strip(), capacity=body.capacity)
+    from app.modules.operations.service import require_ops_campus
+
+    campus_id = await require_ops_campus(db, actor, body.campus_id, "setup.manage", creating=True)
+    row = SchoolRoom(school_id=actor.school_id, name=body.name.strip(), capacity=body.capacity, campus_id=campus_id)
     db.add(row)
     await _flush_or_conflict(db, "A room with that name already exists")
     return row
@@ -68,6 +71,9 @@ async def delete_room(db: AsyncSession, actor: TenantContext, room_id: uuid.UUID
     )
     if row is None:
         raise HTTPException(status_code=404, detail="Room not found")
+    if not await has_permission(db, actor, "setup.manage", campus_id=row.campus_id,
+                                require_school_wide=row.campus_id is None):
+        raise HTTPException(403, "You do not manage this room")
     await db.delete(row)
     await _flush_or_conflict(db, "This room is in use, so it cannot be deleted")
 
@@ -144,6 +150,11 @@ async def _refuse_clash(
     db: AsyncSession, slot: TimetableSlot, *, exclude: uuid.UUID | None = None
 ) -> None:
     """A teacher, room or section can be in only one lesson at a time."""
+    room_campus = await db.scalar(select(SchoolRoom.campus_id).where(
+        SchoolRoom.school_id == slot.school_id, SchoolRoom.id == slot.room_id))
+    if room_campus and room_campus != await db.scalar(select(Section.campus_id).where(
+        Section.school_id == slot.school_id, Section.id == slot.section_id)):
+        raise HTTPException(422, "Choose a room on the section's campus")
     rows = await db.execute(
         select(TimetableSlot, StaffProfile.full_name, Section.name, SchoolRoom.name, SchoolPeriod.label)
         .join(StaffProfile, StaffProfile.id == TimetableSlot.staff_id)
@@ -686,6 +697,7 @@ async def generate_schedule_draft(
     infeasible: list[dict] = []
 
     for req in body.requirements:
+        section = await _require_section(db, actor, req.section_id)
         placed = sum(
             1
             for ms in manual_slots
@@ -698,6 +710,8 @@ async def generate_schedule_draft(
                     if (d, p.id, req.staff_id) in busy_staff or (d, p.id, req.section_id) in busy_section:
                         continue
                     for rm in rooms:
+                        if rm.campus_id and rm.campus_id != section.campus_id:
+                            continue
                         if (d, p.id, rm.id) in busy_room:
                             continue
                         slot = TimetableDraftSlot(

@@ -161,6 +161,9 @@ export function AdminLoginPage({ onSuccess, onBackHome }: AdminLoginPageProps) {
           <p className="text-xs text-sidebar-muted">
             School staff and parents sign in at the main login page.
           </p>
+          <p className="mt-1 text-xs text-sidebar-muted">
+            For safety, an operator password can only be changed on the server.
+          </p>
           {onBackHome ? (
             <button
               type="button"

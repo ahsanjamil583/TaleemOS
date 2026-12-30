@@ -241,17 +241,17 @@ async def test_circular_with_approval_keeps_every_field(world, office) -> None: 
     async with people(world, office) as (d, principal, teacher, a, b):
         await d.rule("announcement", PRINCIPAL)
         note = {"title": "Trip money", "body": "Bring it.", "audience": "parents", "section_ids": [d.ids["a"]]}
-        circ = await d.send(office.c, "POST", "/circulars", note, 201)
+        circ = await d.send(principal, "POST", "/circulars", note, 201)
         assert circ["status"] == "pending_approval" and await told(d, a) == []
-        await d.decide(principal, await d.one(principal, "announcement"))
+        await d.decide(office.c, await d.one(office.c, "announcement"))
         assert [m[0] for m in await told(d, a)] == ["Trip money"] and await told(d, b) == []
         change = {"section_ids": [d.ids["b"]], "priority": "important"}
-        assert (await d.send(office.c, "PATCH", f"/circulars/{circ['id']}", change))["change_waiting"]
+        assert (await d.send(principal, "PATCH", f"/circulars/{circ['id']}", change))["change_waiting"]
         assert len(await d.send(a.c, "GET", "/circulars")) == 1
-        waiting = next(r for r in await d.requests(principal, "announcement") if r["status"] == "pending")
+        waiting = next(r for r in await d.requests(office.c, "announcement") if r["status"] == "pending")
         facts = {f["label"]: f["value"] for f in waiting["facts"]}
         assert facts["Goes to"] == "Parents: Grade 7 - Section B" and facts["Priority"] == "Important"
-        await d.decide(principal, waiting)
+        await d.decide(office.c, waiting)
         assert await d.send(a.c, "GET", "/circulars") == []
         assert [(c["title"], c["priority"]) for c in await d.send(b.c, "GET", "/circulars")] == [("Trip money", "important")]
 

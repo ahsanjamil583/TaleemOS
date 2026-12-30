@@ -52,7 +52,7 @@ export function PlanHistory({ schoolId, weekKey, version }: { schoolId: string; 
         <li key={p.id} className="rounded-[var(--radius-button)] border border-edge bg-white p-3">
           <details>
             <summary className="cursor-pointer text-sm text-ink">
-              Version {p.version} <StatusBadge status={p.status} />{" "}
+              Version {p.version} <StatusBadge status={p.finalized ? "finalized" : p.owner_review_required ? "owner_pending" : p.status} />{" "}
               <span className="text-ink-secondary">
                 {formatSpan(p.week_start, p.week_end)}, saved by {p.created_by ?? "a former user"} on{" "}
                 {new Date(p.created_at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}

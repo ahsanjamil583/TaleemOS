@@ -13,7 +13,7 @@ from app.core.audit import record_audit_event
 from app.core.policy import has_permission
 from app.core.tenancy import TenantContext, get_tenant_db
 from app.modules.approvals.models import ApprovalRequest
-from app.modules.approvals.service import active_policy, ask_approval, withdraw_request
+from app.modules.approvals.service import active_policy, open_request, withdraw_request
 from app.modules.communications.audience import (
     Places,
     Writer,
@@ -223,6 +223,22 @@ async def _audit(db: AsyncSession, actor: TenantContext, circ: Circular, action:
     )  # fmt: skip
 
 
+async def _review_route(db, actor, places, *targets):
+    from app.modules.planning.service import leadership_for_audiences
+
+    policy = await active_policy(db, actor.school_id, "announcement")
+    if policy is None:
+        return None, {}
+    role = await leadership_for_audiences(db, actor, {places.campus_of(t) for t in targets})
+    if role == "owner":
+        return None, {}
+    if role == "principal":
+        if not policy.steps[0].get("principal_requires_owner", True):
+            return None, {}
+        return policy, {"_circular_owner_review": True}
+    return policy, {}
+
+
 @router.post("/circulars", response_model=CircularSummary, status_code=201, operation_id="createCircular")
 async def create_circular(body: CircularCreateRequest, pair: Pair = Depends(get_tenant_db)) -> CircularSummary:
     db, actor = pair
@@ -236,9 +252,10 @@ async def create_circular(body: CircularCreateRequest, pair: Pair = Depends(get_
     db.add(circ)
     await db.flush()
     if not body.draft:
-        if await active_policy(db, actor.school_id, "announcement") is not None:
+        policy, route = await _review_route(db, actor, places, circ)
+        if policy is not None:
             circ.status = "pending_approval"  # nobody sees it until it is approved
-            await ask_approval(db, actor, "announcement", "circular", circ.id)
+            await open_request(db, actor, policy, "circular", circ.id, payload=route)
         else:
             await publish(db, actor, circ)
     await _audit(db, actor, circ, "created", status=circ.status)
@@ -280,17 +297,18 @@ async def update_circular(
     writer.require(places, after)
     await _check_files(db, actor, changed.get("attachment_ids", []), circ.attachment_ids)
 
-    needs_approval = await active_policy(db, actor.school_id, "announcement") is not None
+    policy, route = await _review_route(db, actor, places, circ, after)
     if circ.status == "published":
         if not changed:
             raise HTTPException(409, "Nothing was changed")
-        if needs_approval:
+        if policy is not None:
             # Readers keep the old wording until the new one is approved.
-            await ask_approval(
-                db, actor, "announcement", "circular", circ.id, version=circ.version,
-                payload={k: _plain(v) for k, v in changed.items()},
+            await open_request(
+                db, actor, policy, "circular", circ.id, version=circ.version,
+                payload=route | {k: _plain(v) for k, v in changed.items()},
             )  # fmt: skip
         else:
+            await withdraw_request(db, actor, "circular", circ.id, "Replaced by direct publication")
             shown = is_shown(circ)
             fill(circ, changed)
             circ.version += 1
@@ -302,10 +320,10 @@ async def update_circular(
             circ.version += 1
         if body.draft:
             circ.status = "draft"
-        elif needs_approval:
+        elif policy is not None:
             circ.status = "pending_approval"
             await db.flush()
-            await ask_approval(db, actor, "announcement", "circular", circ.id, version=circ.version)
+            await open_request(db, actor, policy, "circular", circ.id, version=circ.version, payload=route)
         else:
             await publish(db, actor, circ)
     await _audit(db, actor, circ, "changed", status=circ.status, fields=sorted(changed))

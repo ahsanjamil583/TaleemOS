@@ -5,11 +5,13 @@ from pydantic import BaseModel, Field, field_validator
 
 
 class RoomCreate(BaseModel):
+    campus_id: uuid.UUID | None = None
     name: str = Field(min_length=1, max_length=80)
     capacity: int = Field(default=40, gt=0)
 
 
 class RoomOut(BaseModel):
+    campus_id: uuid.UUID | None = None
     id: uuid.UUID
     name: str
     capacity: int

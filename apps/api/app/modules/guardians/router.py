@@ -1,15 +1,16 @@
+import re
 import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
-from sqlalchemy import select, update
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import record_audit_event
 from app.core.outbox import enqueue_outbox_event
-from app.core.policy import has_permission, require_permission
+from app.core.policy import campuses_in_scope, has_permission, require_permission
 from app.core.tenancy import (
     TenantContext,
     get_authenticated_user_id,
@@ -23,11 +24,13 @@ from app.modules.auth.service import (
     hash_token,
     record_db_attempt,
 )
+from app.modules.files.models import AuditEvent
 from app.modules.guardians.models import Guardian, GuardianInvitation, StudentGuardianLink
 from app.modules.guardians.schemas import (
     FamilyChildDetailResponse,
     FamilyChildSummary,
     GuardianCreateRequest,
+    GuardianEmailUpdateRequest,
     GuardianInvitationAcceptRequest,
     GuardianInvitationAcceptResponse,
     GuardianInvitationCreatedResponse,
@@ -35,6 +38,7 @@ from app.modules.guardians.schemas import (
     GuardianInvitationPreview,
     GuardianInvitationRedeemRequest,
     GuardianInvitationRedeemResponse,
+    GuardianInvitationSendResponse,
     GuardianSummary,
     LinkRevokeRequest,
     StudentGuardianLinkCreateRequest,
@@ -43,11 +47,108 @@ from app.modules.guardians.schemas import (
 )
 from app.modules.imports.parser import mask_phone, normalize_phone
 from app.modules.rbac.schemas import SchoolBrandingSummary
+from app.modules.registration.delivery import send_message
 from app.modules.setup.models import ClassLevel, SchoolSetting, Section
 from app.modules.students.models import Enrolment, Student, school_day
+from app.modules.tenancy.accounts import refuse_operator, refuse_operator_contact
 from app.modules.tenancy.models import Membership, School, User
 
 router = APIRouter(tags=["guardians"])
+
+
+_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def _normalize_email(email: str | None, *, required: bool = False) -> str | None:
+    if email is None:
+        if required:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Email address is required",
+            )
+        return None
+    cleaned = email.strip().lower()
+    if not cleaned:
+        if required:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Email address is required",
+            )
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Enter a valid email address",
+        )
+    if not _EMAIL_RE.match(cleaned):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Enter a valid email address",
+        )
+    return cleaned
+
+
+def _has_eligible_link(links: list[StudentGuardianLinkSummary], now: datetime) -> bool:
+    return any(
+        lnk.verification_status in ("pending", "verified")
+        and lnk.revoked_at is None
+        and (lnk.expires_at is None or lnk.expires_at > now)
+        for lnk in links
+    )
+
+
+def _compute_invitation_status(
+    guardian: Guardian,
+    links: list[StudentGuardianLinkSummary],
+    latest_inv: GuardianInvitation | None,
+    delivery_outcome: str | None,
+    now: datetime,
+) -> str:
+    if guardian.user_id is not None:
+        return "active"
+    if not guardian.email:
+        return "no_email"
+    if not _has_eligible_link(links, now):
+        return "no_student"
+    if latest_inv is None:
+        return "not_sent"
+    if latest_inv.revoked_at is not None:
+        return "revoked"
+    if latest_inv.expires_at <= now:
+        return "expired"
+    if delivery_outcome == "sent":
+        return "sent"
+    if delivery_outcome in ("failed", "unavailable", "development"):
+        return "failed"
+    return "not_sent"
+
+
+async def _assert_guardian_campus_scope(
+    session: AsyncSession,
+    tenant: TenantContext,
+    guardian_id: uuid.UUID,
+) -> None:
+    allowed_campuses = await campuses_in_scope(session, tenant, "guardians.verify")
+    if allowed_campuses is None:
+        return
+    student_campuses = set(
+        await session.scalars(
+            select(Section.campus_id)
+            .join(Enrolment, Enrolment.section_id == Section.id)
+            .join(StudentGuardianLink, StudentGuardianLink.student_id == Enrolment.student_id)
+            .where(
+                StudentGuardianLink.school_id == tenant.school_id,
+                StudentGuardianLink.guardian_id == guardian_id,
+                StudentGuardianLink.revoked_at.is_(None),
+                Enrolment.school_id == tenant.school_id,
+                Enrolment.status == "active",
+                Section.school_id == tenant.school_id,
+            )
+        )
+    )
+    if student_campuses and not (student_campuses & allowed_campuses):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You do not have guardians.verify access for this guardian's campus",
+        )
 
 
 def _is_link_currently_active(link: StudentGuardianLink, now: datetime) -> bool:
@@ -98,6 +199,32 @@ async def _build_guardian_summary(
         )
         for link, student in link_rows
     ]
+    latest_inv = await session.scalar(
+        select(GuardianInvitation)
+        .where(
+            GuardianInvitation.school_id == guardian.school_id,
+            GuardianInvitation.guardian_id == guardian.id,
+        )
+        .order_by(GuardianInvitation.created_at.desc())
+        .limit(1)
+    )
+    delivery_outcome: str | None = None
+    if latest_inv is not None:
+        ev = await session.scalar(
+            select(AuditEvent)
+            .where(
+                AuditEvent.school_id == guardian.school_id,
+                AuditEvent.action == "guardian_invitation.delivery",
+                AuditEvent.target_id == str(latest_inv.id),
+            )
+            .order_by(AuditEvent.occurred_at.desc())
+            .limit(1)
+        )
+        if ev and isinstance(ev.metadata_json, dict):
+            delivery_outcome = ev.metadata_json.get("delivery_outcome")
+
+    now = datetime.now(timezone.utc)
+    inv_status = _compute_invitation_status(guardian, links, latest_inv, delivery_outcome, now)
     return GuardianSummary(
         id=guardian.id,
         school_id=guardian.school_id,
@@ -108,6 +235,10 @@ async def _build_guardian_summary(
         contact_verified_at=guardian.contact_verified_at,
         preferred_language=guardian.preferred_language,
         status=guardian.status,
+        invitation_status=inv_status,  # type: ignore[arg-type]
+        last_invited_at=latest_inv.created_at if latest_inv else None,
+        invitation_expires_at=latest_inv.expires_at if latest_inv else None,
+        invitation_id=latest_inv.id if latest_inv else None,
         links=links,
     )
 
@@ -176,21 +307,67 @@ async def list_guardians(
                 revocation_reason=link.revocation_reason,
             )
         )
-    return [
-        GuardianSummary(
-            id=g.id,
-            school_id=g.school_id,
-            user_id=g.user_id,
-            full_name=g.full_name,
-            masked_phone=mask_phone(g.phone),
-            email=g.email,
-            contact_verified_at=g.contact_verified_at,
-            preferred_language=g.preferred_language,
-            status=g.status,
-            links=links_by_guardian.get(g.id, []),
+    inv_rows = list(
+        await session.scalars(
+            select(GuardianInvitation)
+            .where(
+                GuardianInvitation.school_id == tenant.school_id,
+                GuardianInvitation.guardian_id.in_(guardian_ids),
+            )
+            .order_by(GuardianInvitation.created_at.desc())
         )
-        for g in guardians
-    ]
+    )
+    latest_inv_by_guardian: dict[uuid.UUID, GuardianInvitation] = {}
+    for inv in inv_rows:
+        if inv.guardian_id not in latest_inv_by_guardian:
+            latest_inv_by_guardian[inv.guardian_id] = inv
+
+    inv_ids = [str(inv.id) for inv in latest_inv_by_guardian.values()]
+    delivery_by_inv: dict[str, str] = {}
+    if inv_ids:
+        ev_rows = list(
+            await session.scalars(
+                select(AuditEvent)
+                .where(
+                    AuditEvent.school_id == tenant.school_id,
+                    AuditEvent.action == "guardian_invitation.delivery",
+                    AuditEvent.target_id.in_(inv_ids),
+                )
+                .order_by(AuditEvent.occurred_at.desc())
+            )
+        )
+        for ev in ev_rows:
+            if ev.target_id not in delivery_by_inv and isinstance(ev.metadata_json, dict):
+                outcome = ev.metadata_json.get("delivery_outcome")
+                if isinstance(outcome, str):
+                    delivery_by_inv[ev.target_id] = outcome
+
+    now = datetime.now(timezone.utc)
+    summaries: list[GuardianSummary] = []
+    for g in guardians:
+        g_links = links_by_guardian.get(g.id, [])
+        latest_inv = latest_inv_by_guardian.get(g.id)
+        outcome = delivery_by_inv.get(str(latest_inv.id)) if latest_inv else None
+        inv_status = _compute_invitation_status(g, g_links, latest_inv, outcome, now)
+        summaries.append(
+            GuardianSummary(
+                id=g.id,
+                school_id=g.school_id,
+                user_id=g.user_id,
+                full_name=g.full_name,
+                masked_phone=mask_phone(g.phone),
+                email=g.email,
+                contact_verified_at=g.contact_verified_at,
+                preferred_language=g.preferred_language,
+                status=g.status,
+                invitation_status=inv_status,  # type: ignore[arg-type]
+                last_invited_at=latest_inv.created_at if latest_inv else None,
+                invitation_expires_at=latest_inv.expires_at if latest_inv else None,
+                invitation_id=latest_inv.id if latest_inv else None,
+                links=g_links,
+            )
+        )
+    return summaries
 
 
 @router.post(
@@ -209,12 +386,18 @@ async def create_guardian(
     normalized_phone, phone_err = normalize_phone(body.phone)
     if phone_err:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=phone_err)
+    if not normalized_phone:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Phone number is required",
+        )
+    normalized_email = _normalize_email(body.email, required=True)
 
     guardian = Guardian(
         school_id=tenant.school_id,
         full_name=body.full_name.strip(),
         phone=normalized_phone,
-        email=body.email.strip().lower() if body.email else None,
+        email=normalized_email,
         preferred_language=body.preferred_language,
         status="active",
     )
@@ -231,6 +414,64 @@ async def create_guardian(
         target_id=str(guardian.id),
         metadata={"full_name": guardian.full_name},
     )
+    return await _build_guardian_summary(session, guardian)
+
+
+@router.patch(
+    "/schools/{school_id}/guardians/{guardian_id}/email",
+    response_model=GuardianSummary,
+    operation_id="updateGuardianEmail",
+)
+async def update_guardian_email(
+    guardian_id: uuid.UUID,
+    body: GuardianEmailUpdateRequest,
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(
+        require_permission("guardians.verify")
+    ),
+) -> GuardianSummary:
+    session, tenant = tenant_db
+    guardian = await session.scalar(
+        select(Guardian).where(
+            Guardian.school_id == tenant.school_id, Guardian.id == guardian_id
+        )
+    )
+    if guardian is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Guardian not found")
+    await _assert_guardian_campus_scope(session, tenant, guardian.id)
+    if guardian.user_id is not None and guardian.email is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Guardian account is already active; sign-in email cannot be changed here",
+        )
+
+    normalized_email = _normalize_email(body.email, required=True)
+    assert normalized_email is not None
+    await refuse_operator_contact(session, "email", normalized_email)
+
+    now = datetime.now(timezone.utc)
+    if guardian.email != normalized_email:
+        guardian.email = normalized_email
+        await session.execute(
+            update(GuardianInvitation)
+            .where(
+                GuardianInvitation.school_id == tenant.school_id,
+                GuardianInvitation.guardian_id == guardian.id,
+                GuardianInvitation.redeemed_at.is_(None),
+                GuardianInvitation.revoked_at.is_(None),
+            )
+            .values(revoked_at=now)
+        )
+        await session.flush()
+        await record_audit_event(
+            session,
+            school_id=tenant.school_id,
+            actor_user_id=tenant.user_id,
+            actor_context=tenant.context_type,
+            action="guardian.email_updated",
+            target_type="guardian",
+            target_id=str(guardian.id),
+            metadata={"email": normalized_email},
+        )
     return await _build_guardian_summary(session, guardian)
 
 
@@ -580,6 +821,9 @@ async def create_guardian_invitation(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="Add an email or phone number to this guardian first",
         )
+    await refuse_operator_contact(
+        session, "email" if guardian.email else "phone", target_contact
+    )
 
     now = datetime.now(timezone.utc)
     # Only the newest link works, so a lost or leaked one can be replaced.
@@ -630,6 +874,247 @@ async def create_guardian_invitation(
     )
 
 
+@router.post(
+    "/schools/{school_id}/guardians/{guardian_id}/invitations/send",
+    response_model=GuardianInvitationSendResponse,
+    status_code=status.HTTP_201_CREATED,
+    operation_id="sendGuardianInvitation",
+)
+async def send_guardian_invitation(
+    guardian_id: uuid.UUID,
+    request: Request,
+    body: GuardianInvitationCreateRequest | None = None,
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(
+        require_permission("guardians.verify")
+    ),
+) -> GuardianInvitationSendResponse:
+    session, tenant = tenant_db
+    guardian = await session.scalar(
+        select(Guardian).where(
+            Guardian.school_id == tenant.school_id, Guardian.id == guardian_id
+        )
+    )
+    if guardian is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Guardian not found")
+    await _assert_guardian_campus_scope(session, tenant, guardian.id)
+    if guardian.user_id is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This guardian account is already activated",
+        )
+    if not guardian.email:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Add an email address to this guardian before sending an invitation",
+        )
+
+    settings = request.app.state.settings
+    public_url = settings.public_app_url.strip().rstrip("/")
+    is_local_url = "localhost" in public_url or "127.0.0.1" in public_url
+    if is_local_url and settings.app_env.strip().lower() == "production":
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="PUBLIC_APP_URL must be configured to a public domain before sending guardian invitations.",
+        )
+
+    now = datetime.now(timezone.utc)
+    eligible_link = await session.scalar(
+        select(StudentGuardianLink.id).where(
+            StudentGuardianLink.school_id == tenant.school_id,
+            StudentGuardianLink.guardian_id == guardian.id,
+            StudentGuardianLink.verification_status.in_(["pending", "verified"]),
+            StudentGuardianLink.revoked_at.is_(None),
+            or_(
+                StudentGuardianLink.expires_at.is_(None),
+                StudentGuardianLink.expires_at > now,
+            ),
+        )
+    )
+    if eligible_link is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Link this guardian to at least one active student before sending an invitation",
+        )
+
+    email = guardian.email.strip().lower()
+    await refuse_operator_contact(session, "email", email)
+
+    # Serialize concurrent send attempts for the same guardian in this school.
+    await session.execute(
+        select(func.pg_advisory_xact_lock(func.hashtextextended(f"guardian_invite:{tenant.school_id}:{guardian.id}", 0)))
+    )
+
+    recent_inv = await session.scalar(
+        select(GuardianInvitation)
+        .where(
+            GuardianInvitation.school_id == tenant.school_id,
+            GuardianInvitation.guardian_id == guardian.id,
+            GuardianInvitation.redeemed_at.is_(None),
+            GuardianInvitation.revoked_at.is_(None),
+            GuardianInvitation.created_at >= now - timedelta(seconds=30),
+        )
+        .order_by(GuardianInvitation.created_at.desc())
+        .limit(1)
+    )
+    if recent_inv is not None:
+        recent_ev = await session.scalar(
+            select(AuditEvent)
+            .where(
+                AuditEvent.school_id == tenant.school_id,
+                AuditEvent.action == "guardian_invitation.delivery",
+                AuditEvent.target_id == str(recent_inv.id),
+            )
+            .order_by(AuditEvent.occurred_at.desc())
+            .limit(1)
+        )
+        if (
+            recent_ev is not None
+            and isinstance(recent_ev.metadata_json, dict)
+            and recent_ev.metadata_json.get("delivery_outcome") == "sent"
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="An invitation was just sent. Please wait a moment before resending.",
+            )
+
+    await session.execute(
+        update(GuardianInvitation)
+        .where(
+            GuardianInvitation.school_id == tenant.school_id,
+            GuardianInvitation.guardian_id == guardian.id,
+            GuardianInvitation.redeemed_at.is_(None),
+            GuardianInvitation.revoked_at.is_(None),
+        )
+        .values(revoked_at=now)
+    )
+
+    expires_in_hours = body.expires_in_hours if body else 72
+    raw_token = f"tlm_ginv_{secrets.token_urlsafe(24)}"
+    expires_at = now + timedelta(hours=expires_in_hours)
+
+    invitation = GuardianInvitation(
+        school_id=tenant.school_id,
+        guardian_id=guardian.id,
+        token_hash=hash_token(raw_token),
+        channel="email",
+        target_contact=email,
+        expires_at=expires_at,
+        created_by_user_id=tenant.user_id,
+    )
+    session.add(invitation)
+    await session.flush()
+
+    await record_audit_event(
+        session,
+        school_id=tenant.school_id,
+        actor_user_id=tenant.user_id,
+        actor_context=tenant.context_type,
+        action="guardian_invitation.issued",
+        target_type="guardian_invitation",
+        target_id=str(invitation.id),
+        metadata={"guardian_id": str(guardian.id), "channel": "email"},
+    )
+    school_name = await session.scalar(select(School.name).where(School.id == tenant.school_id))
+    await session.commit()
+
+    invite_url = f"{public_url}/parent-invite#token={raw_token}"
+    outcome = await send_message(
+        settings,
+        channel="email",
+        destination=email,
+        event_type="guardian.invitation",
+        data={
+            "school_name": school_name or "Your School",
+            "full_name": guardian.full_name,
+            "invite_url": invite_url,
+            "expires_at": invitation.expires_at.isoformat(),
+        },
+    )
+
+    # Record delivery outcome in a fresh transaction with school RLS context.
+    async with request.app.state.db_session_factory() as delivery_db:
+        async with delivery_db.begin():
+            await set_transaction_school_context(delivery_db, tenant.school_id)
+            await record_audit_event(
+                delivery_db,
+                school_id=tenant.school_id,
+                actor_user_id=tenant.user_id,
+                actor_context=tenant.context_type,
+                action="guardian_invitation.delivery",
+                target_type="guardian_invitation",
+                target_id=str(invitation.id),
+                metadata={"guardian_id": str(guardian.id), "delivery_outcome": outcome},
+            )
+
+    url_warning = (
+        "PUBLIC_APP_URL is currently set to localhost; external devices will not be able to open the activation link until a public URL is configured in .env."
+        if is_local_url
+        else None
+    )
+
+    if outcome == "sent":
+        msg = f"Invitation sent successfully to {email}."
+    elif outcome == "development":
+        msg = f"Invitation generated for {email}, but SMTP is disabled in development mode (no email was delivered)."
+    else:
+        msg = "Unable to send the invitation. Please check the guardian's email address and SMTP configuration, then retry."
+
+    return GuardianInvitationSendResponse(
+        invitation_id=invitation.id,
+        school_id=tenant.school_id,
+        guardian_id=guardian.id,
+        target_email=email,
+        expires_at=invitation.expires_at,
+        email_sent=outcome == "sent",
+        delivery_status=outcome,  # type: ignore[arg-type]
+        message=msg,
+        public_url_warning=url_warning,
+    )
+
+
+@router.post(
+    "/schools/{school_id}/guardians/{guardian_id}/invitations/revoke",
+    status_code=status.HTTP_204_NO_CONTENT,
+    operation_id="revokeGuardianInvitation",
+)
+async def revoke_guardian_invitation(
+    guardian_id: uuid.UUID,
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(
+        require_permission("guardians.verify")
+    ),
+) -> None:
+    session, tenant = tenant_db
+    guardian = await session.scalar(
+        select(Guardian).where(
+            Guardian.school_id == tenant.school_id, Guardian.id == guardian_id
+        )
+    )
+    if guardian is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Guardian not found")
+    await _assert_guardian_campus_scope(session, tenant, guardian.id)
+    now = datetime.now(timezone.utc)
+    await session.execute(
+        update(GuardianInvitation)
+        .where(
+            GuardianInvitation.school_id == tenant.school_id,
+            GuardianInvitation.guardian_id == guardian.id,
+            GuardianInvitation.redeemed_at.is_(None),
+            GuardianInvitation.revoked_at.is_(None),
+        )
+        .values(revoked_at=now)
+    )
+    await record_audit_event(
+        session,
+        school_id=tenant.school_id,
+        actor_user_id=tenant.user_id,
+        actor_context=tenant.context_type,
+        action="guardian_invitation.revoked",
+        target_type="guardian",
+        target_id=str(guardian.id),
+        metadata={"guardian_id": str(guardian.id)},
+    )
+
+
 async def _link_guardian_account(
     session: AsyncSession,
     invite: GuardianInvitation,
@@ -638,6 +1123,7 @@ async def _link_guardian_account(
     now: datetime,
 ) -> Membership:
     """Give the account its guardian membership and use up the invitation."""
+    refuse_operator(user)
     membership = await session.scalar(
         select(Membership).where(
             Membership.school_id == invite.school_id,
@@ -891,6 +1377,7 @@ async def redeem_guardian_invitation(
 )
 async def list_family_children(
     request: Request,
+    response: Response,
     user_id: uuid.UUID = Depends(get_authenticated_user_id),
 ) -> list[FamilyChildSummary]:
     """Return only explicitly verified, non-expired, non-revoked children for this user."""
@@ -898,6 +1385,7 @@ async def list_family_children(
     enforce_runtime_role = request.app.state.settings.enforce_runtime_role
     now = datetime.now(timezone.utc)
     results: list[FamilyChildSummary] = []
+    has_pending = False
 
     async with session_factory() as session:
         async with session.begin():
@@ -949,6 +1437,12 @@ async def list_family_children(
                 ).all()
 
                 for link, student, _ in rows:
+                    if (
+                        link.verification_status == "pending"
+                        and link.revoked_at is None
+                        and (link.expires_at is None or link.expires_at > now)
+                    ):
+                        has_pending = True
                     if not _is_link_currently_active(link, now):
                         continue
                     results.append(
@@ -971,6 +1465,8 @@ async def list_family_children(
                             expires_at=link.expires_at,
                         )
                     )
+    # Keep the verified-only list contract without disclosing pending child details.
+    response.headers["X-Family-Verification-Pending"] = "true" if has_pending else "false"
     return results
 
 

@@ -1,12 +1,10 @@
 import { useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
-  confirmPasswordReset,
   loginSession,
-  redeemStaffInvitation,
-  requestPasswordReset,
   verifySessionMfa,
 } from "./api";
+import { ForgotPasswordForm } from "./ForgotPasswordForm";
 import { MfaEnrollment } from "./MfaEnrollment";
 
 interface LoginPageProps {
@@ -22,12 +20,7 @@ export function LoginPage({ onSuccess, onBackHome, onNavigate }: LoginPageProps)
   const [mfaCode, setMfaCode] = useState("");
   const [needsMfa, setNeedsMfa] = useState(false);
   const [needsEnrollment, setNeedsEnrollment] = useState(false);
-  const [mode, setMode] = useState<"signin" | "invite" | "reset">("signin");
-  const [inviteToken, setInviteToken] = useState("");
-  const [invitePassword, setInvitePassword] = useState("");
-  const [resetIdentifier, setResetIdentifier] = useState("");
-  const [resetToken, setResetToken] = useState("");
-  const [resetNewPassword, setResetNewPassword] = useState("");
+  const [mode, setMode] = useState<"signin" | "reset">("signin");
   const [info, setInfo] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -71,67 +64,10 @@ export function LoginPage({ onSuccess, onBackHome, onNavigate }: LoginPageProps)
     }
   }
 
-  async function handleRedeemInvite(event: FormEvent) {
-    event.preventDefault();
+  function openMode(next: typeof mode) {
     setError(null);
     setInfo(null);
-    // A parent's token was pasted here: open the form that accepts it.
-    if (onNavigate && inviteToken.trim().startsWith("tlm_ginv_")) {
-      onNavigate(`/parent-invite#token=${encodeURIComponent(inviteToken.trim())}`);
-      return;
-    }
-    setSubmitting(true);
-    try {
-      const res = await redeemStaffInvitation(inviteToken, invitePassword);
-      setInviteToken("");
-      setInvitePassword("");
-      setMode("signin");
-      setInfo(`Joined ${res.school_name} as ${res.role_code}. You can now sign in.`);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to accept staff invitation");
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
-  async function handleResetRequest(event: FormEvent) {
-    event.preventDefault();
-    setError(null);
-    setInfo(null);
-    setSubmitting(true);
-    try {
-      const res = await requestPasswordReset(resetIdentifier);
-      if (res.dev_reset_token) {
-        setResetToken(res.dev_reset_token);
-      }
-      setInfo(
-        res.dev_reset_token
-          ? "Development mode: no message was sent. The reset token is filled in below."
-          : "If an active account matches, a reset token has been issued."
-      );
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Reset request failed");
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
-  async function handleResetConfirm(event: FormEvent) {
-    event.preventDefault();
-    setError(null);
-    setInfo(null);
-    setSubmitting(true);
-    try {
-      await confirmPasswordReset(resetToken, resetNewPassword);
-      setResetToken("");
-      setResetNewPassword("");
-      setMode("signin");
-      setInfo("Password updated. Sign in with your new password.");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Password reset failed");
-    } finally {
-      setSubmitting(false);
-    }
+    setMode(next);
   }
 
   return (
@@ -202,12 +138,18 @@ export function LoginPage({ onSuccess, onBackHome, onNavigate }: LoginPageProps)
             TaleemOS Access
           </p>
           <h2 className="mt-1 text-2xl font-bold text-ink">
-            {needsMfa ? "Two-Factor Verification" : "Sign In"}
+            {needsMfa
+              ? "Two-Factor Verification"
+              : mode === "reset"
+                ? "Reset your password"
+                : "Sign In"}
           </h2>
           <p className="mt-1 text-sm text-ink-secondary">
             {needsMfa
               ? "Privileged roles require a second factor before accessing school records."
-              : "Enter your credentials to continue to your school workspace."}
+              : mode === "reset"
+                ? "We email you a code to make sure it is you."
+                : "Enter your credentials to continue to your school workspace."}
           </p>
 
         {error ? (
@@ -231,120 +173,43 @@ export function LoginPage({ onSuccess, onBackHome, onNavigate }: LoginPageProps)
           <div className="mt-4 flex flex-wrap gap-2 text-xs">
             <button
               type="button"
-              onClick={() => setMode("signin")}
+              onClick={() => openMode("signin")}
               className={`rounded-[var(--radius-button)] px-2.5 py-1 font-medium ${mode === "signin" ? "bg-primary text-white" : "bg-surface-hover text-ink-secondary"}`}
             >
               Sign In
             </button>
-            <button
-              type="button"
-              onClick={() => setMode("invite")}
-              className={`rounded-[var(--radius-button)] px-2.5 py-1 font-medium ${mode === "invite" ? "bg-primary text-white" : "bg-surface-hover text-ink-secondary"}`}
-            >
-              Accept Staff Invite
-            </button>
             {onNavigate ? (
-              <button
-                type="button"
-                onClick={() => onNavigate("/parent-invite")}
-                className="rounded-[var(--radius-button)] bg-surface-hover px-2.5 py-1 font-medium text-ink-secondary"
-              >
-                Accept Parent Invite
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => onNavigate("/staff-invite")}
+                  className="rounded-[var(--radius-button)] bg-surface-hover px-2.5 py-1 font-medium text-ink-secondary"
+                >
+                  Accept Staff Invite
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigate("/parent-invite")}
+                  className="rounded-[var(--radius-button)] bg-surface-hover px-2.5 py-1 font-medium text-ink-secondary"
+                >
+                  Accept Parent Invite
+                </button>
+              </>
             ) : null}
-            <button
-              type="button"
-              onClick={() => setMode("reset")}
-              className={`rounded-[var(--radius-button)] px-2.5 py-1 font-medium ${mode === "reset" ? "bg-primary text-white" : "bg-surface-hover text-ink-secondary"}`}
-            >
-              Reset Password
-            </button>
           </div>
         ) : null}
 
-        {!needsMfa && mode === "invite" ? (
-          <form onSubmit={(e) => void handleRedeemInvite(e)} className="mt-6 space-y-4">
-            <div>
-              <label htmlFor="invite-token" className="block text-sm font-medium text-ink-secondary">
-                Staff Invitation Token
-              </label>
-              <input
-                id="invite-token"
-                type="text"
-                required
-                value={inviteToken}
-                onChange={(e) => setInviteToken(e.target.value)}
-                className="mt-1 w-full rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label htmlFor="invite-password" className="block text-sm font-medium text-ink-secondary">
-                Set Password (min 8 characters)
-              </label>
-              <input
-                id="invite-password"
-                type="password"
-                minLength={8}
-                required
-                value={invitePassword}
-                onChange={(e) => setInvitePassword(e.target.value)}
-                className="mt-1 w-full rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm"
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={submitting}
-              className="w-full rounded-[var(--radius-button)] bg-primary px-4 py-2.5 text-sm font-semibold text-white"
-            >
-              {submitting ? "Activating..." : "Activate Staff Account"}
-            </button>
-          </form>
-        ) : !needsMfa && mode === "reset" ? (
-          <div className="mt-6 space-y-4">
-            <form onSubmit={(e) => void handleResetRequest(e)} className="space-y-3">
-              <input
-                type="text"
-                required
-                placeholder="Email or phone"
-                value={resetIdentifier}
-                onChange={(e) => setResetIdentifier(e.target.value)}
-                className="w-full rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm"
-              />
-              <button
-                type="submit"
-                disabled={submitting}
-                className="w-full rounded-[var(--radius-input)] border border-edge px-4 py-2 text-sm font-semibold text-ink"
-              >
-                Request Reset Token
-              </button>
-            </form>
-            <form onSubmit={(e) => void handleResetConfirm(e)} className="space-y-3 border-t border-edge pt-4">
-              <input
-                type="text"
-                required
-                placeholder="Reset token"
-                value={resetToken}
-                onChange={(e) => setResetToken(e.target.value)}
-                className="w-full rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm"
-              />
-              <input
-                type="password"
-                minLength={8}
-                required
-                placeholder="New password (min 8 chars)"
-                value={resetNewPassword}
-                onChange={(e) => setResetNewPassword(e.target.value)}
-                className="w-full rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm"
-              />
-              <button
-                type="submit"
-                disabled={submitting}
-                className="w-full rounded-[var(--radius-button)] bg-primary px-4 py-2.5 text-sm font-semibold text-white"
-              >
-                Confirm New Password
-              </button>
-            </form>
-          </div>
+        {!needsMfa && mode === "reset" ? (
+          <ForgotPasswordForm
+            initialEmail={identifier.includes("@") ? identifier.trim() : ""}
+            onCancel={() => openMode("signin")}
+            onDone={(email) => {
+              openMode("signin");
+              setIdentifier(email);
+              setPassword("");
+              setInfo("Password changed. Sign in with your new password.");
+            }}
+          />
         ) : !needsMfa ? (
           <form onSubmit={(e) => void handleLoginSubmit(e)} className="mt-6 space-y-4">
             <div>
@@ -358,7 +223,7 @@ export function LoginPage({ onSuccess, onBackHome, onNavigate }: LoginPageProps)
                 autoComplete="username"
                 value={identifier}
                 onChange={(e) => setIdentifier(e.target.value)}
-                placeholder="multi.staff@example.test"
+                placeholder="you@example.com"
                 className="mt-1 w-full rounded-[var(--radius-input)] border border-edge px-3 py-2 text-sm focus:border-sage focus:outline-none focus:ring-2 focus:ring-sage/20"
               />
             </div>
@@ -382,6 +247,13 @@ export function LoginPage({ onSuccess, onBackHome, onNavigate }: LoginPageProps)
               className="w-full rounded-[var(--radius-button)] bg-primary px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-primary-hover focus:outline-none focus:ring-2 focus:ring-sage disabled:opacity-50"
             >
               {submitting ? "Signing in..." : "Sign In"}
+            </button>
+            <button
+              type="button"
+              onClick={() => openMode("reset")}
+              className="text-sm font-medium text-primary hover:underline"
+            >
+              Forgot password?
             </button>
           </form>
         ) : needsEnrollment ? (
@@ -433,15 +305,6 @@ export function LoginPage({ onSuccess, onBackHome, onNavigate }: LoginPageProps)
               </button>
             ))}
           </nav>
-        ) : null}
-
-        {import.meta.env.DEV ? (
-          <aside className="mt-6 rounded-[var(--radius-button)] border border-edge bg-surface-secondary p-3 text-xs text-ink-secondary">
-            <p className="font-semibold text-ink-secondary">Local Dev Fixtures (Seeded):</p>
-            <p className="mt-1">Multi-school teacher: <code>multi.staff@example.test</code></p>
-            <p>Owner (two-factor): <code>owner.a@example.test</code></p>
-            <p>Password: <code>TaleemOS!Dev123</code></p>
-          </aside>
         ) : null}
         </div>
       </section>

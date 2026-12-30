@@ -117,16 +117,32 @@ class StaffInvitationSummary(BaseModel):
 
 class StaffInvitationCreateResponse(BaseModel):
     invitation: StaffInvitationSummary
-    invite_token: str
+    email_sent: bool
+    # Only when the email could not be sent, so the link can be passed on by hand.
+    invite_url: str | None = None
 
 
-class StaffInvitationRedeemRequest(BaseModel):
+class StaffInvitationTokenRequest(BaseModel):
+    token: str = Field(min_length=10, max_length=256)
+
+
+class StaffInvitationPreview(BaseModel):
+    """What the invited person sees before choosing a password."""
+
+    school_name: str
+    full_name: str
+    role_name: str
+    login_identifier: str
+    # True: they prove the account is theirs with its current password.
+    has_account: bool
+
+
+class StaffInvitationAcceptRequest(StaffInvitationTokenRequest):
     password: str = Field(min_length=8, max_length=255)
 
 
-class StaffInvitationRedeemResponse(BaseModel):
+class StaffInvitationAcceptResponse(BaseModel):
     school_id: uuid.UUID
     school_name: str
-    user_id: uuid.UUID
-    membership_id: uuid.UUID
+    login_identifier: str
     role_code: str

@@ -1,11 +1,17 @@
+import { OperationPayments } from "./operations/OperationPayments";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchMe } from "../auth/api";
+import { fetchSchoolContext } from "../rbac/api";
 import { today } from "./family/shared";
 import { DiscountPanel } from "./DiscountPanel";
 import { Field } from "./Field";
+import { FundingAccountsPanel } from "./FundingAccountsPanel";
+import { PaymentAccountsPanel } from "./PaymentAccountsPanel";
+import { PaymentVerificationPanel } from "./PaymentVerificationPanel";
 import {
   approveCashbookExpense,
+  clearPendingFeePayment,
   closeFinancePeriod,
   collectFeePayment,
   createBankSettlement,
@@ -13,20 +19,25 @@ import {
   createFeeRule,
   createOnlinePaymentIntent,
   downloadChallanPdf,
+  downloadFeeReport,
   downloadFinanceCsv,
   downloadReceiptPdf,
   getCashbookSummary,
+  importBankStatementCsv,
   listBankSettlements,
   listFeeInvoices,
   listFeePayments,
   listFeeReminders,
   listFeeRules,
+  listPaymentAccounts,
   listProviderBindings,
-  listStudents,
+  manuallyMatchBankSettlement,
   monthName,
   refundFeePayment,
   reopenFinancePeriod,
   runBilling,
+  searchFinanceStudents,
+  type BankStatementImportResult,
 } from "./api";
 
 function formatPkr(paisa: number): string {
@@ -36,6 +47,12 @@ function formatPkr(paisa: number): string {
 const ENTRY_NAMES: Record<string, string> = {
   receipt: "Fee received",
   other_income: "Other income",
+  opening_balance: "Opening balance",
+  owner_contribution: "Owner contribution",
+  owner_loan: "Owner loan",
+  transfer_in: "Transfer in",
+  transfer_out: "Transfer out",
+  salary_reversal: "Salary reversal",
   expense: "Expense",
   refund: "Refund",
 };
@@ -44,9 +61,23 @@ export function FinancePage() {
   const queryClient = useQueryClient();
   const meQuery = useQuery({ queryKey: ["auth", "me"], queryFn: fetchMe });
   const schoolId = meQuery.data?.active_school_id ?? null;
+  const userId = meQuery.data?.user_id;
 
-  const [tab, setTab] = useState<"rules" | "payments" | "cashbook">("rules");
+  const contextQuery = useQuery({
+    queryKey: ["school", schoolId, "context", userId, meQuery.data?.active_context_type],
+    queryFn: () => fetchSchoolContext(schoolId!),
+    enabled: Boolean(schoolId),
+  });
+  const permSet = new Set(contextQuery.data?.permissions ?? []);
+  const canManageSetup = permSet.has("setup.manage");
+  const canManageFundingAccounts = permSet.has("finance.accounts.manage");
+  const canAddFunds = permSet.has("finance.funds.add");
+  const canTransferFunds = permSet.has("finance.transfer");
+
+  const [tab, setTab] = useState<"rules" | "payments" | "verification" | "cashbook" | "funding" | "accounts">("rules");
   const [periodKey, setPeriodKey] = useState(() => today().slice(0, 7));
+  const [before, setBefore] = useState("");
+  const [after, setAfter] = useState("");
   const [dueDate, setDueDate] = useState(today);
   // Kept apart from the challan due date, so changing one never changes the other.
   const [ruleFrom, setRuleFrom] = useState(today);
@@ -57,9 +88,26 @@ export function FinancePage() {
   const [ruleCategory, setRuleCategory] = useState<"tuition" | "transport" | "admission" | "other">("tuition");
   const [rulePkr, setRulePkr] = useState("4000");
 
+  const [studentSearch, setStudentSearch] = useState("");
   const [payStudentId, setPayStudentId] = useState("");
+  const [selectedInvoiceIds, setSelectedInvoiceIds] = useState<string[]>([]);
   const [payReceiptNo, setPayReceiptNo] = useState("");
-  const [payMethod, setPayMethod] = useState<"cash" | "bank_transfer" | "cheque" | "online">("cash");
+  const [payMethod, setPayMethod] = useState<
+    | "cash"
+    | "bank_transfer"
+    | "bank_deposit"
+    | "jazzcash"
+    | "easypaisa"
+    | "raast"
+    | "cheque"
+    | "online"
+  >("cash");
+  const [payReference, setPayReference] = useState("");
+  const [payAccountId, setPayAccountId] = useState("");
+  const [chequeNumber, setChequeNumber] = useState("");
+  const [chequeDate, setChequeDate] = useState(today);
+  const [chequeBank, setChequeBank] = useState("");
+  const [chequeClearance, setChequeClearance] = useState<"confirmed" | "pending_clearance">("confirmed");
   const [onlineProvider, setOnlineProvider] = useState<"jazzcash" | "easypaisa" | "bank_sandbox">("jazzcash");
   const [onlineAmountPkr, setOnlineAmountPkr] = useState("1000");
 
@@ -82,19 +130,45 @@ export function FinancePage() {
   const [payPkr, setPayPkr] = useState("4000");
 
   const [cbType, setCbType] = useState<"other_income" | "expense">("expense");
+  const [refundAccounts, setRefundAccounts] = useState<Record<string, string>>({});
+  const [cbAccountId, setCbAccountId] = useState("");
   const [cbCategory, setCbCategory] = useState("utilities");
   const [cbPkr, setCbPkr] = useState("1500");
   const [cbDesc, setCbDesc] = useState("");
   const [reopenReason, setReopenReason] = useState("");
+  const [report, setReport] = useState("collections");
+  const [bankAccount, setBankAccount] = useState("");
   const [settleRef, setSettleRef] = useState("");
   const [settlePkr, setSettlePkr] = useState("4000");
+  const [csvText, setCsvText] = useState("");
+  const [csvDateCol, setCsvDateCol] = useState("date");
+  const [csvRefCol, setCsvRefCol] = useState("reference");
+  const [csvAmountCol, setCsvAmountCol] = useState("amount");
+  const [csvInRupees, setCsvInRupees] = useState(true);
+  const [csvPreview, setCsvPreview] = useState<BankStatementImportResult | null>(null);
+  const [manualMatchLineId, setManualMatchLineId] = useState<string | null>(null);
+  const [manualMatchPaymentId, setManualMatchPaymentId] = useState("");
+  const [manualMatchReason, setManualMatchReason] = useState("");
   const [banner, setBanner] = useState<string | null>(null);
 
   const studentsQuery = useQuery({
-    queryKey: ["office", "students", schoolId],
-    queryFn: () => listStudents(schoolId!),
+    queryKey: ["finance", "students", schoolId, studentSearch],
+    queryFn: () => searchFinanceStudents(schoolId!, studentSearch, 50),
     enabled: Boolean(schoolId),
   });
+
+  const paymentAccountsQuery = useQuery({
+    queryKey: ["finance", "payment-accounts", schoolId, "active"],
+    queryFn: () => listPaymentAccounts(schoolId!, true),
+    enabled: Boolean(schoolId),
+  });
+
+  const cbFundingQuery = useQuery({
+    queryKey: ["finance", "funding-accounts", schoolId, "active"],
+    queryFn: () => import("./api").then((m) => m.listFundingAccounts(schoolId!, true)),
+    enabled: Boolean(schoolId),
+  });
+  const cbFundingAccounts = cbFundingQuery.data?.accounts ?? [];
 
   const rulesQuery = useQuery({
     queryKey: ["finance", "rules", schoolId],
@@ -146,10 +220,15 @@ export function FinancePage() {
       setBanner("Fee rule saved.");
       void queryClient.invalidateQueries({ queryKey: ["finance", "rules", schoolId] });
     },
+    onError: (err) => setBanner(err instanceof Error ? err.message : "Failed to save fee rule"),
   });
 
   const billingMut = useMutation({
-    mutationFn: (dryRun: boolean) => runBilling(schoolId!, { period_key: periodKey, due_date: dueDate, dry_run: dryRun }),
+    mutationFn: (dryRun: boolean) => runBilling(schoolId!, {
+      period_key: periodKey, due_date: dueDate, dry_run: dryRun,
+      ...(before ? { reminder_days_before: Number(before) } : {}),
+      ...(after ? { reminder_days_after: Number(after) } : {}),
+    }),
     onSuccess: (res) => {
       setBanner(
         res.dry_run
@@ -167,30 +246,60 @@ export function FinancePage() {
     mutationFn: () =>
       collectFeePayment(schoolId!, {
         student_id: payStudentId,
-        receipt_number: payReceiptNo,
+        ...(payReceiptNo.trim() ? { receipt_number: payReceiptNo.trim() } : {}),
         payment_method: payMethod,
         amount_paisa: Math.round(Number(payPkr) * 100),
         payment_date: payDate,
+        ...(payReference.trim() ? { reference: payReference.trim() } : {}),
+        ...(payAccountId ? { receiving_account_id: payAccountId } : {}),
+        ...(selectedInvoiceIds.length > 0 ? { invoice_ids: selectedInvoiceIds } : {}),
+        ...(payMethod === "cheque"
+          ? {
+              cheque_number: chequeNumber.trim() || undefined,
+              cheque_date: chequeDate || undefined,
+              bank_name: chequeBank.trim() || undefined,
+              clearance_status: chequeClearance,
+            }
+          : {}),
       }),
-    onSuccess: () => {
+    onSuccess: (res) => {
       setPayReceiptNo("");
-      setBanner("Payment recorded and allocated.");
+      setPayReference("");
+      setChequeNumber("");
+      setSelectedInvoiceIds([]);
+      setBanner(
+        res.status === "pending_clearance"
+          ? `Cheque ${res.receipt_number} recorded as pending clearance.`
+          : `Payment ${res.receipt_number} recorded and allocated.`
+      );
       void queryClient.invalidateQueries({ queryKey: ["finance"] });
     },
+    onError: (err) => setBanner(err instanceof Error ? err.message : "Payment failed"),
+  });
+
+  const clearMut = useMutation({
+    mutationFn: (paymentId: string) => clearPendingFeePayment(schoolId!, paymentId),
+    onSuccess: (res) => {
+      setBanner(`Cheque ${res.receipt_number} cleared and allocated.`);
+      void queryClient.invalidateQueries({ queryKey: ["finance"] });
+    },
+    onError: (err) => setBanner(err instanceof Error ? err.message : "Cheque clearance failed"),
   });
 
   const refundMut = useMutation({
     mutationFn: (paymentId: string) =>
-      refundFeePayment(schoolId!, paymentId, { refund_date: today(), reason: "Office reversal" }),
+      refundFeePayment(schoolId!, paymentId, { refund_date: today(), reason: "Office reversal", financial_account_id: refundAccounts[paymentId] || undefined }),
     onSuccess: () => {
       setBanner("Payment reversed and refund entry posted.");
       void queryClient.invalidateQueries({ queryKey: ["finance"] });
     },
+    onError: (err) => setBanner(err instanceof Error ? err.message : "Refund failed"),
   });
 
   const cashbookMut = useMutation({
     mutationFn: () =>
       createCashbookEntry(schoolId!, {
+        financial_account_id: cbAccountId,
         entry_date: cbDate,
         entry_type: cbType,
         category: cbCategory,
@@ -206,6 +315,7 @@ export function FinancePage() {
           : `${what} is recorded in ${monthName(entry.entry_date.slice(0, 7))}.`
       );
       void queryClient.invalidateQueries({ queryKey: ["finance", "cashbook", schoolId] });
+      void queryClient.invalidateQueries({ queryKey: ["finance", "funding-accounts", schoolId] });
     },
     onError: (err) => setBanner(err instanceof Error ? err.message : "The entry was not recorded"),
   });
@@ -226,6 +336,7 @@ export function FinancePage() {
   const settleMut = useMutation({
     mutationFn: () =>
       createBankSettlement(schoolId!, {
+        receiving_account_id: bankAccount || undefined,
         settlement_date: today(),
         reference: settleRef,
         amount_paisa: Math.round(Number(settlePkr) * 100),
@@ -235,6 +346,47 @@ export function FinancePage() {
       setBanner(`Settlement line recorded (${line.match_status}).`);
       void queryClient.invalidateQueries({ queryKey: ["finance", "settlements", schoolId] });
     },
+  });
+
+  const csvImportMut = useMutation({
+    mutationFn: (dryRun: boolean) =>
+      importBankStatementCsv(schoolId!, {
+        receiving_account_id: bankAccount || undefined,
+        csv_text: csvText,
+        date_col: csvDateCol.trim() || "date",
+        ref_col: csvRefCol.trim() || "reference",
+        amount_col: csvAmountCol.trim() || "amount",
+        amount_in_rupees: csvInRupees,
+        dry_run: dryRun,
+      }),
+    onSuccess: (res) => {
+      setCsvPreview(res);
+      if (!res.dry_run) {
+        setBanner(
+          `Imported ${res.imported_count} settlement row(s): ${res.matched_count} matched, ${res.unmatched_count} unmatched, ${res.duplicate_count} duplicate(s) skipped.`
+        );
+        void queryClient.invalidateQueries({ queryKey: ["finance", "settlements", schoolId] });
+      }
+    },
+    onError: (err) => setBanner(err instanceof Error ? err.message : "CSV import failed"),
+  });
+
+  const manualMatchMut = useMutation({
+    mutationFn: () =>
+      manuallyMatchBankSettlement(
+        schoolId!,
+        manualMatchLineId!,
+        manualMatchPaymentId,
+        manualMatchReason.trim() || undefined
+      ),
+    onSuccess: (line) => {
+      setManualMatchLineId(null);
+      setManualMatchPaymentId("");
+      setManualMatchReason("");
+      setBanner(`Settlement ${line.reference} matched manually.`);
+      void queryClient.invalidateQueries({ queryKey: ["finance", "settlements", schoolId] });
+    },
+    onError: (err) => setBanner(err instanceof Error ? err.message : "Manual match failed"),
   });
 
   const closePeriodMut = useMutation({
@@ -272,8 +424,8 @@ export function FinancePage() {
             Fee rules, monthly challans, payments, cashbook and closing the month.
           </p>
         </div>
-        <div className="flex gap-2">
-          {(["rules", "payments", "cashbook"] as const).map((key) => (
+        <div className="flex flex-wrap gap-2">
+          {(["rules", "payments", "verification", "cashbook", "funding", "accounts"] as const).map((key) => (
             <button
               key={key}
               type="button"
@@ -286,7 +438,13 @@ export function FinancePage() {
                 ? "Fee Rules & Challans"
                 : key === "payments"
                   ? "Payments & Receipts"
-                  : "Cashbook & Close"}
+                  : key === "verification"
+                    ? "Payment Verification"
+                    : key === "cashbook"
+                      ? "Cashbook & Close"
+                      : key === "funding"
+                        ? "Funding & Balances"
+                        : "Payment Methods"}
             </button>
           ))}
         </div>
@@ -381,6 +539,14 @@ export function FinancePage() {
                   className="font-normal text-ink rounded-[var(--radius-input)] border border-edge px-3 py-1.5 text-sm"
                 />
               </Field>
+              <Field label="Reminder days before due date" hint="Optional, 0 for the due date">
+                <input type="number" min="0" max="90" placeholder="Off" value={before} onChange={(e) => setBefore(e.target.value)}
+                  className="rounded border border-edge px-3 py-1.5 text-sm" />
+              </Field>
+              <Field label="Reminder days after due date" hint="Optional, only for unpaid balances">
+                <input type="number" min="1" max="90" placeholder="Off" value={after} onChange={(e) => setAfter(e.target.value)}
+                  className="rounded border border-edge px-3 py-1.5 text-sm" />
+              </Field>
               <div className="flex w-full gap-2">
               <button
                 type="button"
@@ -434,40 +600,152 @@ export function FinancePage() {
           <section className="space-y-4 rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm">
             <h2 className="text-base font-semibold text-ink">Collect Manual Payment</h2>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <Field label="Search student" className="sm:col-span-2">
+                <input
+                  value={studentSearch}
+                  onChange={(e) => setStudentSearch(e.target.value)}
+                  placeholder="Type name or admission no..."
+                  className="w-full rounded-[var(--radius-input)] border border-edge px-3 py-1.5 text-sm font-normal text-ink"
+                />
+              </Field>
               <Field label="Student" className="sm:col-span-2">
                 <select
                   value={payStudentId}
-                  onChange={(e) => setPayStudentId(e.target.value)}
+                  onChange={(e) => {
+                    setPayStudentId(e.target.value);
+                    setSelectedInvoiceIds([]);
+                  }}
                   className="w-full font-normal text-ink rounded-[var(--radius-input)] border border-edge px-3 py-1.5 text-sm"
                 >
                   <option value="">Select student...</option>
-                  {(studentsQuery.data?.items ?? []).map((st) => (
+                  {(studentsQuery.data ?? []).map((st) => (
                     <option key={st.id} value={st.id}>
-                      {st.full_name} ({st.admission_no})
+                      {st.full_name} ({st.admission_no}){st.section_name ? ` • ${st.section_name}` : ""}
                     </option>
                   ))}
                 </select>
               </Field>
+              {payStudentId ? (
+                <div className="sm:col-span-2 rounded border border-edge bg-surface-secondary p-2.5 text-xs space-y-1">
+                  <div className="font-semibold text-ink-secondary">
+                    Allocate to specific challans (leave unchecked for oldest-due-first)
+                  </div>
+                  {(invoicesQuery.data ?? [])
+                    .filter(
+                      (inv) =>
+                        inv.student_id === payStudentId &&
+                        inv.status !== "void" &&
+                        inv.paid_paisa < inv.net_amount_paisa
+                    )
+                    .map((inv) => (
+                      <label key={inv.id} className="flex items-center gap-2 text-ink">
+                        <input
+                          type="checkbox"
+                          checked={selectedInvoiceIds.includes(inv.id)}
+                          onChange={(e) =>
+                            setSelectedInvoiceIds((prev) =>
+                              e.target.checked
+                                ? [...prev, inv.id]
+                                : prev.filter((id) => id !== inv.id)
+                            )
+                          }
+                        />
+                        <span>
+                          {inv.invoice_number} ({inv.period_key}) — Due:{" "}
+                          {formatPkr(inv.net_amount_paisa - inv.paid_paisa)}
+                        </span>
+                      </label>
+                    ))}
+                </div>
+              ) : null}
               <Field label="Receipt number">
                 <input
                   value={payReceiptNo}
                   onChange={(e) => setPayReceiptNo(e.target.value)}
-                  placeholder="For example: RCP-001"
+                  placeholder="Leave blank for AUTO"
                   className="w-full font-normal text-ink rounded-[var(--radius-input)] border border-edge px-3 py-1.5 text-sm"
                 />
               </Field>
               <Field label="Paid by">
                 <select
                   value={payMethod}
-                  onChange={(e) => setPayMethod(e.target.value as typeof payMethod)}
+                  onChange={(e) => { setPayMethod(e.target.value as typeof payMethod); setPayReference(""); setPayAccountId(""); }}
                   className="w-full font-normal text-ink rounded-[var(--radius-input)] border border-edge px-3 py-1.5 text-sm"
                 >
                   <option value="cash">Cash</option>
                   <option value="bank_transfer">Bank Transfer</option>
+                  <option value="bank_deposit">Physical Bank Deposit</option>
+                  <option value="jazzcash">JazzCash</option>
+                  <option value="easypaisa">Easypaisa</option>
+                  <option value="raast">Raast</option>
                   <option value="cheque">Cheque</option>
                   <option value="online">Online</option>
                 </select>
               </Field>
+              {payMethod !== "cash" && payMethod !== "cheque" ? (
+                <Field label="Receiving account">
+                  <select
+                    value={payAccountId}
+                    onChange={(e) => setPayAccountId(e.target.value)}
+                    className="w-full rounded-[var(--radius-input)] border border-edge px-3 py-1.5 text-sm font-normal text-ink"
+                  >
+                    <option value="">Optional...</option>
+                    {(paymentAccountsQuery.data ?? []).map((acc) => (
+                      <option key={acc.id} value={acc.id}>
+                        {acc.label} ({acc.account_title})
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              ) : null}
+              {payMethod !== "cash" ? (
+                <Field label={payMethod === "cheque" ? "Reference or cheque number required" : "Transaction reference *"}>
+                  <input
+                    value={payReference}
+                    onChange={(e) => setPayReference(e.target.value)}
+                    placeholder="Bank / Wallet TID"
+                    className="w-full rounded-[var(--radius-input)] border border-edge px-3 py-1.5 text-sm font-normal text-ink"
+                  />
+                </Field>
+              ) : null}
+              {payMethod === "cheque" ? (
+                <>
+                  <Field label="Cheque number">
+                    <input
+                      value={chequeNumber}
+                      onChange={(e) => setChequeNumber(e.target.value)}
+                      placeholder="Cheque #"
+                      className="w-full rounded-[var(--radius-input)] border border-edge px-3 py-1.5 text-sm font-normal text-ink"
+                    />
+                  </Field>
+                  <Field label="Cheque bank">
+                    <input
+                      value={chequeBank}
+                      onChange={(e) => setChequeBank(e.target.value)}
+                      placeholder="Bank name"
+                      className="w-full rounded-[var(--radius-input)] border border-edge px-3 py-1.5 text-sm font-normal text-ink"
+                    />
+                  </Field>
+                  <Field label="Cheque date">
+                    <input
+                      type="date"
+                      value={chequeDate}
+                      onChange={(e) => setChequeDate(e.target.value)}
+                      className="w-full rounded-[var(--radius-input)] border border-edge px-3 py-1.5 text-sm font-normal text-ink"
+                    />
+                  </Field>
+                  <Field label="Clearance">
+                    <select
+                      value={chequeClearance}
+                      onChange={(e) => setChequeClearance(e.target.value as typeof chequeClearance)}
+                      className="w-full rounded-[var(--radius-input)] border border-edge px-3 py-1.5 text-sm font-normal text-ink"
+                    >
+                      <option value="confirmed">Cleared / Confirmed</option>
+                      <option value="pending_clearance">Pending Clearance</option>
+                    </select>
+                  </Field>
+                </>
+              ) : null}
               <Field label="Amount received (PKR)">
                 <input
                   value={payPkr}
@@ -487,11 +765,11 @@ export function FinancePage() {
               </Field>
               <button
                 type="button"
-                disabled={!payStudentId || !payReceiptNo || paymentMut.isPending}
+                disabled={!payStudentId || Number(payPkr) <= 0 || paymentMut.isPending || (payMethod !== "cash" && !payReference.trim() && !(payMethod === "cheque" && chequeNumber.trim()))}
                 onClick={() => paymentMut.mutate()}
                 className="self-end rounded-[var(--radius-button)] bg-primary px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50"
               >
-                Record & Allocate
+                {paymentMut.isPending ? "Recording..." : "Record & Allocate"}
               </button>
             </div>
           </section>
@@ -506,7 +784,8 @@ export function FinancePage() {
                       {p.receipt_number} • {formatPkr(p.amount_paisa)} ({p.status})
                     </div>
                     <div className="text-ink-secondary">
-                      {p.payment_date} • {p.payment_method} • {p.allocations.length} allocation(s)
+                      {p.payment_date} • {p.payment_method}
+                      {p.reference ? ` • Ref: ${p.reference}` : ""} • {p.allocations.length} allocation(s)
                     </div>
                   </div>
                   <div className="flex gap-1.5">
@@ -517,14 +796,36 @@ export function FinancePage() {
                     >
                       Receipt PDF
                     </button>
-                    {p.status === "confirmed" ? (
+                    {p.status === "pending_clearance" ? (
                       <button
                         type="button"
-                        onClick={() => refundMut.mutate(p.id)}
+                        disabled={clearMut.isPending}
+                        onClick={() => clearMut.mutate(p.id)}
+                        className="rounded bg-primary px-2 py-1 font-medium text-white disabled:opacity-50"
+                      >
+                        Clear Cheque
+                      </button>
+                    ) : null}
+                    {p.status === "confirmed" ? (
+                      <>
+                      <select aria-label={`Refund account for ${p.receipt_number}`} value={refundAccounts[p.id] ?? ""}
+                        onChange={(e) => setRefundAccounts({ ...refundAccounts, [p.id]: e.target.value })} className="rounded border border-edge p-1">
+                        <option value="">Original funding account</option>
+                        {cbFundingAccounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+                      </select>
+                      <button
+                        type="button"
+                        disabled={refundMut.isPending}
+                        onClick={() => {
+                          if (window.confirm(`Reverse payment ${p.receipt_number}?`)) {
+                            refundMut.mutate(p.id);
+                          }
+                        }}
                         className="rounded border border-status-error bg-[var(--error-bg)] px-2 py-1 font-medium text-status-error-text"
                       >
                         Refund
                       </button>
+                      </>
                     ) : null}
                   </div>
                 </div>
@@ -534,8 +835,31 @@ export function FinancePage() {
         </div>
       ) : null}
 
+      {tab === "verification" ? (
+        <PaymentVerificationPanel schoolId={schoolId} onBanner={(msg) => setBanner(msg)} />
+      ) : null}
+
+      {tab === "accounts" ? (
+        <PaymentAccountsPanel
+          schoolId={schoolId}
+          canManage={canManageSetup}
+          onBanner={(msg) => setBanner(msg)}
+        />
+      ) : null}
+
+      {tab === "funding" ? (
+        <FundingAccountsPanel
+          schoolId={schoolId}
+          canManageAccounts={canManageFundingAccounts}
+          canAddFunds={canAddFunds}
+          canTransfer={canTransferFunds}
+          onBanner={(msg) => setBanner(msg)}
+        />
+      ) : null}
+
       {tab === "cashbook" ? (
         <div className="space-y-6">
+          {permSet.has("fees.collect") && <OperationPayments schoolId={schoolId} />}
           <section className="rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="text-base font-semibold text-ink">Cashbook: {monthName(periodKey)}
@@ -566,14 +890,71 @@ export function FinancePage() {
                 </button>
               </div>
             </div>
+            <div className="flex flex-wrap items-end gap-3">
+              <Field label="Monthly fee report">
+                <select className="rounded border border-edge p-2 text-sm" value={report}
+                  onChange={(e) => setReport(e.target.value)}>
+                  <option value="collections">Daily receipts by payment method</option>
+                  <option value="accountants">Collections by accountant</option>
+                  <option value="verification">Payment verification</option>
+                  <option value="ledger">Student fee ledger</option>
+                  <option value="outstanding">Outstanding by class</option>
+                  <option value="overdue">Overdue invoices</option>
+                  <option value="reconciliation">Bank reconciliation</option>
+                </select>
+              </Field>
+              {(["pdf", "csv"] as const).map((fmt) => (
+                <button key={fmt} type="button" className="rounded border border-edge px-3 py-2 text-sm"
+                  disabled={!periodKey} onClick={() => void downloadFeeReport(schoolId, periodKey, report, fmt)
+                    .catch(() => setBanner("Unable to download the report. Check your school-wide reporting access."))}>
+                  Download {fmt.toUpperCase()}
+                </button>
+              ))}
+            </div>
             {cashbookQuery.data ? (
-              <div className="mt-3 grid grid-cols-2 gap-3 text-xs sm:grid-cols-6">
-                <div className="rounded bg-surface-secondary p-2.5">From earlier months: <strong className="block">{formatPkr(cashbookQuery.data.opening_balance_paisa)}</strong></div>
-                <div className="rounded bg-surface-secondary p-2.5">Fees received: <strong className="block">{formatPkr(cashbookQuery.data.total_receipts_paisa)}</strong></div>
-                <div className="rounded bg-surface-secondary p-2.5">Other income: <strong className="block">{formatPkr(cashbookQuery.data.total_other_income_paisa)}</strong></div>
-                <div className="rounded bg-surface-secondary p-2.5">Expenses and salaries: <strong className="block">− {formatPkr(cashbookQuery.data.total_expenses_paisa)}</strong></div>
-                <div className="rounded bg-surface-secondary p-2.5">Refunds: <strong className="block">− {formatPkr(cashbookQuery.data.total_refunds_paisa)}</strong></div>
-                <div className="rounded bg-[var(--success-bg)] p-2.5 text-[var(--success-text)]">Balance left: <strong className="block">{formatPkr(cashbookQuery.data.closing_balance_paisa)}</strong></div>
+              <div className="mt-3 space-y-2">
+                <div className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-5">
+                  <div className="rounded bg-surface-secondary p-2.5">From earlier months: <strong className="block">{formatPkr(cashbookQuery.data.opening_balance_paisa)}</strong></div>
+                  <div className="rounded bg-surface-secondary p-2.5">Fees received: <strong className="block">{formatPkr(cashbookQuery.data.total_receipts_paisa)}</strong></div>
+                  <div className="rounded bg-surface-secondary p-2.5">Other income: <strong className="block">{formatPkr(cashbookQuery.data.total_other_income_paisa)}</strong></div>
+                  <div className="rounded bg-surface-secondary p-2.5">Contributions &amp; opening: <strong className="block">{formatPkr(cashbookQuery.data.total_contributions_paisa ?? 0)}</strong></div>
+                  <div className="rounded bg-surface-secondary p-2.5">
+                    Expenses and salaries:{" "}
+                    <strong className="block">− {formatPkr(cashbookQuery.data.total_expenses_paisa)}</strong>
+                    <span className="text-[11px] text-ink-secondary">
+                      Net salaries {formatPkr(cashbookQuery.data.total_salaries_paid_paisa ?? 0)} • Other{" "}
+                      {formatPkr(cashbookQuery.data.total_other_expenses_paisa ?? 0)}
+                    </span>
+                  </div>
+                  <div className="rounded bg-surface-secondary p-2.5">Refunds: <strong className="block">− {formatPkr(cashbookQuery.data.total_refunds_paisa)}</strong></div>
+                  <div
+                    className={`rounded p-2.5 ${
+                      cashbookQuery.data.closing_balance_paisa < 0
+                        ? "bg-[var(--error-bg)] text-status-error-text"
+                        : "bg-[var(--success-bg)] text-[var(--success-text)]"
+                    }`}
+                  >
+                    Balance left: <strong className="block">{formatPkr(cashbookQuery.data.closing_balance_paisa)}</strong>
+                  </div>
+                  <div className="rounded bg-status-info-bg p-2.5 text-status-info-text">
+                    Outstanding salaries: <strong className="block">{formatPkr(cashbookQuery.data.outstanding_salaries_paisa ?? 0)}</strong>
+                  </div>
+                  <div
+                    className={`rounded p-2.5 ${
+                      (cashbookQuery.data.projected_balance_after_salaries_paisa ?? cashbookQuery.data.closing_balance_paisa) < 0
+                        ? "bg-status-warning-bg text-status-warning-text"
+                        : "bg-surface-secondary"
+                    }`}
+                  >
+                    Projected after salaries:{" "}
+                    <strong className="block">
+                      {formatPkr(
+                        cashbookQuery.data.projected_balance_after_salaries_paisa ??
+                          cashbookQuery.data.closing_balance_paisa
+                      )}
+                    </strong>
+                  </div>
+                </div>
               </div>
             ) : null}
             {cashbookQuery.data && cashbookQuery.data.pending_expenses_paisa > 0 ? (
@@ -584,10 +965,23 @@ export function FinancePage() {
             ) : null}
 
             <p className="mt-4 text-xs text-ink-secondary">
-              Add other spending or income here. Fees and refunds are added by themselves, and so are salaries when you post
-              Payroll.
+              Add other spending or income here. Fees and refunds are added by themselves, and salary entries appear when you record payments.
             </p>
             <div className="mt-2 flex flex-wrap items-end gap-2">
+              <Field label="Funding account">
+                <select
+                  value={cbAccountId}
+                  onChange={(e) => setCbAccountId(e.target.value)}
+                  className="w-full font-normal text-ink rounded border border-edge px-2 py-1 text-sm"
+                >
+                  <option value="">Select account...</option>
+                  {cbFundingAccounts.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name} ({formatPkr(a.available_balance_paisa)})
+                    </option>
+                  ))}
+                </select>
+              </Field>
               <Field label="Entry type">
                 <select
                   value={cbType}
@@ -633,7 +1027,7 @@ export function FinancePage() {
               </Field>
               <button
                 type="button"
-                disabled={!(Number(cbPkr) > 0) || cbCategory.trim().length < 2 || !cbDate || cashbookMut.isPending}
+                disabled={!cbAccountId || !(Number(cbPkr) > 0) || cbCategory.trim().length < 2 || !cbDate || cashbookMut.isPending}
                 onClick={() => cashbookMut.mutate()}
                 className="rounded bg-primary px-3 py-1 text-sm text-white disabled:opacity-50"
               >
@@ -651,7 +1045,7 @@ export function FinancePage() {
                   </span>
                   <div className="flex items-center gap-2">
                     <span className="whitespace-nowrap font-semibold">
-                      {e.entry_type === "expense" || e.entry_type === "refund" ? "− " : "+ "}
+                      {e.entry_type === "expense" || e.entry_type === "refund" || e.entry_type === "transfer_out" ? "− " : "+ "}
                       {formatPkr(e.amount_paisa)}
                     </span>
                     {e.status === "pending_approval" ? (
@@ -673,6 +1067,13 @@ export function FinancePage() {
           <section className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             <div className="space-y-3 rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm">
               <h3 className="text-sm font-semibold text-ink">Bank Settlement Reconciliation</h3>
+              <Field label="Receiving account for manual entries and CSV imports">
+                <select value={bankAccount} className="w-full rounded border border-edge p-2 text-sm"
+                  onChange={(e) => { setBankAccount(e.target.value); setCsvPreview(null); }}>
+                  <option value="">Unspecified account</option>
+                  {(paymentAccountsQuery.data ?? []).map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}
+                </select>
+              </Field>
               <div className="flex flex-wrap items-end gap-2">
                 <Field label="Bank reference" className="flex-1">
                   <input
@@ -700,11 +1101,143 @@ export function FinancePage() {
                 </button>
               </div>
               {(settlementsQuery.data ?? []).map((st) => (
-                <div key={st.id} className="flex justify-between rounded bg-surface-secondary px-3 py-1.5 text-xs">
-                  <span>{st.settlement_date} • {st.reference}</span>
-                  <span className="font-semibold">{formatPkr(st.amount_paisa)} ({st.match_status})</span>
+                <div key={st.id} className="space-y-1.5 rounded bg-surface-secondary px-3 py-1.5 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span>{st.settlement_date} • {st.reference}{st.receipt_numbers?.length ? " • " + st.receipt_numbers.join(", ") : ""}</span>
+                    <div className="flex items-center gap-2">
+                      <span className="font-semibold">{formatPkr(st.amount_paisa)} ({st.match_status})</span>
+                      {st.match_status !== "matched" ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setManualMatchLineId(manualMatchLineId === st.id ? null : st.id);
+                            setManualMatchPaymentId("");
+                          }}
+                          className="rounded border border-edge bg-white px-2 py-0.5 font-medium text-ink"
+                        >
+                          Manual Match
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+                  {manualMatchLineId === st.id ? (
+                    <div className="space-y-1.5 pt-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <select
+                          value={manualMatchPaymentId}
+                          onChange={(e) => setManualMatchPaymentId(e.target.value)}
+                          className="flex-1 rounded border border-edge bg-white px-2 py-1 text-xs text-ink"
+                        >
+                          <option value="">Select confirmed payment...</option>
+                          {(paymentsQuery.data ?? [])
+                            .filter((p) => p.status === "confirmed")
+                            .map((p) => (
+                              <option key={p.id} value={p.id}>
+                                {p.receipt_number} • {formatPkr(p.amount_paisa)} • {p.payment_date}
+                                {p.reference ? ` (${p.reference})` : ""}
+                              </option>
+                            ))}
+                        </select>
+                        <button
+                          type="button"
+                          disabled={!manualMatchPaymentId || manualMatchMut.isPending}
+                          onClick={() => manualMatchMut.mutate()}
+                          className="rounded bg-primary px-2.5 py-1 text-white disabled:opacity-50"
+                        >
+                          Confirm
+                        </button>
+                      </div>
+                      <input
+                        value={manualMatchReason}
+                        onChange={(e) => setManualMatchReason(e.target.value)}
+                        placeholder="Exception reason (required only if amounts differ)"
+                        className="w-full rounded border border-edge bg-white px-2 py-1 text-xs text-ink"
+                      />
+                    </div>
+                  ) : null}
                 </div>
               ))}
+
+              <div className="border-t border-edge pt-3 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-ink-secondary">Import Bank Statement CSV</span>
+                  <input
+                    type="file"
+                    accept=".csv,text/csv"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (!f) return;
+                      void f.text().then((txt) => {
+                        setCsvText(txt);
+                        setCsvPreview(null);
+                      });
+                    }}
+                    className="text-xs text-ink-secondary"
+                  />
+                </div>
+                <textarea
+                  rows={3}
+                  value={csvText}
+                  onChange={(e) => {
+                    setCsvText(e.target.value);
+                    setCsvPreview(null);
+                  }}
+                  placeholder="date,reference,amount&#10;2026-12-28,HBL-001,5000"
+                  className="w-full rounded border border-edge px-2 py-1.5 font-mono text-xs text-ink"
+                />
+                <div className="grid grid-cols-3 gap-2">
+                  <Field label="Date column">
+                    <input value={csvDateCol} onChange={(e) => setCsvDateCol(e.target.value)} className="w-full rounded border border-edge px-2 py-1 text-xs font-normal text-ink" />
+                  </Field>
+                  <Field label="Reference column">
+                    <input value={csvRefCol} onChange={(e) => setCsvRefCol(e.target.value)} className="w-full rounded border border-edge px-2 py-1 text-xs font-normal text-ink" />
+                  </Field>
+                  <Field label="Amount column">
+                    <input value={csvAmountCol} onChange={(e) => setCsvAmountCol(e.target.value)} className="w-full rounded border border-edge px-2 py-1 text-xs font-normal text-ink" />
+                  </Field>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="flex items-center gap-1.5 text-xs text-ink-secondary">
+                    <input type="checkbox" checked={csvInRupees} onChange={(e) => setCsvInRupees(e.target.checked)} />
+                    Amounts in PKR
+                  </label>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      disabled={!csvText.trim() || csvImportMut.isPending}
+                      onClick={() => csvImportMut.mutate(true)}
+                      className="rounded border border-edge bg-white px-2.5 py-1 text-xs font-medium text-ink disabled:opacity-50"
+                    >
+                      Preview CSV
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!csvText.trim() || csvImportMut.isPending}
+                      onClick={() => csvImportMut.mutate(false)}
+                      className="rounded bg-primary px-2.5 py-1 text-xs font-medium text-white disabled:opacity-50"
+                    >
+                      Import Statement
+                    </button>
+                  </div>
+                </div>
+                {csvPreview ? (
+                  <div className="rounded border border-edge bg-surface-secondary p-2.5 text-xs space-y-1.5">
+                    <div className="font-semibold text-ink">
+                      {csvPreview.dry_run ? "Preview" : "Imported"}: {csvPreview.total_rows} rows • {csvPreview.matched_count} matched • {csvPreview.unmatched_count} unmatched • {csvPreview.duplicate_count} duplicate(s)
+                    </div>
+                    <div className="max-h-36 overflow-y-auto space-y-1">
+                      {csvPreview.rows.map((r) => (
+                        <div key={r.row_number} className="flex justify-between gap-2 border-b border-edge/50 pb-0.5">
+                          <span className="truncate">#{r.row_number} {r.settlement_date} • {r.reference}</span>
+                          <span className="whitespace-nowrap">
+                            {formatPkr(r.amount_paisa)} ({r.status}{r.matched_receipt_number ? ` → ${r.matched_receipt_number}` : ""})
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+              </div>
             </div>
 
             <div className="space-y-3 rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm">

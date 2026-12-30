@@ -97,7 +97,7 @@ export function upsertSetupCalendar(
 
 export function updateSchoolSetting(
   schoolId: string,
-  key: "attendance_policy" | "locale_policy" | "grading_policy" | "fee_policy",
+  key: "attendance_policy" | "locale_policy" | "grading_policy" | "fee_policy" | "lesson_plan_policy",
   payload: SchoolSettingUpdateRequest
 ): Promise<SchoolSettingResponse> {
   return apiRequest<SchoolSettingResponse>(`/schools/${schoolId}/settings/${key}`, {

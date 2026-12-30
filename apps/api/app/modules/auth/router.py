@@ -1,16 +1,24 @@
 import secrets
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
-from sqlalchemy import delete, select, update
-from sqlalchemy.ext.asyncio import AsyncSession
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, status
+from sqlalchemy import delete, or_, select, update
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.core.config import Settings
 from app.modules.auth.models import (
     ContactVerification,
     MfaRecoveryCode,
     PasswordResetToken,
     UserSession,
+)
+from app.modules.auth.otp import (
+    CODE_TTL,
+    PURPOSE_PASSWORD_RESET,
+    RESEND_COOLDOWN,
+    consume_code,
+    issue_code,
 )
 from app.modules.auth.schemas import (
     ContextSwitchRequest,
@@ -22,6 +30,8 @@ from app.modules.auth.schemas import (
     PasswordResetConfirmRequest,
     PasswordResetRequest,
     PasswordResetResponse,
+    PasswordResetVerifyRequest,
+    PasswordResetVerifyResponse,
     SchoolMembershipSummary,
     SessionCreateRequest,
     SessionResponse,
@@ -54,9 +64,12 @@ from app.modules.auth.service import (
     set_session_cookies,
     verify_csrf_token,
 )
+from app.modules.registration.delivery import send_message, verification_mode
 from app.modules.tenancy.models import Membership, Role, RoleGrant, School, User
 
 router = APIRouter(tags=["auth"])
+
+RESET_TOKEN_TTL = timedelta(minutes=10)
 
 
 async def _require_session(
@@ -491,16 +504,20 @@ async def get_me(
         membership_pairs = rows.all()
         membership_ids = [m.id for m, _ in membership_pairs]
 
-        roles_by_membership: dict[uuid.UUID, list[str]] = {mid: [] for mid in membership_ids}
+        roles_by_membership: dict[uuid.UUID, dict[str, str]] = {mid: {} for mid in membership_ids}
         if membership_ids:
+            today = date.today()
             grant_rows = await db.execute(
-                select(RoleGrant.membership_id, Role.code)
+                select(RoleGrant.membership_id, Role.code, Role.name)
                 .join(Role, Role.id == RoleGrant.role_id)
-                .where(RoleGrant.membership_id.in_(membership_ids))
+                .where(
+                    RoleGrant.membership_id.in_(membership_ids),
+                    or_(RoleGrant.starts_on.is_(None), RoleGrant.starts_on <= today),
+                    or_(RoleGrant.ends_on.is_(None), RoleGrant.ends_on >= today),
+                )
             )
-            for mid, role_code in grant_rows.all():
-                if role_code not in roles_by_membership[mid]:
-                    roles_by_membership[mid].append(role_code)
+            for mid, role_code, role_name in grant_rows.all():
+                roles_by_membership[mid][role_code] = role_name
 
         privileged = await is_user_privileged(db, user)
 
@@ -523,7 +540,8 @@ async def get_me(
                     school_name=school.name,
                     locale=school.locale,
                     context_type=membership.context_type,  # type: ignore[arg-type]
-                    roles=sorted(roles_by_membership.get(membership.id, [])),
+                    roles=sorted(roles_by_membership[membership.id]),
+                    role_names=sorted(roles_by_membership[membership.id].values()),
                 )
                 for membership, school in membership_pairs
             ],
@@ -749,60 +767,191 @@ async def change_password(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@router.post("/auth/password/reset-request", response_model=PasswordResetResponse, operation_id="requestPasswordReset")
-async def request_password_reset(body: PasswordResetRequest, request: Request) -> PasswordResetResponse:
+async def _find_resettable_user(db: AsyncSession, email: str) -> User | None:
+    """The account that may reset its password by email, if there is one.
+
+    Platform operators are left out on purpose: one stolen mailbox must not open
+    every school. They use scripts/set_admin.py on the server.
+    """
+    return await db.scalar(
+        select(User).where(
+            User.email == email,
+            User.account_state == "active",
+            User.is_platform_operator.is_(False),
+        )
+    )
+
+
+async def _send_reset_code(
+    session_factory: async_sessionmaker[AsyncSession], settings: Settings, email: str, code: str
+) -> None:
+    """Runs after the answer has gone out, so its timing cannot reveal an account."""
+    async with session_factory() as db:
+        user = await _find_resettable_user(db, email)
+    if user is not None:
+        await send_message(
+            settings,
+            channel="email",
+            destination=email,
+            event_type="auth.password_reset_code",
+            data={"code": code, "expires_in_minutes": int(CODE_TTL.total_seconds() // 60)},
+        )
+
+
+@router.post(
+    "/auth/password/reset-request",
+    response_model=PasswordResetResponse,
+    operation_id="requestPasswordReset",
+)
+async def request_password_reset(
+    body: PasswordResetRequest, request: Request, background: BackgroundTasks
+) -> PasswordResetResponse:
+    """Email a reset code. Every address gets the same answer and the same limits."""
     settings = request.app.state.settings
     session_factory = request.app.state.db_session_factory
-    identifier = body.identifier.strip().lower()
-    client_ip = get_client_ip(request)
+    email = body.email.strip().lower()
+
+    if verification_mode(settings, "email") != "external":
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Password reset by email is not available right now. Contact your school office.",
+        )
+    async with session_factory() as db:
+        bucket = f"pw_reset:{get_client_ip(request)}"
+        await check_db_throttle(
+            db, bucket, max_attempts=10, detail="Too many requests. Try again in a few minutes."
+        )
+        await record_db_attempt(db, bucket)
+        # Made even when no account exists: otherwise the resend wait and the
+        # hourly limit would tell a stranger which addresses are registered.
+        _, code = await issue_code(
+            db, settings, purpose=PURPOSE_PASSWORD_RESET, channel="email", destination=email
+        )
+        await db.commit()
+
+    background.add_task(_send_reset_code, session_factory, settings, email, code)
+    return PasswordResetResponse(
+        expires_in_seconds=int(CODE_TTL.total_seconds()),
+        resend_after_seconds=int(RESEND_COOLDOWN.total_seconds()),
+    )
+
+
+@router.post(
+    "/auth/password/reset-verify",
+    response_model=PasswordResetVerifyResponse,
+    operation_id="verifyPasswordResetCode",
+)
+async def verify_password_reset_code(
+    body: PasswordResetVerifyRequest, request: Request
+) -> PasswordResetVerifyResponse:
+    """Swap a correct code for a short-lived permission to choose a password."""
+    settings = request.app.state.settings
+    session_factory = request.app.state.db_session_factory
+    email = body.email.strip().lower()
+    if settings.otp_hmac_secret is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Password reset by email is not available right now. Contact your school office.",
+        )
 
     async with session_factory() as db:
-        bucket = f"pw_reset:{client_ip}"
-        await check_db_throttle(db, bucket, max_attempts=10, window_seconds=300)
+        # consume_code limits guesses per address; this limits one network
+        # trying many addresses.
+        bucket = f"pw_reset_verify:{get_client_ip(request)}"
+        await check_db_throttle(
+            db, bucket, max_attempts=30, detail="Too many attempts. Try again in a few minutes."
+        )
         await record_db_attempt(db, bucket)
-        user = await find_active_user(db, identifier)
-        dev_token: str | None = None
-        if user is not None:
-            raw_token = secrets.token_urlsafe(32)
-            db.add(
-                PasswordResetToken(
-                    user_id=user.id,
-                    token_hash=hash_token(raw_token),
-                    expires_at=datetime.now(timezone.utc) + timedelta(minutes=30),
-                )
-            )
-            if settings.allow_dev_verification_codes:
-                dev_token = raw_token
         await db.commit()
-        return PasswordResetResponse(requested=True, dev_reset_token=dev_token)
+
+        await consume_code(
+            db,
+            settings,
+            purpose=PURPOSE_PASSWORD_RESET,
+            channel="email",
+            destination=email,
+            code=body.code,
+        )
+        user = await _find_resettable_user(db, email)
+        if user is None:
+            await db.commit()
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="This code is no longer valid. Please request a new one.",
+            )
+        now = datetime.now(timezone.utc)
+        await _cancel_reset_tokens(db, user.id, now)
+        raw_token = secrets.token_urlsafe(32)
+        db.add(
+            PasswordResetToken(
+                user_id=user.id,
+                token_hash=hash_token(raw_token),
+                expires_at=now + RESET_TOKEN_TTL,
+            )
+        )
+        await db.commit()
+    return PasswordResetVerifyResponse(
+        reset_token=raw_token, expires_in_seconds=int(RESET_TOKEN_TTL.total_seconds())
+    )
 
 
-@router.post("/auth/password/reset-confirm", status_code=status.HTTP_204_NO_CONTENT, operation_id="confirmPasswordReset")
-async def confirm_password_reset(body: PasswordResetConfirmRequest, request: Request) -> Response:
+async def _cancel_reset_tokens(db: AsyncSession, user_id: uuid.UUID, now: datetime) -> None:
+    await db.execute(
+        update(PasswordResetToken)
+        .where(PasswordResetToken.user_id == user_id, PasswordResetToken.consumed_at.is_(None))
+        .values(consumed_at=now)
+    )
+
+
+@router.post(
+    "/auth/password/reset-confirm",
+    status_code=status.HTTP_204_NO_CONTENT,
+    operation_id="confirmPasswordReset",
+)
+async def confirm_password_reset(
+    body: PasswordResetConfirmRequest, request: Request, background: BackgroundTasks
+) -> None:
     settings = request.app.state.settings
     session_factory = request.app.state.db_session_factory
     adapter = get_identity_adapter(settings)
     now = datetime.now(timezone.utc)
-    token_digest = hash_token(body.token.strip())
 
     async with session_factory() as db:
+        # Locked, so two requests with one token cannot both use it.
         reset_row = await db.scalar(
-            select(PasswordResetToken).where(
-                PasswordResetToken.token_hash == token_digest,
+            select(PasswordResetToken)
+            .where(
+                PasswordResetToken.token_hash == hash_token(body.token.strip()),
                 PasswordResetToken.consumed_at.is_(None),
                 PasswordResetToken.expires_at > now,
             )
+            .with_for_update()
         )
-        if reset_row is None:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid or expired reset token")
-        reset_row.consumed_at = now
-        db_user = await db.scalar(select(User).where(User.id == reset_row.user_id))
-        assert db_user is not None
-        db_user.password_hash = adapter.hash_password(body.new_password)
+        user = await db.get(User, reset_row.user_id) if reset_row is not None else None
+        # Checked again: the account may have changed since the code was entered.
+        if user is None or user.account_state != "active" or user.is_platform_operator:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="This password reset has expired. Please start again.",
+            )
+        user.password_hash = adapter.hash_password(body.new_password)
+        await _cancel_reset_tokens(db, user.id, now)
         await db.execute(
             update(UserSession)
-            .where(UserSession.user_id == db_user.id, UserSession.revoked_at.is_(None))
+            .where(UserSession.user_id == user.id, UserSession.revoked_at.is_(None))
             .values(revoked_at=now)
         )
+        email = user.email
+        # Wrong tries with the forgotten password must not block the new one.
+        await clear_db_attempts(db, f"login:{email}:{get_client_ip(request)}")
         await db.commit()
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+    if email:
+        background.add_task(
+            send_message,
+            settings,
+            channel="email",
+            destination=email,
+            event_type="auth.password_changed",
+            data={},
+        )

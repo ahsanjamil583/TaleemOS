@@ -146,6 +146,10 @@ class EarlySupportFlag(Base):
             "status IN ('open', 'reviewed', 'family_contacted', 'dismissed')",
             name="ck_support_flag_status",
         ),
+        CheckConstraint(
+            "origin IN ('system', 'manual')",
+            name="ck_support_flag_origin",
+        ),
         ForeignKeyConstraint(
             ["school_id", "student_id"],
             ["students.school_id", "students.id"],
@@ -160,13 +164,20 @@ class EarlySupportFlag(Base):
     )
     student_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False, index=True)
     source_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    origin: Mapped[str] = mapped_column(String(16), nullable=False, default="manual")
     reason: Mapped[str] = mapped_column(String(300), nullable=False)
     evidence_json: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    evidence_signature: Mapped[str | None] = mapped_column(String(64), nullable=True)
     status: Mapped[str] = mapped_column(String(24), nullable=False, default="open")
     decision_note: Mapped[str | None] = mapped_column(String(300), nullable=True)
     decided_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    history_json: Mapped[list[dict]] = mapped_column(JSONB, nullable=False, default=list)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

@@ -32,6 +32,7 @@ MAX_SENDS_PER_HOUR = 6
 MAX_FAILURES_PER_HOUR = 20
 
 PURPOSE_SCHOOL_REGISTRATION = "school_registration"
+PURPOSE_PASSWORD_RESET = "password_reset"
 
 
 def normalize_destination(channel: str, destination: str) -> str:

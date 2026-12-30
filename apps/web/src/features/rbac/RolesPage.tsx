@@ -1,9 +1,11 @@
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { staffRole } from "../auth/roleLabel";
 import { fetchMe, fetchSchoolCampuses } from "../auth/api";
 import {
   createCustomRole,
   createStaffInvitation,
+  employedStaff,
   fetchPermissionCatalog,
   fetchSchoolMemberships,
   fetchSchoolRoles,
@@ -12,6 +14,12 @@ import {
   revokeStaffInvitation,
   updateRolePermissions,
 } from "./api";
+
+const INVITE_NOTE_CLASSES = {
+  sent: "border-status-success bg-status-success-bg text-status-success-text",
+  warning: "border-status-warning bg-status-warning-bg text-status-warning-text",
+  error: "border-status-error bg-status-error-bg text-status-error-text",
+};
 
 export function RolesPage() {
   const queryClient = useQueryClient();
@@ -25,7 +33,12 @@ export function RolesPage() {
   const [inviteName, setInviteName] = useState("");
   const [inviteRoleId, setInviteRoleId] = useState("");
   const [inviteCampusId, setInviteCampusId] = useState("");
-  const [issuedToken, setIssuedToken] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
+  const [inviteNote, setInviteNote] = useState<{
+    tone: keyof typeof INVITE_NOTE_CLASSES;
+    text: string;
+    link?: string;
+  } | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -62,38 +75,61 @@ export function RolesPage() {
     enabled: Boolean(schoolId),
   });
 
+  async function sendStaffInvite(details: Parameters<typeof createStaffInvitation>[1]) {
+    if (!schoolId) return false;
+    setInviteNote(null);
+    setSending(true);
+    try {
+      const res = await createStaffInvitation(schoolId, details);
+      const { email, role_name } = res.invitation;
+      setInviteNote(
+        res.email_sent
+          ? { tone: "sent", text: `Invitation emailed to ${email} (${role_name}). The link works for 7 days.` }
+          : {
+              tone: "warning",
+              text: `The email to ${email} could not be sent. Copy this link and give it to them yourself. It is shown only once.`,
+              link: res.invite_url ?? undefined,
+            }
+      );
+      await queryClient.invalidateQueries({ queryKey: ["school", schoolId, "staff-invitations"] });
+      return true;
+    } catch (err) {
+      setInviteNote({
+        tone: "error",
+        text: err instanceof Error ? err.message : "Failed to send the invitation",
+      });
+      return false;
+    } finally {
+      setSending(false);
+    }
+  }
+
   async function handleCreateStaffInvite(event: FormEvent) {
     event.preventDefault();
-    if (!schoolId || !inviteRoleId) return;
-    setError(null);
-    setFeedback(null);
-    setIssuedToken(null);
-    try {
-      const res = await createStaffInvitation(schoolId, {
-        email: inviteEmail,
-        full_name: inviteName,
-        role_id: inviteRoleId,
-        campus_id: inviteCampusId || null,
-      });
+    if (!inviteRoleId) return;
+    const sent = await sendStaffInvite({
+      email: inviteEmail,
+      full_name: inviteName,
+      role_id: inviteRoleId,
+      campus_id: inviteCampusId || null,
+    });
+    if (sent) {
       setInviteEmail("");
       setInviteName("");
-      setIssuedToken(res.invite_token);
-      setFeedback(`Staff invitation created for ${res.invitation.email} (${res.invitation.role_code}).`);
-      await queryClient.invalidateQueries({ queryKey: ["school", schoolId, "staff-invitations"] });
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to create staff invitation");
     }
   }
 
   async function handleRevokeInvite(invitationId: string) {
     if (!schoolId) return;
-    setError(null);
     try {
       await revokeStaffInvitation(schoolId, invitationId);
-      setFeedback("Invitation revoked.");
+      setInviteNote({ tone: "sent", text: "Invitation revoked. Its link no longer works." });
       await queryClient.invalidateQueries({ queryKey: ["school", schoolId, "staff-invitations"] });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to revoke invitation");
+      setInviteNote({
+        tone: "error",
+        text: err instanceof Error ? err.message : "Failed to revoke invitation",
+      });
     }
   }
 
@@ -202,9 +238,7 @@ export function RolesPage() {
 
   const catalog = catalogQuery.data ?? [];
   const roles = rolesQuery.data ?? [];
-  const staffMemberships = (membershipsQuery.data ?? []).filter(
-    (m) => m.context_type === "staff"
-  );
+  const staffMemberships = employedStaff(membershipsQuery.data ?? []);
 
   return (
     <main className="mx-auto max-w-4xl space-y-6 px-4 py-8">
@@ -348,7 +382,7 @@ export function RolesPage() {
             <option value="">Select staff member...</option>
             {staffMemberships.map((m) => (
               <option key={m.membership_id} value={m.membership_id}>
-                {m.full_name} ({m.email ?? m.user_id})
+                {m.full_name} ({staffRole(m)})
               </option>
             ))}
           </select>
@@ -395,7 +429,7 @@ export function RolesPage() {
         <div>
           <h2 className="text-lg font-semibold text-ink">Invite Staff Member</h2>
           <p className="text-xs text-ink-secondary">
-            Issue a single-use invitation token to create a Principal, Receptionist, Accountant, or Teacher login.
+            We email them a link. They open it, choose their own password and are signed in.
           </p>
         </div>
         <form onSubmit={(e) => void handleCreateStaffInvite(e)} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -443,17 +477,23 @@ export function RolesPage() {
           <div className="sm:col-span-2 lg:col-span-4">
             <button
               type="submit"
-              className="rounded-[var(--radius-button)] bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover"
+              disabled={sending}
+              className="rounded-[var(--radius-button)] bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-50"
             >
-              Issue Staff Invitation
+              {sending ? "Sending..." : "Send invitation"}
             </button>
           </div>
         </form>
 
-        {issuedToken ? (
-          <div className="rounded-[var(--radius-button)] border border-light-sage bg-[var(--success-bg)] p-3 text-xs text-[var(--success-text)]">
-            <strong>Single-use Staff Invite Token:</strong>{" "}
-            <code className="break-all font-mono">{issuedToken}</code>
+        {inviteNote ? (
+          <div
+            role={inviteNote.tone === "error" ? "alert" : "status"}
+            className={`rounded-[var(--radius-button)] border p-3 text-sm ${INVITE_NOTE_CLASSES[inviteNote.tone]}`}
+          >
+            <p>{inviteNote.text}</p>
+            {inviteNote.link ? (
+              <code className="mt-2 block break-all font-mono text-xs">{inviteNote.link}</code>
+            ) : null}
           </div>
         ) : null}
 
@@ -463,7 +503,9 @@ export function RolesPage() {
               ? "REDEEMED"
               : inv.revoked_at
                 ? "REVOKED"
-                : "PENDING";
+                : new Date(inv.expires_at) <= new Date()
+                  ? "EXPIRED"
+                  : "PENDING";
             return (
               <li
                 key={inv.id}
@@ -473,14 +515,31 @@ export function RolesPage() {
                   <strong>{inv.full_name}</strong> ({inv.email}) • {inv.role_name} ({inv.role_code}) •{" "}
                   <span className="font-semibold">{statusLabel}</span>
                 </div>
-                {statusLabel === "PENDING" ? (
-                  <button
-                    type="button"
-                    onClick={() => void handleRevokeInvite(inv.id)}
-                    className="rounded border border-status-error px-2.5 py-1 text-status-error-text hover:bg-[var(--error-bg)]"
-                  >
-                    Revoke
-                  </button>
+                {statusLabel === "PENDING" || statusLabel === "EXPIRED" ? (
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      disabled={sending}
+                      onClick={() =>
+                        void sendStaffInvite({
+                          email: inv.email,
+                          full_name: inv.full_name,
+                          role_id: inv.role_id,
+                          campus_id: inv.campus_id,
+                        })
+                      }
+                      className="rounded border border-edge px-2.5 py-1 text-ink hover:bg-surface-hover disabled:opacity-50"
+                    >
+                      Send again
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleRevokeInvite(inv.id)}
+                      className="rounded border border-status-error px-2.5 py-1 text-status-error-text hover:bg-[var(--error-bg)]"
+                    >
+                      Revoke
+                    </button>
+                  </div>
                 ) : null}
               </li>
             );

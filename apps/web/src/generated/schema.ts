@@ -1,6 +1,13 @@
 /* eslint-disable */
 // This file is auto-generated from apps/api/openapi.json. Do not edit manually.
 
+export interface AccountBalanceRow {
+  account_type: string;
+  available_balance_paisa: number;
+  id: string;
+  name: string;
+}
+
 export interface AccountsQueueOut {
   outstanding_dues_paisa: number;
   pending_expense_approvals: number;
@@ -48,10 +55,11 @@ export interface ApprovalFact {
 
 export interface ApprovalPolicyCreateRequest {
   allow_self_approval?: boolean;
-  domain: "results" | "admissions" | "leave" | "attendance_change" | "discount" | "expense" | "announcement";
+  domain: "results" | "admissions" | "leave" | "attendance_change" | "discount" | "expense" | "announcement" | "inventory" | "stock_writeoff" | "asset_writeoff";
   expiry_hours?: number;
   mode?: "direct" | "multi_stage";
   name: string;
+  principal_requires_owner?: boolean;
   steps: Array<ApprovalStepSpec>;
 }
 
@@ -174,19 +182,72 @@ export interface AssessmentWeightsUpdate {
   weights: Array<AssessmentWeight>;
 }
 
+export interface AssetDashboardOut {
+  active_assets: number;
+  assigned_assets: number;
+  in_repair_assets: number;
+  lost_assets: number;
+  retired_assets: number;
+  total_assets: number;
+  unassigned_assets: number;
+  upcoming_warranty_expiries: number;
+}
+
+export interface AssetHistoryOut {
+  actor_name?: string;
+  department?: string | null;
+  event_type: string;
+  from_room_name?: string | null;
+  from_staff_name?: string | null;
+  id: string;
+  occurred_at: string;
+  reason?: string | null;
+  to_room_name?: string | null;
+  to_staff_name?: string | null;
+}
+
+export interface AssetLifecycleRequest {
+  action: "mark_damaged" | "mark_lost" | "retire" | "dispose" | "recover";
+  reason: string;
+  room_id?: string | null;
+}
+
 export interface AssetMaintenanceCreate {
-  cost_paisa?: number;
+  cost_paisa?: number | null;
+  estimated_cost_paisa?: number | null;
+  expected_completion_date?: string | null;
   issue: string;
+  repair_provider?: string | null;
+  report_date?: string | null;
   resolution?: string | null;
+  start_repair_now?: boolean;
 }
 
 export interface AssetMaintenanceOut {
+  actual_cost_paisa?: number | null;
   asset_id: string;
-  cost_paisa: number;
+  cashbook_entry_id?: string | null;
+  cost_paisa?: number;
+  estimated_cost_paisa?: number | null;
+  expected_completion_date?: string | null;
   id: string;
   issue: string;
+  payment_status?: string;
+  repair_provider?: string | null;
+  repaired_at?: string | null;
+  report_date?: string | null;
   reported_at: string;
-  resolution: string | null;
+  reported_by_name?: string | null;
+  resolution?: string | null;
+  status?: string;
+}
+
+export interface AssetMaintenanceUpdate {
+  actual_cost_paisa?: number | null;
+  finance?: FinanceLinkInput;
+  repair_provider?: string | null;
+  resolution?: string | null;
+  status: "under_repair" | "completed" | "cancelled";
 }
 
 export interface Assignment {
@@ -219,6 +280,13 @@ export interface AttendanceRevisionSummary {
   version: number;
 }
 
+export interface AttendanceTrendPointOut {
+  attendance_percentage: number | null;
+  date: string;
+  label: string;
+  marked_count: number;
+}
+
 export interface AuditEventSummary {
   action: string;
   actor_context: string;
@@ -236,8 +304,14 @@ export interface AuditEventSummary {
 
 export interface BankSettlementCreate {
   amount_paisa: number;
+  receiving_account_id?: string | null;
   reference: string;
   settlement_date: string;
+}
+
+export interface BankSettlementManualMatchRequest {
+  exception_reason?: string | null;
+  payment_id: string;
 }
 
 export interface BankSettlementOut {
@@ -245,9 +319,41 @@ export interface BankSettlementOut {
   id: string;
   match_status: string;
   matched_payment_id: string | null;
+  receipt_numbers?: Array<string>;
+  receiving_account_id?: string | null;
   reference: string;
   school_id: string;
   settlement_date: string;
+}
+
+export interface BankStatementCsvImportRequest {
+  amount_col?: string;
+  amount_in_rupees?: boolean;
+  csv_text: string;
+  date_col?: string;
+  dry_run?: boolean;
+  receiving_account_id?: string | null;
+  ref_col?: string;
+}
+
+export interface BankStatementImportResultOut {
+  dry_run: boolean;
+  duplicate_count: number;
+  imported_count: number;
+  matched_count: number;
+  rows: Array<BankStatementRowPreviewOut>;
+  total_rows: number;
+  unmatched_count: number;
+}
+
+export interface BankStatementRowPreviewOut {
+  amount_paisa: number;
+  matched_payment_id?: string | null;
+  matched_receipt_number?: string | null;
+  reference: string;
+  row_number: number;
+  settlement_date: string;
+  status: "matched" | "unmatched" | "ambiguous" | "duplicate";
 }
 
 export interface BillingPreviewItem {
@@ -268,6 +374,8 @@ export interface BillingRunRequest {
   due_date: string;
   enrolment_id?: string | null;
   period_key: string;
+  reminder_days_after?: number | null;
+  reminder_days_before?: number | null;
 }
 
 export interface BillingRunResponse {
@@ -294,6 +402,15 @@ export interface BulkDocumentBatchRequest {
   campus_id?: string | null;
   doc_type?: "id_card" | "character_certificate" | "exam_slip";
   section_id?: string | null;
+}
+
+export interface BulkSalaryPayRequest {
+  financial_account_id: string;
+  notes?: string | null;
+  payment_date: string;
+  payment_method: "cash" | "bank_transfer" | "easypaisa" | "jazzcash" | "other";
+  payslip_ids?: Array<string> | null;
+  transaction_reference?: string | null;
 }
 
 export interface CalendarEventCreateRequest {
@@ -402,7 +519,8 @@ export interface CashbookEntryCreate {
   category: string;
   description: string;
   entry_date: string;
-  entry_type: "receipt" | "other_income" | "expense" | "refund";
+  entry_type: "other_income" | "expense";
+  financial_account_id: string;
 }
 
 export interface CashbookEntryOut {
@@ -413,6 +531,7 @@ export interface CashbookEntryOut {
   description: string;
   entry_date: string;
   entry_type: string;
+  financial_account_id?: string | null;
   id: string;
   school_id: string;
   source_payment_id: string | null;
@@ -486,6 +605,13 @@ export interface CircularUpdateRequest {
   requires_acknowledgement?: boolean | null;
   section_ids?: Array<string> | null;
   title?: string | null;
+}
+
+export interface ClassCollectionRowOut {
+  billed_paisa: number;
+  class_name: string;
+  collected_paisa: number;
+  outstanding_paisa: number;
 }
 
 export interface ClassCreateRequest {
@@ -679,13 +805,18 @@ export interface DailyCashbookSummaryOut {
   closing_balance_paisa: number;
   entries: Array<CashbookEntryOut>;
   opening_balance_paisa: number;
+  outstanding_salaries_paisa?: number;
   pending_expenses_paisa?: number;
   period_key: string;
+  projected_balance_after_salaries_paisa?: number;
   status?: string;
+  total_contributions_paisa?: number;
   total_expenses_paisa: number;
+  total_other_expenses_paisa?: number;
   total_other_income_paisa: number;
   total_receipts_paisa: number;
   total_refunds_paisa: number;
+  total_salaries_paid_paisa?: number;
 }
 
 export interface DeadLetterEventSummary {
@@ -770,21 +901,32 @@ export interface EarlySupportDecisionRequest {
 
 export interface EarlySupportFlagCreate {
   evidence_json?: Record<string, unknown>;
+  evidence_note?: string | null;
   reason: string;
   source_type: "falling_scores" | "repeated_absences" | "unfinished_work";
   student_id: string;
 }
 
 export interface EarlySupportFlagOut {
+  admission_no?: string;
+  can_dismiss?: boolean;
+  class_name?: string;
   created_at: string;
+  decided_at?: string | null;
+  decided_by_name?: string | null;
   decision_note: string | null;
   evidence_json: Record<string, unknown>;
+  history_json?: Array<Record<string, unknown>>;
   id: string;
+  origin?: string;
+  raised_by_name?: string;
   reason: string;
   school_id: string;
+  section_name?: string;
   source_type: string;
   status: string;
   student_id: string;
+  student_name?: string;
 }
 
 export interface Editor {
@@ -882,6 +1024,7 @@ export interface FamilyBillingSummaryOut {
   balance_due_paisa: number;
   invoices: Array<FeeInvoiceOut>;
   payments: Array<FeePaymentOut>;
+  pending_verification_paisa?: number;
   student_id: string;
   total_billed_paisa: number;
   total_paid_paisa: number;
@@ -1014,6 +1157,13 @@ export interface FeatureRequestSummary {
   vote_count: number;
 }
 
+export interface FeeAgingBreakdownOut {
+  current_paisa: number;
+  days_1_30_paisa: number;
+  days_31_60_paisa: number;
+  days_60_plus_paisa: number;
+}
+
 export interface FeeAllocationOut {
   amount_paisa: number;
   id: string;
@@ -1061,6 +1211,7 @@ export interface FeeInvoiceOut {
   lines?: Array<FeeInvoiceLineOut>;
   net_amount_paisa: number;
   paid_paisa: number;
+  payment_reference?: string | null;
   period_key: string;
   prior_arrears_paisa: number;
   school_id: string;
@@ -1072,11 +1223,16 @@ export interface FeeInvoiceOut {
 export interface FeePaymentOut {
   allocations?: Array<FeeAllocationOut>;
   amount_paisa: number;
+  bank_name?: string | null;
+  cheque_date?: string | null;
+  cheque_number?: string | null;
+  cleared_at?: string | null;
   created_at: string;
   id: string;
   payment_date: string;
   payment_method: string;
   receipt_number: string;
+  receiving_account_id?: string | null;
   reference: string | null;
   school_id: string;
   status: string;
@@ -1155,6 +1311,40 @@ export interface FileUploadRequest {
   filename: string;
 }
 
+export interface FinanceAnalyticsOut {
+  aging: FeeAgingBreakdownOut;
+  class_collection: Array<ClassCollectionRowOut>;
+  method_breakdown: Array<PaymentMethodBreakdownOut>;
+  monthly_trend: Array<MonthlyCollectionPointOut>;
+  summary: FinanceAnalyticsSummaryOut;
+}
+
+export interface FinanceAnalyticsSummaryOut {
+  collection_rate_pct: number;
+  confirmed_collection_paisa: number;
+  fully_paid_students: number;
+  outstanding_fees_paisa: number;
+  overdue_fees_paisa: number;
+  partially_paid_students: number;
+  pending_cheque_clearance_paisa: number;
+  pending_verification_paisa: number;
+  period_key: string;
+  today_collections_paisa: number;
+  total_billed_paisa: number;
+  unmatched_bank_lines: number;
+  unpaid_students: number;
+}
+
+export interface FinanceLinkInput {
+  amount_paisa?: number | null;
+  description?: string | null;
+  existing_cashbook_entry_id?: string | null;
+  financial_account_id?: string | null;
+  mode?: "none" | "pending" | "new_payment" | "existing_entry";
+  payment_date?: string | null;
+  reference?: string | null;
+}
+
 export interface FinancePeriodOut {
   closed_at: string | null;
   closing_balance_paisa: number | null;
@@ -1165,6 +1355,129 @@ export interface FinancePeriodOut {
   reopened_at: string | null;
   school_id: string;
   status: string;
+}
+
+export interface FinanceStudentSearchItem {
+  admission_no: string;
+  full_name: string;
+  id: string;
+  roll_no?: string | null;
+  section_name?: string | null;
+}
+
+export interface FinancialAccountCreate {
+  account_number?: string | null;
+  account_type: "cash" | "bank" | "easypaisa" | "jazzcash" | "other";
+  bank_name?: string | null;
+  campus_id?: string | null;
+  is_active?: boolean;
+  is_default?: boolean;
+  name: string;
+  receiving_account_id?: string | null;
+}
+
+export interface FinancialAccountOut {
+  account_number: string | null;
+  account_type: string;
+  available_balance_paisa: number;
+  bank_name: string | null;
+  campus_id: string | null;
+  created_at: string;
+  id: string;
+  is_active: boolean;
+  is_default: boolean;
+  name: string;
+  receiving_account_id: string | null;
+  school_id: string;
+  updated_at: string;
+}
+
+export interface FinancialAccountTransferCreate {
+  amount_paisa: number;
+  description: string;
+  from_account_id: string;
+  reference?: string | null;
+  to_account_id: string;
+  transfer_date: string;
+}
+
+export interface FinancialAccountTransferOut {
+  amount_paisa: number;
+  created_at: string;
+  description: string;
+  from_account_id: string;
+  from_account_name: string;
+  id: string;
+  reference: string;
+  school_id: string;
+  to_account_id: string;
+  to_account_name: string;
+  transfer_date: string;
+}
+
+export interface FinancialAccountUpdate {
+  account_number?: string | null;
+  bank_name?: string | null;
+  campus_id?: string | null;
+  is_active?: boolean | null;
+  is_default?: boolean | null;
+  name?: string | null;
+  receiving_account_id?: string | null;
+}
+
+export interface FinancialAccountsSummaryOut {
+  accounts: Array<FinancialAccountOut>;
+  total_available_paisa: number;
+  unassigned_cashbook_balance_paisa?: number;
+}
+
+export interface FinancialContributionCreate {
+  amount_paisa: number;
+  campus_id?: string | null;
+  description: string;
+  entry_date: string;
+  entry_type: "opening_balance" | "owner_contribution" | "owner_loan" | "other_income";
+  financial_account_id: string;
+  reference?: string | null;
+}
+
+export interface FinancialContributionOut {
+  account_name: string;
+  amount_paisa: number;
+  campus_id: string | null;
+  cashbook_entry_id: string | null;
+  created_at: string;
+  description: string;
+  entry_date: string;
+  entry_type: string;
+  financial_account_id: string;
+  id: string;
+  reference: string;
+  school_id: string;
+}
+
+export interface FinancialReversalOut {
+  amount_paisa: number;
+  created_at: string;
+  financial_account_id: string;
+  id: string;
+  reason: string;
+  reversal_date: string;
+  salary_payment_id: string;
+  school_id: string;
+}
+
+export interface FinancialSequenceOut {
+  last_value: number;
+  period_year: number;
+  prefix: string;
+  seq_type: "receipt" | "challan" | "payment_ref";
+}
+
+export interface FinancialSequenceUpdate {
+  period_year?: number | null;
+  prefix: string;
+  seq_type: "receipt" | "challan" | "payment_ref";
 }
 
 export interface FormConfig {
@@ -1246,10 +1559,14 @@ export interface GrantAssignmentInput {
 }
 
 export interface GuardianCreateRequest {
-  email?: string | null;
+  email: string;
   full_name: string;
-  phone?: string | null;
+  phone: string;
   preferred_language?: "en" | "ur";
+}
+
+export interface GuardianEmailUpdateRequest {
+  email: string;
 }
 
 export interface GuardianInvitationAcceptRequest {
@@ -1297,6 +1614,18 @@ export interface GuardianInvitationRedeemResponse {
   school_name: string;
 }
 
+export interface GuardianInvitationSendResponse {
+  delivery_status: "sent" | "failed" | "unavailable" | "development";
+  email_sent: boolean;
+  expires_at: string;
+  guardian_id: string;
+  invitation_id: string;
+  message: string;
+  public_url_warning?: string | null;
+  school_id: string;
+  target_email: string;
+}
+
 export interface GuardianPreferenceSummary {
   consent_email: boolean;
   consent_portal: boolean;
@@ -1327,6 +1656,10 @@ export interface GuardianSummary {
   email: string | null;
   full_name: string;
   id: string;
+  invitation_expires_at?: string | null;
+  invitation_id?: string | null;
+  invitation_status?: "active" | "no_email" | "no_student" | "not_sent" | "sent" | "failed" | "expired" | "revoked";
+  last_invited_at?: string | null;
   links?: Array<StudentGuardianLinkSummary>;
   masked_phone?: string | null;
   preferred_language: string;
@@ -1366,6 +1699,14 @@ export interface HomeworkAttachmentInput {
   kind?: "file" | "video_link" | "worksheet" | "photo" | "voice";
   label: string;
   url: string;
+}
+
+export interface HomeworkChartBreakdownOut {
+  completed: number;
+  exempt: number;
+  incomplete: number;
+  late: number;
+  unreviewed: number;
 }
 
 export interface HomeworkCompletionBatchRequest {
@@ -1508,14 +1849,31 @@ export interface Lead {
   version: number;
 }
 
+export interface LegacyCorrection {
+  confirmed_error_or_recovery: true;
+  reason: string;
+  reversal_date?: string | null;
+}
+
+export interface LegacySalaryEntry {
+  amount_paisa: number;
+  entry_date: string;
+  id: string;
+  reversed: boolean;
+}
+
 export interface LessonPlanOut {
   activities: string;
   assessment: string;
+  can_review?: boolean;
   created_at: string;
   created_by: string | null;
+  finalized?: boolean;
   homework: string;
   id: string;
+  is_author?: boolean;
   objectives: string;
+  owner_review_required?: boolean;
   resources: string;
   review_comment: string | null;
   reviewed_by: string | null;
@@ -1537,12 +1895,21 @@ export interface LessonPlanReviewRequest {
 }
 
 export interface LessonPlanSave {
+  expect_finalize?: boolean | null;
   removed_weeks?: Array<string>;
   section_id: string;
   subject_id: string;
   submit_for_review?: boolean;
   term_id: string;
   weeks?: Array<LessonWeek>;
+}
+
+export interface LessonReviewPolicy {
+  can_configure: boolean;
+  owner_campuses: Array<string>;
+  principal_campuses: Array<string>;
+  principal_requires_owner: boolean;
+  version: number;
 }
 
 export interface LessonTopic {
@@ -1565,45 +1932,180 @@ export interface LessonWeek {
 }
 
 export interface LibraryCopyCreate {
-  barcode: string;
+  barcode?: string | null;
+  condition?: "good" | "fair" | "damaged";
+  condition_notes?: string | null;
+  purchase_cost_paisa?: number | null;
+  purchase_date?: string | null;
+  quantity?: number;
+  room_id?: string | null;
+  shelf_location?: string | null;
   title_id: string;
 }
 
 export interface LibraryCopyOut {
+  author?: string;
   barcode: string;
+  condition?: string;
+  condition_notes?: string | null;
   id: string;
+  isbn?: string | null;
+  purchase_cost_paisa?: number | null;
+  purchase_date?: string | null;
+  room_id?: string | null;
+  room_name?: string;
+  shelf_location?: string | null;
   status: string;
+  title?: string;
   title_id: string;
+}
+
+export interface LibraryCopyRecoverRequest {
+  action: "restore_available" | "retire";
+  condition?: "good" | "fair" | "damaged";
+  notes: string;
+}
+
+export interface LibraryDashboardOut {
+  available_copies: number;
+  damaged_copies: number;
+  issued_copies: number;
+  lost_copies: number;
+  overdue_loans: number;
+  total_copies: number;
+  total_titles: number;
 }
 
 export interface LibraryLoanIssueRequest {
   borrower_id: string;
   borrower_type: "student" | "staff";
   copy_id: string;
-  due_on: string;
+  due_on?: string | null;
+  issued_on?: string | null;
+}
+
+export interface LibraryLoanLostRequest {
+  financial_account_id?: string | null;
+  fine_amount_paisa?: number | null;
+  remarks: string;
 }
 
 export interface LibraryLoanOut {
+  barcode?: string;
+  book_title?: string;
   borrower_id: string;
+  borrower_identifier?: string;
+  borrower_name?: string;
   borrower_type: string;
+  class_name?: string;
   copy_id: string;
+  days_overdue?: number;
   due_on: string;
   id: string;
+  issued_by_name?: string;
   issued_on: string;
-  returned_at: string | null;
+  last_reminder_sent_at?: string | null;
+  renewal_count?: number;
+  renewals?: Array<LibraryRenewalHistoryOut>;
+  return_condition?: string | null;
+  return_remarks?: string | null;
+  returned_at?: string | null;
+  returned_by_name?: string | null;
+  section_name?: string;
+  status?: string;
+  title_id?: string | null;
+}
+
+export interface LibraryLoanRenewRequest {
+  new_due_on?: string | null;
+  reason: string;
+}
+
+export interface LibraryLoanReturnRequest {
+  remarks?: string | null;
+  return_condition?: "good" | "damaged";
+}
+
+export interface LibraryReminderOut {
+  channel: string;
+  id: string;
+  loan_id: string;
+  message_preview: string;
+  recipient_label: string;
+  recipient_type: string;
+  sent_at: string;
+  sent_by_name?: string;
+}
+
+export interface LibraryRenewalHistoryOut {
+  id: string;
+  new_due_on: string;
+  previous_due_on: string;
+  reason: string;
+  renewed_at: string;
+  renewed_by_name?: string;
+}
+
+export interface LibrarySettingsOut {
+  default_loan_days?: number;
+  max_active_staff_loans?: number;
+  max_active_student_loans?: number;
+  max_renewals?: number;
+  overdue_fines_enabled?: boolean;
+  overdue_reminders_enabled?: boolean;
+  version?: number;
+}
+
+export interface LibrarySettingsUpdate {
+  default_loan_days: number;
+  max_active_staff_loans: number;
+  max_active_student_loans: number;
+  max_renewals: number;
+  overdue_fines_enabled?: boolean;
+  overdue_reminders_enabled?: boolean;
 }
 
 export interface LibraryTitleCreate {
   author: string;
+  category?: string;
+  confirm_duplicate?: boolean;
+  description?: string | null;
+  edition?: string | null;
   isbn?: string | null;
+  publication_year?: number | null;
+  publisher?: string | null;
+  shelf_location?: string | null;
   title: string;
 }
 
 export interface LibraryTitleOut {
   author: string;
+  available_copies?: number;
+  category?: string;
+  description?: string | null;
+  edition?: string | null;
   id: string;
   isbn: string | null;
+  issued_copies?: number;
+  publication_year?: number | null;
+  publisher?: string | null;
+  shelf_location?: string | null;
+  status?: string;
   title: string;
+  total_copies?: number;
+}
+
+export interface LibraryTitleUpdate {
+  author?: string | null;
+  category?: string | null;
+  description?: string | null;
+  edition?: string | null;
+  isbn?: string | null;
+  publication_year?: number | null;
+  publisher?: string | null;
+  shelf_location?: string | null;
+  status?: "active" | "archived" | null;
+  title?: string | null;
 }
 
 export interface LinkRevokeRequest {
@@ -1778,6 +2280,12 @@ export interface MonthlyAttendanceReportResponse {
   totals: Record<string, unknown>;
 }
 
+export interface MonthlyCollectionPointOut {
+  billed_paisa: number;
+  collected_paisa: number;
+  period_key: string;
+}
+
 export interface MonthlyPupilReportRow {
   absent: number;
   admission_no: string;
@@ -1859,14 +2367,20 @@ export interface MyMessageOut {
 
 export interface MyPayslipOut {
   allowances_paisa: number;
+  approved_at?: string | null;
   base_salary_paisa: number;
   deductions_paisa: number;
   id: string;
   leave_deduction_paisa: number;
   net_pay_paisa: number;
+  outstanding_paisa?: number;
+  paid_paisa?: number;
+  payment_status?: string;
+  payments?: Array<SalaryPaymentOut>;
   payroll_run_id: string;
   period_key: string;
   posted_at: string | null;
+  run_status?: string;
   school_id: string;
   staff_id: string;
   unpaid_leave_days: number;
@@ -2008,6 +2522,56 @@ export interface OnlineIntentOut {
   student_id: string;
 }
 
+export interface OperationCashbookExpenseOut {
+  amount_paisa: number;
+  category: string;
+  description: string;
+  entry_date: string;
+  financial_account_id?: string | null;
+  financial_account_name?: string;
+  id: string;
+}
+
+export interface OperationFinancialAccountOut {
+  account_type: string;
+  available_balance_paisa?: number;
+  id: string;
+  name: string;
+}
+
+export interface OperationPayment {
+  amount_paisa: number | null;
+  id: string;
+  kind: "stock" | "asset" | "repair";
+  label: string;
+  status: string;
+}
+
+export interface OperationRoomOut {
+  campus_id?: string | null;
+  campus_name?: string;
+  id: string;
+  name: string;
+}
+
+export interface OperationStaffOptionOut {
+  campus_id?: string | null;
+  designation?: string;
+  employee_code?: string | null;
+  full_name: string;
+  id: string;
+}
+
+export interface OperationStudentOptionOut {
+  admission_no: string;
+  campus_id?: string | null;
+  class_name?: string;
+  full_name: string;
+  id: string;
+  section_id?: string | null;
+  section_name?: string;
+}
+
 export interface OwnerActivationResult {
   channel: "email" | "phone";
   delivery: "sent" | "development" | "failed" | "unavailable";
@@ -2017,18 +2581,24 @@ export interface OwnerActivationResult {
 }
 
 export interface OwnerOverviewOut {
+  account_balances?: Array<AccountBalanceRow>;
   active_enrolments: number;
   attendance_present_today: number;
   campus_breakdown: Array<CampusFinancialRow>;
   campus_id: string | null;
   expenses_paisa: number;
+  insufficient_funds_alert?: boolean;
   net_paisa: number;
   other_income_paisa: number;
   outstanding_dues_paisa: number;
+  outstanding_salaries_paisa?: number;
   pending_admissions: number;
+  pending_payroll_approval_count?: number;
   period_key: string;
   receipts_paisa: number;
   refunds_paisa: number;
+  salaries_paid_paisa?: number;
+  total_available_funds_paisa?: number;
 }
 
 export interface PageContent {
@@ -2086,35 +2656,130 @@ export interface PasswordResetConfirmRequest {
 }
 
 export interface PasswordResetRequest {
-  identifier: string;
+  email: string;
 }
 
 export interface PasswordResetResponse {
-  dev_reset_token?: string | null;
-  requested?: boolean;
+  expires_in_seconds: number;
+  resend_after_seconds: number;
+}
+
+export interface PasswordResetVerifyRequest {
+  code: string;
+  email: string;
+}
+
+export interface PasswordResetVerifyResponse {
+  expires_in_seconds: number;
+  reset_token: string;
 }
 
 export interface PaymentCreateRequest {
   amount_paisa: number;
+  bank_name?: string | null;
   campus_id?: string | null;
+  cheque_date?: string | null;
+  cheque_number?: string | null;
+  clearance_status?: "confirmed" | "pending_clearance";
+  invoice_ids?: Array<string> | null;
   payment_date: string;
-  payment_method: "cash" | "bank_transfer" | "cheque" | "online";
-  receipt_number: string;
+  payment_method: "cash" | "bank_transfer" | "bank_deposit" | "jazzcash" | "easypaisa" | "raast" | "cheque" | "online";
+  receipt_number?: string | null;
+  receiving_account_id?: string | null;
   reference?: string | null;
   student_id: string;
+}
+
+export interface PaymentMethodBreakdownOut {
+  amount_paisa: number;
+  count: number;
+  payment_method: string;
+}
+
+export interface PaymentQRCode {
+  content_base64: string;
+  content_type: "image/png" | "image/jpeg";
+  filename: string;
+}
+
+export interface PaymentSubmissionCreate {
+  allocations: Array<SubmissionAllocationInput>;
+  amount_paisa: number;
+  content_base64: string;
+  content_type: "application/pdf" | "image/png" | "image/jpeg";
+  filename: string;
+  notes?: string | null;
+  payment_date: string;
+  payment_method: "bank_transfer" | "bank_deposit" | "jazzcash" | "easypaisa" | "raast" | "other";
+  receiving_account_id?: string | null;
+  transaction_reference?: string | null;
+}
+
+export interface PaymentSubmissionOut {
+  allocations?: Array<SubmissionAllocationOut>;
+  amount_paisa: number;
+  approved_payment_id: string | null;
+  created_at: string;
+  guardian_id: string;
+  guardian_name: string;
+  history?: Array<SubmissionReviewHistoryOut>;
+  id: string;
+  notes: string | null;
+  payment_date: string;
+  payment_method: string;
+  possible_duplicate?: boolean;
+  proof_file_id: string | null;
+  proof_filename?: string | null;
+  receiving_account_id: string | null;
+  receiving_account_label?: string | null;
+  rejection_reason: string | null;
+  review_notes: string | null;
+  reviewed_at: string | null;
+  school_id: string;
+  status: string;
+  superseded_by_id: string | null;
+  transaction_reference: string | null;
+}
+
+export interface PaymentVerificationQueueOut {
+  items: Array<PaymentSubmissionOut>;
+  summary: VerificationQueueSummaryOut;
+}
+
+export interface PayrollApproveRequest {
+  reviewed_revision?: string | null;
+}
+
+export interface PayrollPostRequest {
+  financial_account_id?: string | null;
+  paid_on?: string | null;
+  reviewed_revision?: string | null;
 }
 
 export interface PayrollPrepareRequest {
   period_key: string;
 }
 
+export interface PayrollReopenRequest {
+  reason: string;
+}
+
 export interface PayrollRunOut {
+  approved_at?: string | null;
   cashbook_paisa?: number;
   created_at: string;
   id: string;
+  legacy_entries?: Array<LegacySalaryEntry>;
+  legacy_review_required?: boolean;
+  missing_staff_ids?: Array<string>;
+  needs_recalculation?: boolean;
+  outstanding_paisa?: number;
+  paid_paisa?: number;
+  payment_status?: string;
   payslips?: Array<PayslipOut>;
   period_key: string;
   posted_at: string | null;
+  revision?: string | null;
   school_id: string;
   status: string;
   total_net_paisa: number;
@@ -2127,6 +2792,9 @@ export interface PayslipOut {
   id: string;
   leave_deduction_paisa: number;
   net_pay_paisa: number;
+  outstanding_paisa?: number;
+  paid_paisa?: number;
+  payment_status?: string;
   payroll_run_id: string;
   school_id: string;
   staff_id: string;
@@ -2142,6 +2810,10 @@ export interface PendingCorrectionSummary {
   requested_by_user_id: string;
   revision_id: string;
   section_name: string;
+}
+
+export interface PendingWriteOff {
+  approval_pending?: true;
 }
 
 export interface PerformanceTrendsOut {
@@ -2189,12 +2861,16 @@ export interface PickupGrantCreate {
 }
 
 export interface PickupGrantOut {
+  admission_no?: string;
   authorized_person_name: string;
+  class_name?: string;
   expires_at: string;
   id: string;
   relationship: string;
+  section_name?: string;
   status: string;
   student_id: string;
+  student_name?: string;
 }
 
 export interface PickupHandoverOut {
@@ -2426,6 +3102,7 @@ export interface Reference {
 
 export interface RefundRequest {
   campus_id?: string | null;
+  financial_account_id?: string | null;
   reason: string;
   refund_date: string;
 }
@@ -2744,11 +3421,13 @@ export interface RolloverPreviewRequest {
 }
 
 export interface RoomCreate {
+  campus_id?: string | null;
   capacity?: number;
   name: string;
 }
 
 export interface RoomOut {
+  campus_id?: string | null;
   capacity: number;
   id: string;
   name: string;
@@ -2766,7 +3445,40 @@ export interface SafeReportRequest {
 }
 
 export interface SalariesPaidRequest {
+  financial_account_id?: string | null;
   paid_on?: string | null;
+}
+
+export interface SalaryPaymentCreateRequest {
+  amount_paisa: number;
+  financial_account_id: string;
+  notes?: string | null;
+  payment_date: string;
+  payment_method: "cash" | "bank_transfer" | "easypaisa" | "jazzcash" | "other";
+  transaction_reference?: string | null;
+}
+
+export interface SalaryPaymentOut {
+  account_name: string;
+  amount_paisa: number;
+  created_at: string;
+  financial_account_id: string;
+  id: string;
+  notes: string | null;
+  payment_date: string;
+  payment_method: string;
+  payroll_run_id: string;
+  payslip_id: string;
+  reference: string;
+  school_id: string;
+  staff_id: string;
+  status: string;
+  transaction_reference: string | null;
+}
+
+export interface SalaryPaymentReverseRequest {
+  reason: string;
+  reversal_date?: string | null;
 }
 
 export interface SalaryStructureCreate {
@@ -2822,26 +3534,59 @@ export interface ScheduleGenerateRequest {
 }
 
 export interface SchoolAssetCreate {
-  asset_tag: string;
+  asset_tag?: string | null;
   assigned_staff_id?: string | null;
+  brand?: string | null;
+  campus_id?: string | null;
+  category?: string;
+  condition?: "good" | "fair" | "damaged";
+  department?: string | null;
+  finance?: FinanceLinkInput;
+  model?: string | null;
   name: string;
+  notes?: string | null;
+  purchase_cost_paisa?: number | null;
+  purchase_date?: string | null;
   room_id?: string | null;
+  serial_number?: string | null;
+  supplier?: string | null;
+  warranty_expiry?: string | null;
 }
 
 export interface SchoolAssetOut {
   asset_tag: string;
-  assigned_staff_id: string | null;
+  assigned_staff_id?: string | null;
+  assigned_staff_name?: string;
+  brand?: string | null;
+  campus_id?: string | null;
+  cashbook_entry_id?: string | null;
+  category?: string;
+  condition?: string;
+  department?: string | null;
+  history?: Array<AssetHistoryOut>;
   id: string;
   maintenance_logs?: Array<AssetMaintenanceOut>;
+  model?: string | null;
   name: string;
-  room_id: string | null;
+  notes?: string | null;
+  payment_status?: string;
+  purchase_cost_paisa?: number | null;
+  purchase_date?: string | null;
+  room_id?: string | null;
+  room_name?: string;
+  serial_number?: string | null;
   status: string;
+  supplier?: string | null;
+  warranty_expiry?: string | null;
 }
 
 export interface SchoolAssetReassignRequest {
   assigned_staff_id?: string | null;
+  department?: string | null;
+  reason?: string;
+  return_to_store?: boolean;
   room_id?: string | null;
-  status?: "active" | "in_repair" | "retired";
+  status?: "active" | "in_repair" | "damaged" | "lost" | "retired" | "disposed" | null;
 }
 
 export interface SchoolBrandingSummary {
@@ -2883,10 +3628,59 @@ export interface SchoolCoreGateResponse {
 export interface SchoolMembershipSummary {
   context_type: "staff" | "guardian";
   locale: string;
+  role_names: Array<string>;
   roles: Array<string>;
   school_id: string;
   school_name: string;
   school_slug: string;
+}
+
+export interface SchoolPaymentAccountCreate {
+  account_number?: string | null;
+  account_title: string;
+  bank_name?: string | null;
+  campus_id?: string | null;
+  iban?: string | null;
+  instructions_en?: string | null;
+  instructions_ur?: string | null;
+  is_active?: boolean;
+  is_default?: boolean;
+  label: string;
+  method_type: "bank_transfer" | "bank_deposit" | "jazzcash" | "easypaisa" | "raast" | "other";
+  mobile_number?: string | null;
+}
+
+export interface SchoolPaymentAccountOut {
+  account_number: string | null;
+  account_title: string;
+  bank_name: string | null;
+  campus_id: string | null;
+  created_at: string;
+  iban: string | null;
+  id: string;
+  instructions_en: string | null;
+  instructions_ur: string | null;
+  is_active: boolean;
+  is_default: boolean;
+  label: string;
+  method_type: string;
+  mobile_number: string | null;
+  qr_file_id: string | null;
+  school_id: string;
+}
+
+export interface SchoolPaymentAccountUpdate {
+  account_number?: string | null;
+  account_title?: string | null;
+  bank_name?: string | null;
+  campus_id?: string | null;
+  iban?: string | null;
+  instructions_en?: string | null;
+  instructions_ur?: string | null;
+  is_active?: boolean | null;
+  is_default?: boolean | null;
+  label?: string | null;
+  mobile_number?: string | null;
 }
 
 export interface SchoolSettingResponse {
@@ -3124,6 +3918,18 @@ export interface StaffDirectoryItem {
   status: string;
 }
 
+export interface StaffInvitationAcceptRequest {
+  password: string;
+  token: string;
+}
+
+export interface StaffInvitationAcceptResponse {
+  login_identifier: string;
+  role_code: string;
+  school_id: string;
+  school_name: string;
+}
+
 export interface StaffInvitationCreateRequest {
   campus_id?: string | null;
   email: string;
@@ -3134,20 +3940,17 @@ export interface StaffInvitationCreateRequest {
 }
 
 export interface StaffInvitationCreateResponse {
+  email_sent: boolean;
   invitation: StaffInvitationSummary;
-  invite_token: string;
+  invite_url?: string | null;
 }
 
-export interface StaffInvitationRedeemRequest {
-  password: string;
-}
-
-export interface StaffInvitationRedeemResponse {
-  membership_id: string;
-  role_code: string;
-  school_id: string;
+export interface StaffInvitationPreview {
+  full_name: string;
+  has_account: boolean;
+  login_identifier: string;
+  role_name: string;
   school_name: string;
-  user_id: string;
 }
 
 export interface StaffInvitationSummary {
@@ -3163,6 +3966,10 @@ export interface StaffInvitationSummary {
   role_id: string;
   role_name: string;
   school_id: string;
+}
+
+export interface StaffInvitationTokenRequest {
+  token: string;
 }
 
 export interface StaffLeaveBalanceOut {
@@ -3237,37 +4044,157 @@ export interface StaffRecipientOut {
   membership_id: string;
 }
 
-export interface StockItemCreate {
-  category: string;
-  initial_quantity: number;
-  name: string;
+export interface StockAdjustmentCreate {
+  counted_qty: number | string;
+  item_id: string;
+  reason: string;
+  remarks?: string | null;
   room_id: string;
 }
 
-export interface StockItemOut {
-  category: string;
+export interface StockAdjustmentDecide {
+  decision: "approved" | "rejected";
+  decision_note: string;
+}
+
+export interface StockAdjustmentOut {
+  counted_qty: string;
+  created_at: string;
+  decided_at?: string | null;
+  decided_by_name?: string | null;
+  decision_note?: string | null;
+  difference_qty: string;
   id: string;
+  item_id: string;
+  item_name?: string;
+  reason: string;
+  recorded_qty: string;
+  remarks?: string | null;
+  requested_by_name?: string;
+  room_id: string;
+  room_name?: string;
+  status: string;
+  unit?: string;
+}
+
+export interface StockDashboardOut {
+  low_stock_items: number;
+  out_of_stock_items: number;
+  pending_adjustments_count: number;
+  pending_supply_requests_count: number;
+  recent_consumption_count: number;
+  recent_receipts_count: number;
+  recent_transfers_count: number;
+  total_items: number;
+}
+
+export interface StockInRequest {
+  finance?: FinanceLinkInput;
+  item_id: string;
+  notes?: string;
+  quantity: number | string;
+  reference_no?: string | null;
+  room_id: string;
+  source_type: "purchase" | "donation" | "opening_balance" | "returned_unused" | "approved_correction";
+  supplier?: string | null;
+  transaction_date?: string | null;
+  unit_cost_paisa?: number | null;
+}
+
+export interface StockItemCreate {
+  campus_id?: string | null;
+  category: string;
+  description?: string | null;
+  initial_quantity: number | string;
+  item_code?: string | null;
+  min_stock_level?: number | string;
   name: string;
-  total_quantity: number;
+  room_id: string;
+  unit?: "pieces" | "boxes" | "packets" | "reams" | "kilograms" | "litres";
+  unit_cost_paisa?: number | null;
+}
+
+export interface StockItemOut {
+  campus_id?: string | null;
+  category: string;
+  description?: string | null;
+  id: string;
+  item_code?: string | null;
+  min_stock_level?: string;
+  name: string;
+  room_balances?: Array<StockRoomBalanceOut>;
+  status?: string;
+  stock_status?: string;
+  total_quantity: string;
+  unit?: string;
+  unit_cost_paisa?: number | null;
+}
+
+export interface StockItemUpdate {
+  category?: string | null;
+  description?: string | null;
+  min_stock_level?: number | string | null;
+  name?: string | null;
+  status?: "active" | "archived" | null;
+  unit?: "pieces" | "boxes" | "packets" | "reams" | "kilograms" | "litres" | null;
+  unit_cost_paisa?: number | null;
 }
 
 export interface StockMovementOut {
+  approved_by_name?: string | null;
+  cashbook_entry_id?: string | null;
   created_at: string;
-  from_room_id: string | null;
+  from_room_id?: string | null;
+  from_room_name?: string;
   id: string;
   item_id: string;
+  item_name?: string;
   movement_type: string;
-  quantity: number;
+  new_balance?: string | null;
+  payment_status?: string;
+  performed_by_name?: string;
+  previous_balance?: string | null;
+  quantity: string;
   reason: string;
-  to_room_id: string | null;
+  reference_no?: string | null;
+  reversed_movement_id?: string | null;
+  source_type?: string | null;
+  supplier?: string | null;
+  to_room_id?: string | null;
+  to_room_name?: string;
+  transaction_date?: string | null;
+  unit?: string;
+  unit_cost_paisa?: number | null;
+}
+
+export interface StockOutRequest {
+  department_or_class?: string | null;
+  item_id: string;
+  notes: string;
+  quantity: number | string;
+  reason_type: "consumption" | "issued_classroom" | "issued_staff" | "damage" | "loss" | "disposal";
+  recipient_staff_id?: string | null;
+  room_id: string;
+  transaction_date?: string | null;
+}
+
+export interface StockRoomBalanceOut {
+  campus_id?: string | null;
+  campus_name?: string;
+  is_low_stock?: boolean;
+  min_stock_level?: string | null;
+  quantity: string;
+  room_id: string;
+  room_name: string;
 }
 
 export interface StockTransferRequest {
   from_room_id: string;
   item_id: string;
-  quantity: number;
+  quantity: number | string;
   reason: string;
   to_room_id: string;
+  transaction_date?: string | null;
 }
 
 export interface StoredFileSummary {
@@ -3431,6 +4358,12 @@ export interface SubjectCreateRequest {
   name: string;
 }
 
+export interface SubjectPerformancePointOut {
+  average_percentage: number | null;
+  pass_percentage: number | null;
+  subject_name: string;
+}
+
 export interface SubjectSummary {
   code: string;
   id: string;
@@ -3446,6 +4379,40 @@ export interface Submission {
   phone: string;
 }
 
+export interface SubmissionAllocationInput {
+  amount_paisa: number;
+  invoice_id: string;
+  student_id: string;
+}
+
+export interface SubmissionAllocationOut {
+  amount_paisa: number;
+  id: string;
+  invoice_id: string;
+  invoice_number: string;
+  period_key: string;
+  student_id: string;
+  student_name: string;
+}
+
+export interface SubmissionApproveRequest {
+  campus_id?: string | null;
+  notes?: string | null;
+}
+
+export interface SubmissionRejectRequest {
+  notes?: string | null;
+  reason: string;
+}
+
+export interface SubmissionReviewHistoryOut {
+  action: string;
+  created_at: string;
+  id: string;
+  notes: string | null;
+  reason: string | null;
+}
+
 export interface SubmittedRegisterSummary {
   counts: Record<string, unknown>;
   register_id: string;
@@ -3453,6 +4420,84 @@ export interface SubmittedRegisterSummary {
   section_name: string;
   state: string;
   version: number;
+}
+
+export interface SupplyCatalogueItemOut {
+  category?: string;
+  id: string;
+  item_code?: string | null;
+  name: string;
+  unit?: string;
+}
+
+export interface SupplyFulfilItemIn {
+  quantity: number | string;
+  request_item_id: string;
+  room_id: string;
+}
+
+export interface SupplyFulfilmentOut {
+  id: string;
+  issued_at: string;
+  issued_by_name?: string;
+  item_name?: string;
+  notes?: string | null;
+  quantity: string;
+  request_item_id: string;
+  room_id: string;
+  room_name?: string;
+}
+
+export interface SupplyRequestCreate {
+  campus_id?: string | null;
+  department_or_class: string;
+  items: Array<SupplyRequestItemIn>;
+  purpose: string;
+  remarks?: string | null;
+  required_date: string;
+  submit?: boolean;
+}
+
+export interface SupplyRequestFulfilIn {
+  items: Array<SupplyFulfilItemIn>;
+  notes?: string | null;
+}
+
+export interface SupplyRequestItemIn {
+  item_id: string;
+  requested_qty: number | string;
+}
+
+export interface SupplyRequestItemOut {
+  id: string;
+  issued_qty: string;
+  item_id: string;
+  item_name?: string;
+  remaining_qty: string;
+  requested_qty: string;
+  unit?: string;
+}
+
+export interface SupplyRequestOut {
+  created_at: string;
+  department_or_class: string;
+  fulfilments?: Array<SupplyFulfilmentOut>;
+  id: string;
+  items?: Array<SupplyRequestItemOut>;
+  purpose: string;
+  remarks?: string | null;
+  requester_name?: string;
+  requester_user_id: string;
+  required_date: string;
+  review_note?: string | null;
+  reviewed_at?: string | null;
+  reviewed_by_name?: string | null;
+  status: string;
+}
+
+export interface SupplyRequestReviewIn {
+  decision: "approved" | "rejected";
+  review_note: string;
 }
 
 export interface SupportCaseCreateRequest {
@@ -3475,6 +4520,43 @@ export interface SupportCaseSummary {
   school_id: string;
   status: string;
   subject: string;
+}
+
+export interface SupportFlagScanOut {
+  created_count: number;
+  skipped_duplicates: number;
+}
+
+export interface SupportFlagStudentOptionOut {
+  admission_no: string;
+  class_name: string;
+  section_id: string;
+  section_name: string;
+  student_id: string;
+  student_name: string;
+}
+
+export interface SupportFlagThresholdsOut {
+  falling_scores_drop_pct: number;
+  flag_consistently_low?: boolean;
+  flag_failed_result?: boolean;
+  flag_failed_subjects?: boolean;
+  low_score_count?: number;
+  low_score_pct?: number;
+  repeated_absences_days: number;
+  unfinished_work_count: number;
+  version?: number;
+}
+
+export interface SupportFlagThresholdsUpdate {
+  falling_scores_drop_pct: number;
+  flag_consistently_low?: boolean;
+  flag_failed_result?: boolean;
+  flag_failed_subjects?: boolean;
+  low_score_count?: number;
+  low_score_pct?: number;
+  repeated_absences_days: number;
+  unfinished_work_count: number;
 }
 
 export interface SyllabusProgressUpdate {
@@ -3503,6 +4585,51 @@ export interface SyllabusTopicRef {
   title: string;
 }
 
+export interface TeacherAttentionStudentOut {
+  class_name: string;
+  reason_type: string;
+  roll_no: string | null;
+  section_name: string;
+  student_id: string;
+  student_name: string;
+  summary: string;
+}
+
+export interface TeacherCapabilitiesOut {
+  can_apply_leave: boolean;
+  can_mark_attendance: boolean;
+  can_view_calendar: boolean;
+  can_view_exams: boolean;
+  can_view_messages: boolean;
+  can_view_payslips: boolean;
+  can_view_planning: boolean;
+  can_view_students: boolean;
+  can_view_timetable: boolean;
+}
+
+export interface TeacherChartsOut {
+  homework_breakdown: HomeworkChartBreakdownOut;
+  subject_performance: Array<SubjectPerformancePointOut>;
+  weekly_attendance_trend: Array<AttendanceTrendPointOut>;
+}
+
+export interface TeacherClassPerformanceOut {
+  assessment_completion_percentage: number | null;
+  average_percentage: number | null;
+  class_name: string;
+  pass_percentage: number | null;
+  section_id: string;
+  section_name: string;
+  subject_name: string;
+}
+
+export interface TeacherCommunicationsOut {
+  pending_circulars_count: number;
+  recent_messages: Array<TeacherMessageItemOut>;
+  unread_messages_count: number;
+  upcoming_events: Array<TeacherEventItemOut>;
+}
+
 export interface TeacherDailyClassItem {
   assignment_id: string;
   campus_name: string;
@@ -3523,6 +4650,204 @@ export interface TeacherDailyViewResponse {
   staff_profile_id: string | null;
 }
 
+export interface TeacherDashboardOut {
+  attention_students: Array<TeacherAttentionStudentOut>;
+  capabilities: TeacherCapabilitiesOut;
+  charts: TeacherChartsOut;
+  class_performance: Array<TeacherClassPerformanceOut>;
+  communications: TeacherCommunicationsOut;
+  exams: TeacherExamsSummaryOut;
+  header: TeacherHeaderOut;
+  homework: TeacherHomeworkSummaryOut;
+  leave_summary: TeacherLeaveSummaryOut;
+  overview: TeacherOverviewOut;
+  payslip: TeacherPayslipSummaryOut;
+  personal_attendance: TeacherPersonalAttendanceOut;
+  student_attendance: TeacherStudentAttendanceOut;
+  substitutions: Array<TeacherSubstitutionItemOut>;
+  timetable: TeacherTimetableSummaryOut;
+}
+
+export interface TeacherEventItemOut {
+  ends_at: string | null;
+  ends_on: string;
+  event_type: string;
+  id: string;
+  place_label: string;
+  starts_at: string | null;
+  starts_on: string;
+  title: string;
+}
+
+export interface TeacherExamItemOut {
+  assessment_id: string;
+  assessment_type: string;
+  class_name: string;
+  entered_count: number;
+  exam_date: string;
+  exam_session_name: string;
+  marks_status: string;
+  section_name: string;
+  session_status: string;
+  subject_name: string;
+  title: string;
+  total_marks: number;
+  total_students: number;
+}
+
+export interface TeacherExamsSummaryOut {
+  items: Array<TeacherExamItemOut>;
+  pending_marks_entry_count: number;
+  published_results_count: number;
+  submitted_marks_count: number;
+  upcoming_assessments_count: number;
+}
+
+export interface TeacherHeaderOut {
+  academic_session: string | null;
+  campuses: Array<string>;
+  current_time_iso: string;
+  day_name: string;
+  designation: string | null;
+  has_staff_profile: boolean;
+  is_holiday_today: boolean;
+  on_approved_leave_today: boolean;
+  role_labels: Array<string>;
+  school_name: string;
+  teacher_name: string;
+  timezone: string;
+  today: string;
+}
+
+export interface TeacherHomeworkItemOut {
+  class_name: string;
+  completed_count: number;
+  due_date: string;
+  id: string;
+  outstanding_count: number;
+  section_name: string;
+  starts_on: string | null;
+  status: string;
+  subject_name: string | null;
+  title: string;
+  total_count: number;
+  unreviewed_count: number;
+}
+
+export interface TeacherHomeworkSummaryOut {
+  assigned_today: number;
+  completion_percentage: number | null;
+  due_today: number;
+  missing_count: number;
+  pending_reviews: number;
+  recent_items: Array<TeacherHomeworkItemOut>;
+  submitted_count: number;
+  total_active: number;
+  upcoming_deadlines: number;
+}
+
+export interface TeacherLeaveBalanceItemOut {
+  allocated_days: number;
+  leave_type: string;
+  remaining_days: number;
+  used_days: number;
+}
+
+export interface TeacherLeaveSummaryOut {
+  approved_count: number;
+  balances: Array<TeacherLeaveBalanceItemOut>;
+  pending_count: number;
+  rejected_count: number;
+  upcoming_approved: Array<TeacherLeaveUpcomingItemOut>;
+}
+
+export interface TeacherLeaveUpcomingItemOut {
+  days_count: number;
+  end_date: string;
+  id: string;
+  leave_type: string;
+  start_date: string;
+}
+
+export interface TeacherMessageItemOut {
+  created_at: string;
+  id: string;
+  is_read: boolean;
+  preview: string;
+  title: string;
+}
+
+export interface TeacherOverviewOut {
+  assigned_classes_count: number;
+  assigned_students_count: number;
+  assigned_subjects_count: number;
+  classes_awaiting_attendance: number;
+  pending_homework_reviews: number;
+  pending_marks_entry: number;
+  today_periods_count: number;
+  unread_messages_count: number;
+}
+
+export interface TeacherPayslipSummaryOut {
+  is_available: boolean;
+  latest_period: string | null;
+  status: string | null;
+}
+
+export interface TeacherPersonalAttendanceOut {
+  check_in_at: string | null;
+  monthly_absent: number;
+  monthly_late: number;
+  monthly_on_leave: number;
+  monthly_percentage: number | null;
+  monthly_present: number;
+  today_status: string;
+}
+
+export interface TeacherSectionAttendanceOut {
+  absent: number;
+  attendance_percentage: number | null;
+  campus_name: string;
+  class_name: string;
+  half_day: number;
+  is_school_day: boolean;
+  late: number;
+  on_leave: number;
+  present: number;
+  register_state: string;
+  section_id: string;
+  section_name: string;
+  slot_states?: Record<string, unknown>;
+  total_students: number;
+  unmarked: number;
+}
+
+export interface TeacherStudentAttendanceOut {
+  absent: number;
+  attendance_percentage: number | null;
+  half_day: number;
+  late: number;
+  on_leave: number;
+  pending_registers: number;
+  present: number;
+  sections: Array<TeacherSectionAttendanceOut>;
+  submitted_registers: number;
+  total_eligible: number;
+}
+
+export interface TeacherSubstitutionItemOut {
+  absent_teacher_name: string | null;
+  class_name: string;
+  cover_date: string;
+  ends_at: string;
+  id: string;
+  period_label: string;
+  room_name: string | null;
+  section_name: string;
+  starts_at: string;
+  subject_name: string;
+}
+
 export interface TeacherTimetableEntry {
   class_name: string;
   day_of_week: number;
@@ -3540,6 +4865,28 @@ export interface TeacherTimetableOut {
   periods: Array<PeriodOut>;
   staff_profile_id: string | null;
   today: string;
+}
+
+export interface TeacherTimetablePeriodOut {
+  absent_teacher_name: string | null;
+  campus_name: string;
+  class_name: string;
+  ends_at: string;
+  is_next: boolean;
+  is_substitute: boolean;
+  period_code: string;
+  period_label: string;
+  room_name: string | null;
+  section_name: string;
+  slot_id: string;
+  starts_at: string;
+  status: string;
+  subject_name: string;
+}
+
+export interface TeacherTimetableSummaryOut {
+  is_school_day: boolean;
+  periods: Array<TeacherTimetablePeriodOut>;
 }
 
 export interface TeachingAssignmentCreateRequest {
@@ -3786,8 +5133,25 @@ export interface VerificationConfirmInput {
   code: string;
 }
 
+export interface VerificationQueueSummaryOut {
+  approved_today_count: number;
+  pending_amount_paisa: number;
+  pending_count: number;
+  possible_duplicates_count: number;
+  rejected_today_count: number;
+}
+
 export interface VerificationRequestInput {
   channel: "email" | "phone";
+}
+
+export interface VerificationSection {
+  campus: string;
+  campus_id: string;
+  class_id: string;
+  class_name: string;
+  section: string;
+  section_id: string;
 }
 
 export interface Version {

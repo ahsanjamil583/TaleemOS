@@ -15,6 +15,7 @@ from app.modules.imports.roster_lookup import load_roster_lookup
 from app.modules.setup.models import Section
 from app.modules.staff.models import StaffProfile
 from app.modules.students.models import Enrolment, Student
+from app.modules.tenancy.accounts import RESERVED_CONTACT, refuse_operator
 from app.modules.tenancy.models import Membership, SchoolYear, User
 
 STUDENT_TARGET_FIELDS = (
@@ -201,6 +202,9 @@ async def _validate_staff_rows(
             )
         ).all()
     )
+    operator_emails = set(
+        (await session.scalars(select(User.email).where(User.is_platform_operator.is_(True)))).all()
+    )
     seen_codes: set[str] = set()
     seen_emails: set[str] = set()
 
@@ -236,6 +240,8 @@ async def _validate_staff_rows(
             if email in seen_emails:
                 errors.append(f"Duplicate email in batch: {email}")
             seen_emails.add(email)
+            if email in operator_emails:
+                errors.append(RESERVED_CONTACT)
 
         row.normalized_data = {
             "employee_code": employee_code or None,
@@ -326,6 +332,7 @@ async def commit_approved_batch(
 
             email = str(row.normalized_data["email"])
             user = await session.scalar(select(User).where(User.email == email))
+            refuse_operator(user)
             if user is None:
                 user = User(
                     email=email,

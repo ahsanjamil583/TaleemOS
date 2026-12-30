@@ -10,7 +10,8 @@ from tests.test_hybrid_flows_live import pytestmark, world  # noqa: F401
 from tests.test_timetable_live import make_school
 
 from app.modules.setup.models import Section, Subject, Term
-from app.modules.staff.models import TeachingAssignment
+from app.modules.staff.models import StaffProfile, TeachingAssignment
+from app.modules.tenancy.models import Role, RoleGrant
 
 START = date.today()
 DAY = lambda n: str(START + timedelta(days=n))  # noqa: E731
@@ -96,11 +97,19 @@ async def test_draft_edit_submit_return_and_review(world, planner) -> None:  # n
     first = f"/lesson-plans/{rows[0]['id']}/review"
     await p.send("POST", first, {}, status=403)
     assert fields(await p.send("POST", first, {"decision": "returned"}, c=p.owner, status=422)) == {
-        "comment": "Tell the teacher what to change"
+        "comment": "Tell the author what to change"
     }
     back = await p.send("POST", first, {"decision": "returned", "comment": "Add groups"}, c=p.owner)
     assert (back["status"], back["reviewed_by"]) == ("returned", "Owner")
     await p.send("POST", first, {}, c=p.owner, status=409)
+    mine = (await p.send("GET", "/lesson-plans"))[0]
+    assert mine["is_author"] and not back["is_author"]
+    assert mine["status"] == "returned" and mine["review_comment"] == "Add groups"
+    inbox = f"/schools/{p.school.sid}/messages/mine"
+    notices = [m for m in (await p.teacher.get(inbox)).json() if "Lesson plan changes" in m["subject"]]
+    assert len(notices) == 1 and "Planning & Support" in notices[0]["body"]
+    assert "Add groups" not in notices[0]["body"]
+    assert not any("Lesson plan changes" in m["subject"] for m in (await p.owner.get(inbox)).json())
     done = await p.send("POST", f"/lesson-plans/{rows[2]['id']}/review", {"comment": "Good"}, c=p.owner)
     assert done["status"] == "reviewed"
 
@@ -197,3 +206,93 @@ async def test_teachers_keep_to_their_classes_and_schools_stay_apart(world, plan
             assert await db.scalar(select(Term.id).where(Term.school_id == uuid.UUID(other.sid))) is None
         body = {**p.plan(week(1)), "section_id": other.ids["a"], "subject_id": other.ids["maths"]}
         assert "term_id" in fields(await away.send("POST", "/lesson-plans", body, status=422))
+
+
+async def test_returned_topic_replaced_without_losing_saved_versions(planner):
+    p = planner
+    [original] = await p.save(week(1, topics=[{"title": "daffodills"}]), submit=True)
+    await p.send("POST", f"/lesson-plans/{original['id']}/review",
+                 {"decision": "returned", "comment": "Use a mathematics topic"}, c=p.owner)
+    assert len(await p.send("GET", "/syllabus")) == 1
+    [fixed] = await p.save(again(original, topics=[{"title": "Linear algebra"}]), submit=True)
+    await p.send("POST", f"/lesson-plans/{fixed['id']}/review", {}, c=p.owner)
+    topic_id = fixed["topics"][0]["id"]
+    await p.send("PATCH", f"/syllabus/{topic_id}/progress", {"coverage_percent": 100})
+    for user in (p.owner, p.teacher):
+        [topic] = await p.send("GET", "/syllabus", c=user)
+        assert (topic["title"], topic["coverage_percent"]) == ("Linear algebra", 100)
+    _, old = await p.send("GET", f"/lesson-plans/{original['week_key']}/history")
+    assert old["topics"] == original["topics"] and old["review_comment"] == "Use a mathematics topic"
+    restored = await p.send("POST", "/syllabus", {
+        "section_id": p.school.ids["a"], "subject_id": p.school.ids["maths"],
+        "term_id": p.school.ids["term"], "title": "daffodills",
+    }, c=p.owner)
+    assert restored["id"] == original["topics"][0]["id"]
+    assert len(await p.send("GET", "/syllabus")) == 2
+
+
+async def test_return_correction_preserves_shared_manual_and_progress_topics(planner):
+    p = planner
+    manual = await p.send("POST", "/syllabus", {
+        "section_id": p.school.ids["a"], "subject_id": p.school.ids["maths"],
+        "term_id": p.school.ids["term"], "title": "Fractions",
+    }, c=p.owner)
+    original, other = await p.save(
+        week(1, topics=[{"id": manual["id"]}, {"title": "Shared"}, {"title": "Started"}]),
+        week(2, topics=[{"title": "Shared"}]), submit=True,
+    )
+    await p.send("PATCH", f"/syllabus/{original['topics'][2]['id']}/progress", {"coverage_percent": 25})
+    await p.send("POST", f"/lesson-plans/{original['id']}/review",
+                 {"decision": "returned", "comment": "Revise topics"}, c=p.owner)
+    await p.save(again(original, topics=[{"title": "Replacement"}]), again(other), submit=True)
+    assert {t["title"] for t in await p.send("GET", "/syllabus")} == {
+        "Fractions", "Shared", "Started", "Replacement",
+    }
+
+
+async def test_owner_and_principal_routing(world, planner):  # noqa: F811
+    p = planner
+    sid = uuid.UUID(p.school.sid)
+    async with world.db() as db:
+        profile = await db.get(StaffProfile, uuid.UUID(p.school.ids["t2"]))
+        principal = await db.scalar(select(Role.id).where(Role.school_id == sid, Role.code == "principal"))
+        db.add(RoleGrant(school_id=sid, membership_id=profile.membership_id, role_id=principal))
+        await db.commit()
+
+    async with world.client() as leader:
+        await signed_in(p.school, leader, "t2")
+        policy = await p.send("GET", "/review-policy", c=leader)
+        assert policy["principal_requires_owner"] and not policy["can_configure"]
+        [submitted] = await p.save(week(1), submit=True, c=leader)
+        assert submitted["owner_review_required"] and not submitted["can_review"]
+        path = f"/lesson-plans/{submitted['id']}/review"
+        await p.send("POST", path, {}, c=leader, status=403)
+        await p.send("POST", path, {"decision": "returned", "comment": "Own"}, c=leader, status=403)
+        [pending] = await p.send("GET", "/lesson-plans", c=p.owner)
+        assert pending["can_review"]
+        await p.save(again(submitted, objectives="Replace"), submit=True, c=p.owner, status=403)
+        await p.save(removed=[submitted["week_key"]], status=403)
+        await p.send("POST", path, {"decision": "returned", "comment": "Revise"}, c=p.owner)
+        [returned] = await p.send("GET", "/lesson-plans", c=leader)
+        assert returned["is_author"] and returned["review_comment"] == "Revise"
+        [updated] = await p.save(again(returned, objectives="Revised"), c=leader, submit=True)
+        assert updated["owner_review_required"] and updated["version"] == 2
+        await p.send("POST", f"/lesson-plans/{updated['id']}/review", {}, c=p.owner)
+
+        owner_week = (await p.save(week(2), submit=True, c=p.owner))[1]
+        assert owner_week["finalized"] and owner_week["reviewed_by"] is None
+        assert (await p.send("GET", "/lesson-plans"))[1]["finalized"]
+        teacher_week = (await p.save(week(3), submit=True))[2]
+        assert not teacher_week["owner_review_required"]
+        await p.send("POST", f"/lesson-plans/{teacher_week['id']}/review", {}, c=leader)
+
+        setting = f"/schools/{sid}/settings/lesson_plan_policy"
+        change = {"expected_version": 0, "value": {"principal_requires_owner": False}}
+        assert (await leader.patch(setting, json=change)).status_code == 403
+        assert (await p.owner.patch(setting, json=change)).status_code == 200
+        assert (await p.owner.patch(setting, json=change)).status_code == 409
+        draft = (await p.save(week(4), c=leader))[3]
+        assert draft["status"] == "draft"
+        final = (await p.save(again(draft), submit=True, c=leader))[3]
+        assert final["finalized"] and final["reviewed_by"] is None
+        assert (await p.save(week(5), submit=True))[4]["status"] == "submitted"

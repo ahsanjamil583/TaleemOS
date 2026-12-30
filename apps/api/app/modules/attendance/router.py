@@ -17,6 +17,7 @@ from app.core.policy import has_permission, require_permission
 from app.core.tenancy import TenantContext, get_tenant_db
 from app.modules.approvals.decisions import decide_record
 from app.modules.approvals.service import active_policy, ask_approval
+from app.modules.notifications.service import publish_attendance_alerts
 from app.modules.attendance.leave import decide_student_leave, request_student_leave
 from app.modules.attendance.models import (
     AttendanceMark,
@@ -357,6 +358,7 @@ async def submit_section_register(
     await session.flush()
 
     counts: dict[str, int] = {"P": 0, "A": 0, "L": 0, "LV": 0, "H": 0}
+    alert_events = []
     absence_events = 0
     revision_changes: list[dict] = []
 
@@ -384,7 +386,7 @@ async def submit_section_register(
 
         if register_state == "confirmed" and mark_in.status == "A":
             absence_events += 1
-            await enqueue_outbox_event(
+            event = await enqueue_outbox_event(
                 session,
                 school_id=tenant.school_id,
                 event_type="attendance.absence_detected",
@@ -398,7 +400,9 @@ async def submit_section_register(
                     "slot": slot_key,
                 },
             )
+            alert_events.append(event)
 
+    await publish_attendance_alerts(session, register, alert_events)
     revision = AttendanceRevision(
         school_id=tenant.school_id,
         register_id=register.id,
@@ -631,6 +635,7 @@ async def _apply_correction_changes(
     ).all()
     marks_by_enrolment = {m.enrolment_id: m for m in marks}
 
+    alert_events = []
     created_absences = 0
     cancelled_absences = 0
 
@@ -651,7 +656,7 @@ async def _apply_correction_changes(
 
         if old_status != "A" and new_status == "A":
             created_absences += 1
-            await enqueue_outbox_event(
+            event = await enqueue_outbox_event(
                 session,
                 school_id=tenant.school_id,
                 event_type="attendance.absence_detected",
@@ -664,9 +669,10 @@ async def _apply_correction_changes(
                     "reason": reason,
                 },
             )
+            alert_events.append(event)
         elif old_status == "A" and new_status != "A":
             cancelled_absences += 1
-            await enqueue_outbox_event(
+            event = await enqueue_outbox_event(
                 session,
                 school_id=tenant.school_id,
                 event_type="attendance.absence_cancelled",
@@ -680,10 +686,12 @@ async def _apply_correction_changes(
                     "reason": reason,
                 },
             )
+            alert_events.append(event)
 
     register.version += 1
     register.state = "corrected"
     await session.flush()
+    await publish_attendance_alerts(session, register, alert_events)
 
     await enqueue_outbox_event(
         session,
@@ -743,7 +751,7 @@ async def submit_register_correction(
         select(AttendanceRegister).where(
             AttendanceRegister.school_id == tenant.school_id,
             AttendanceRegister.id == register_id,
-        )
+        ).with_for_update()
     )
     if register is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Register not found")
@@ -795,10 +803,6 @@ async def submit_register_correction(
     needs_approval = await active_policy(session, tenant.school_id, "attendance_change") is not None
 
     if needs_approval or (policy.require_correction_approval and not can_approve):
-        # The lock makes a double click wait, so the second one finds the first.
-        await session.execute(
-            select(AttendanceRegister.id).where(AttendanceRegister.id == register.id).with_for_update()
-        )
         changing = {record["enrolment_id"] for record in change_records}
         for waiting in await session.scalars(
             select(AttendanceRevision).where(
