@@ -16,6 +16,19 @@ export interface AccountsQueueOut {
   unmatched_bank_settlements: number;
 }
 
+export interface ActivateSubscriptionRequest {
+  amount_paisa?: number | null;
+  billing_cycle?: "monthly" | "quarterly" | "half_yearly" | "yearly";
+  discount_paisa?: number;
+  expected_version?: number | null;
+  generate_invoice?: boolean;
+  period_end?: string | null;
+  period_start?: string | null;
+  plan_code?: string | null;
+  reason?: string;
+  remarks?: string | null;
+}
+
 export interface ActivationRequest {
   password: string;
   token: string;
@@ -512,6 +525,14 @@ export interface CampusSummary {
   status: string;
 }
 
+export interface CancelSubscriptionRequest {
+  effective_date?: string | null;
+  effective_mode?: "immediate" | "period_end";
+  expected_version?: number | null;
+  notify_owner?: boolean;
+  reason: string;
+}
+
 export interface Candidate {
   answers: Record<string, unknown>;
   assessment_at: string | null;
@@ -560,6 +581,17 @@ export interface CertificateIssueRequest {
   remarks?: string;
   subject_id: string;
   subject_type?: "student" | "staff";
+}
+
+export interface ChangePlanRequest {
+  billing_method?: "no_invoice" | "full_invoice" | "next_renewal";
+  effective_date?: string | null;
+  effective_mode?: "immediate" | "period_end";
+  expected_version?: number | null;
+  keep_current_status?: boolean;
+  reason: string;
+  target_plan_code: string;
+  target_status?: "trial" | "active" | null;
 }
 
 export interface CircularCreateRequest {
@@ -803,18 +835,64 @@ export interface CoverRow {
 }
 
 export interface CustomFormCreate {
-  fields: Array<FormFieldSpec>;
-  form_key: string;
+  allow_edit_until_close?: boolean;
+  audience_config?: Record<string, unknown>;
+  audience_type?: "parents" | "staff" | "both" | "internal";
+  category?: string;
+  change_summary?: string | null;
+  closes_at?: string | null;
+  confirmation_message?: string | null;
+  description?: string | null;
+  fields?: Array<FormFieldSpec>;
+  form_key?: string | null;
+  is_sensitive?: boolean;
+  opens_at?: string | null;
+  response_policy?: "one_per_recipient" | "one_per_student" | "multiple";
+  status?: "draft" | "published" | "scheduled";
   title: string;
 }
 
+export interface CustomFormDraftUpdate {
+  allow_edit_until_close?: boolean | null;
+  audience_config?: Record<string, unknown> | null;
+  audience_type?: "parents" | "staff" | "both" | "internal" | null;
+  category?: string | null;
+  change_summary?: string | null;
+  closes_at?: string | null;
+  confirmation_message?: string | null;
+  description?: string | null;
+  expected_edit_version?: number | null;
+  fields?: Array<FormFieldSpec> | null;
+  is_sensitive?: boolean | null;
+  opens_at?: string | null;
+  response_policy?: "one_per_recipient" | "one_per_student" | "multiple" | null;
+  title?: string | null;
+}
+
 export interface CustomFormOut {
+  allow_edit_until_close?: boolean;
+  audience_config?: Record<string, unknown>;
+  audience_type?: string;
+  category?: string;
+  change_summary?: string | null;
+  closes_at?: string | null;
+  confirmation_message?: string | null;
   created_at: string;
+  created_by_name?: string | null;
+  description?: string | null;
+  edit_version?: number;
   fields_json: Array<Record<string, unknown>>;
   form_key: string;
   id: string;
   is_active: boolean;
+  is_sensitive?: boolean;
+  opens_at?: string | null;
+  published_at?: string | null;
+  response_count?: number;
+  response_policy?: string;
+  status?: string;
   title: string;
+  updated_at?: string | null;
   version: number;
 }
 
@@ -992,13 +1070,23 @@ export interface ExamSessionOut {
 
 export interface ExportJobSummary {
   created_at: string;
+  created_by_name?: string | null;
   expires_at: string;
   export_type: string;
+  file_size_bytes?: number | null;
   id: string;
   revoked_at: string | null;
   row_counts: Record<string, unknown>;
   school_id: string;
   status: string;
+}
+
+export interface ExtendTrialRequest {
+  allow_expired_reactivation?: boolean;
+  expected_version?: number | null;
+  extension_days?: number | null;
+  new_trial_ends_on?: string | null;
+  reason: string;
 }
 
 export interface ExtensionAssessmentItem {
@@ -1544,9 +1632,25 @@ export interface FinancialSequenceUpdate {
   seq_type: "receipt" | "challan" | "payment_ref";
 }
 
+export interface FormAnalyticsOut {
+  field_stats: Array<Record<string, unknown>>;
+  form_id: string;
+  form_title: string;
+  total_responses: number;
+}
+
 export interface FormConfig {
   definition: FormDefinition;
   version: number;
+}
+
+export interface FormDashboardSummary {
+  archived_forms: number;
+  closed_forms: number;
+  draft_forms: number;
+  published_forms: number;
+  total_forms: number;
+  total_responses: number;
 }
 
 export interface FormDefinition {
@@ -1563,24 +1667,50 @@ export interface FormField {
 }
 
 export interface FormFieldSpec {
-  field_type?: "text" | "number" | "date" | "select" | "boolean";
+  field_type?: "text" | "short_text" | "long_text" | "number" | "email" | "phone" | "date" | "time" | "boolean" | "radio" | "checkbox" | "select" | "rating" | "student_select" | "class_select" | "section_select" | "staff_select" | "file" | "heading" | "instructions";
+  help_text?: string | null;
   key: string;
   label: string;
+  label_ur?: string | null;
+  max_length?: number | null;
+  max_select?: number | null;
+  max_value?: number | null;
+  min_length?: number | null;
+  min_select?: number | null;
+  min_value?: number | null;
   options?: Array<string>;
   required?: boolean;
 }
 
+export interface FormPublishRequest {
+  change_summary?: string | null;
+  closes_at?: string | null;
+  opens_at?: string | null;
+}
+
+export interface FormSubmissionEditRequest {
+  answers?: Record<string, unknown>;
+  edit_reason?: string | null;
+}
+
 export interface FormSubmissionOut {
   answers_json: Record<string, unknown>;
+  campus_id?: string | null;
   form_definition_id: string;
+  form_title?: string | null;
   form_version: number;
   id: string;
-  subject_id: string | null;
+  respondent_name?: string | null;
+  respondent_type?: string;
+  status?: string;
+  subject_id?: string | null;
   submitted_at: string;
+  updated_at?: string | null;
 }
 
 export interface FormSubmitRequest {
   answers?: Record<string, unknown>;
+  campus_id?: string | null;
   subject_id?: string | null;
 }
 
@@ -2975,8 +3105,60 @@ export interface PilotScorecardResponse {
   verified_guardian_links_count: number;
 }
 
-export interface PlanSummary {
+export interface PlanComparisonResponse {
+  added_modules: Array<string>;
+  blocking_reasons: Array<string>;
+  campus_limit_ok: boolean;
+  can_apply_immediately: boolean;
+  current_campuses: number;
+  current_period_end: string | null;
+  current_plan: PlanSummary;
+  current_status: string;
+  current_students: number;
+  default_effective_mode: "immediate" | "period_end";
+  direction: "upgrade" | "downgrade" | "lateral";
+  monthly_price_diff_paisa: number;
+  removed_modules: Array<string>;
+  retained_modules: Array<string>;
+  school_disabled_modules: Array<string>;
+  school_id: string;
+  school_name: string;
+  student_limit_ok: boolean;
+  subscription_id: string;
+  target_plan: PlanSummary;
+  trial_ends_on: string | null;
+  warnings: Array<string>;
+}
+
+export interface PlanCreateRequest {
+  annual_price_paisa?: number | null;
   code: string;
+  description?: string | null;
+  display_order?: number;
+  included_modules?: Array<string>;
+  max_campuses: number;
+  max_students: number;
+  monthly_price_paisa: number;
+  name: string;
+  trial_days?: number;
+}
+
+export interface PlanImpactPreview {
+  added_modules: Array<string>;
+  affected_schools: number;
+  campus_limit_diff: number;
+  monthly_price_diff_paisa: number;
+  plan_code: string;
+  plan_id: string;
+  removed_modules: Array<string>;
+  student_limit_diff: number;
+}
+
+export interface PlanSummary {
+  annual_price_paisa?: number | null;
+  code: string;
+  description?: string | null;
+  display_order?: number;
   id: string;
   included_modules: Array<string>;
   is_active: boolean;
@@ -2984,17 +3166,121 @@ export interface PlanSummary {
   max_students: number;
   monthly_price_paisa: number;
   name: string;
+  trial_days?: number;
+  version?: number;
+}
+
+export interface PlanUpdateRequest {
+  annual_price_paisa?: number | null;
+  description?: string | null;
+  display_order?: number | null;
+  included_modules?: Array<string> | null;
+  is_active?: boolean | null;
+  max_campuses?: number | null;
+  max_students?: number | null;
+  monthly_price_paisa?: number | null;
+  name?: string | null;
+  reason: string;
+  trial_days?: number | null;
+}
+
+export interface PlanVersionSummary {
+  annual_price_paisa: number | null;
+  change_reason: string | null;
+  created_at: string;
+  id: string;
+  included_modules: Array<string>;
+  max_campuses: number;
+  max_students: number;
+  monthly_price_paisa: number;
+  name: string;
+  plan_id: string;
+  trial_days: number;
+  version: number;
+}
+
+export interface PlatformAnalyticsSummary {
+  activations_count: number;
+  active_customers: number;
+  arr_paisa: number;
+  cancellations_count: number;
+  cancelled_subscriptions: number;
+  collected_total_paisa: number;
+  downgrades_count: number;
+  expired_subscriptions: number;
+  invoiced_total_paisa: number;
+  mrr_paisa: number;
+  outstanding_total_paisa: number;
+  plan_distribution: Array<Record<string, unknown>>;
+  suspended_subscriptions: number;
+  total_schools: number;
+  trial_customers: number;
+  upgrades_count: number;
+}
+
+export interface PlatformExpiryPolicySummary {
+  enforce_expiry: boolean;
+  grace_period_days: number;
+}
+
+export interface PlatformExpiryPolicyUpdate {
+  enforce_expiry: boolean;
+  grace_period_days?: number;
 }
 
 export interface PlatformInvoiceSummary {
   amount_paisa: number;
+  billing_cycle?: string | null;
   created_at: string;
   currency: string;
+  discount_paisa?: number;
+  due_date?: string | null;
   id: string;
   invoice_number: string;
+  invoice_type?: string;
+  notes?: string | null;
+  original_amount_paisa?: number | null;
+  outstanding_paisa?: number;
+  paid_amount_paisa?: number;
   period_end: string;
   period_start: string;
+  plan_code_snapshot?: string | null;
+  plan_name_snapshot?: string | null;
+  school_id?: string | null;
+  school_name?: string | null;
   status: string;
+  subscription_id?: string | null;
+}
+
+export interface PlatformPaymentCreateRequest {
+  amount_paisa: number;
+  invoice_id: string;
+  payment_date?: string | null;
+  payment_method?: "bank_transfer" | "cash" | "jazzcash" | "easypaisa" | "raast" | "cheque" | "other";
+  payment_reference?: string | null;
+  remarks?: string | null;
+}
+
+export interface PlatformPaymentReverseRequest {
+  payment_date?: string | null;
+  reason: string;
+}
+
+export interface PlatformPaymentSummary {
+  amount_paisa: number;
+  created_at: string;
+  id: string;
+  invoice_id: string;
+  invoice_number?: string | null;
+  is_reversal: boolean;
+  payment_date: string;
+  payment_method: string;
+  payment_reference: string;
+  recorded_by_user_id: string | null;
+  remarks: string | null;
+  reversed_payment_id: string | null;
+  school_id: string;
+  school_name?: string | null;
 }
 
 export interface PlatformSchoolCreateRequest {
@@ -3010,38 +3296,82 @@ export interface PlatformSchoolCreateRequest {
 }
 
 export interface PlatformSchoolCreateResponse {
+  billing_cycle?: string;
+  campus_count?: number;
   current_period_end: string | null;
+  current_period_start?: string | null;
+  grace_period_ends_on?: string | null;
+  max_campuses?: number;
+  max_students?: number;
   name: string;
+  outstanding_paisa?: number;
   owner_activation?: OwnerActivationResult | null;
   owner_activation_pending?: boolean;
   plan_code: string | null;
+  plan_id?: string | null;
+  plan_name?: string | null;
   school_id: string;
   slug: string;
   status: string;
+  student_count?: number;
   subscription_id: string | null;
   subscription_status: string | null;
+  subscription_version?: number;
   trial_ends_on: string | null;
 }
 
 export interface PlatformSchoolSummary {
+  billing_cycle?: string;
+  campus_count?: number;
   current_period_end: string | null;
+  current_period_start?: string | null;
+  grace_period_ends_on?: string | null;
+  max_campuses?: number;
+  max_students?: number;
   name: string;
+  outstanding_paisa?: number;
   owner_activation_pending?: boolean;
   plan_code: string | null;
+  plan_id?: string | null;
+  plan_name?: string | null;
   school_id: string;
   slug: string;
   status: string;
+  student_count?: number;
   subscription_id: string | null;
   subscription_status: string | null;
+  subscription_version?: number;
   trial_ends_on: string | null;
+}
+
+export interface PlatformSubscriptionDashboardSummary {
+  active_subscriptions: number;
+  cancelled_subscriptions: number;
+  expired_subscriptions: number;
+  outstanding_saas_paisa: number;
+  pending_upgrade_requests: number;
+  suspended_schools: number;
+  total_schools: number;
+  trial_schools: number;
+  trials_expiring_7d: number;
 }
 
 export interface PlatformSubscriptionUpdateRequest {
   current_period_end?: string | null;
+  expected_version?: number | null;
   issue_invoice?: boolean;
   plan_code?: string | null;
+  reason?: string | null;
   status?: "trial" | "active" | "suspended" | "cancelled" | null;
   trial_ends_on?: string | null;
+}
+
+export interface PlatformSubscriptionsPage {
+  items: Array<PlatformSchoolSummary>;
+  page: number;
+  page_size: number;
+  summary: PlatformSubscriptionDashboardSummary;
+  total: number;
 }
 
 export interface PlatformUsageSchoolRow {
@@ -3384,6 +3714,42 @@ export interface RemindedOut {
   reminded: number;
 }
 
+export interface RenewSubscriptionRequest {
+  billing_cycle?: "monthly" | "quarterly" | "half_yearly" | "yearly";
+  discount_paisa?: number;
+  expected_version?: number | null;
+  generate_invoice?: boolean;
+  reason?: string;
+  remarks?: string | null;
+}
+
+export interface ReportColumnMeta {
+  aggregatable?: boolean;
+  col_type?: string;
+  filterable?: boolean;
+  groupable?: boolean;
+  key: string;
+  label: string;
+  sortable?: boolean;
+}
+
+export interface ReportDatasetMeta {
+  category: string;
+  columns: Array<ReportColumnMeta>;
+  default_columns: Array<string>;
+  description: string;
+  key: string;
+  label: string;
+  module_key?: string | null;
+  required_permission: string;
+}
+
+export interface ReportFilter {
+  field: string;
+  op?: "eq" | "neq" | "contains" | "gt" | "lt" | "is_empty" | "is_not_empty";
+  value?: unknown;
+}
+
 export interface ResultReviewDecisionRequest {
   comment?: string;
 }
@@ -3412,6 +3778,12 @@ export interface ResultSubmitRequest {
   exam_session_id: string;
   student_id: string;
   teacher_comment?: string;
+}
+
+export interface ResumeSubscriptionRequest {
+  expected_version?: number | null;
+  notify_owner?: boolean;
+  reason?: string;
 }
 
 export interface RetentionPolicySummary {
@@ -3498,14 +3870,29 @@ export interface RoomOut {
 }
 
 export interface SafeReportOut {
+  column_labels?: Record<string, unknown>;
+  column_types?: Record<string, unknown>;
   columns: Array<string>;
   dataset: string;
+  generated_at?: string | null;
+  groups?: Array<Record<string, unknown>>;
+  label: string;
+  page?: number;
+  page_size?: number;
   rows: Array<Record<string, unknown>>;
+  total_count?: number;
+  totals?: Record<string, unknown>;
 }
 
 export interface SafeReportRequest {
   columns: Array<string>;
-  dataset: "students" | "fee_invoices" | "exam_results";
+  dataset: string;
+  filters?: Array<ReportFilter>;
+  group_by?: string | null;
+  page?: number;
+  page_size?: number;
+  sort_by?: string | null;
+  sort_dir?: "asc" | "desc";
 }
 
 export interface SalariesPaidRequest {
@@ -3577,6 +3964,39 @@ export interface SandboxCallbackResponse {
   duplicate: boolean;
 }
 
+export interface SavedReportCreate {
+  category?: string;
+  columns: Array<string>;
+  dataset: string;
+  description?: string | null;
+  filters?: Array<ReportFilter>;
+  group_by?: string | null;
+  name: string;
+  shared_role_codes?: Array<string>;
+  shared_user_ids?: Array<string>;
+  sort_by?: string | null;
+  sort_dir?: "asc" | "desc";
+  visibility?: "private" | "users" | "roles";
+}
+
+export interface SavedReportOut {
+  category: string;
+  columns_json: Array<string>;
+  created_at: string;
+  created_by_user_id: string;
+  dataset: string;
+  description: string | null;
+  filters_json: Array<Record<string, unknown>>;
+  group_by: string | null;
+  id: string;
+  name: string;
+  shared_role_codes: Array<string>;
+  shared_user_ids: Array<string>;
+  sort_json: Record<string, unknown>;
+  updated_at: string;
+  visibility: string;
+}
+
 export interface Scan {
   label: string;
   status: string;
@@ -3595,6 +4015,21 @@ export interface ScheduleGenerateRequest {
   draft_run_id?: string | null;
   requirements: Array<TeachingLoadRequirement>;
   title: string;
+}
+
+export interface ScheduledChangeSummary {
+  applied_at: string | null;
+  attempts: number;
+  change_type: string;
+  created_at: string;
+  effective_date: string;
+  id: string;
+  last_error: string | null;
+  reason: string;
+  school_id: string;
+  status: string;
+  subscription_id: string;
+  target_plan_code?: string | null;
 }
 
 export interface SchoolAssetCreate {
@@ -3665,16 +4100,23 @@ export interface SchoolBrandingSummary {
 export interface SchoolContextResponse {
   branding?: SchoolBrandingSummary;
   context_type: "staff" | "guardian";
+  current_period_end?: string | null;
+  disabled_by_school?: Array<string>;
   enabled_modules: Array<string>;
+  expiry_enforced?: boolean;
+  grace_period_ends_on?: string | null;
   locale: string;
   menu_items: Array<MenuItemSummary>;
   permissions: Array<string>;
+  plan_code?: string;
+  plan_modules?: Array<string>;
   roles: Array<string>;
   school_id: string;
   school_name: string;
   school_permissions?: Array<string>;
   school_slug: string;
   subscription_status: string;
+  trial_ends_on?: string | null;
 }
 
 export interface SchoolCoreGateCheckItem {
@@ -3762,15 +4204,26 @@ export interface SchoolSettingUpdateRequest {
 }
 
 export interface SchoolSubscriptionResponse {
+  available_plans?: Array<PlanSummary>;
+  billing_cycle?: string;
+  campus_count?: number;
   current_period_end: string | null;
+  current_period_start?: string | null;
+  disabled_by_school?: Array<string>;
   enabled_modules: Array<string>;
+  grace_period_ends_on?: string | null;
   invoices: Array<PlatformInvoiceSummary>;
   max_campuses: number;
   max_students: number;
+  payments?: Array<PlatformPaymentSummary>;
+  pending_requests?: Array<SubscriptionChangeRequestSummary>;
   plan_code: string;
   plan_modules: Array<string>;
   plan_name: string;
   school_id: string;
+  school_name?: string | null;
+  student_count?: number;
+  subscription_id?: string | null;
   subscription_status: string;
   trial_ends_on: string | null;
   usage_metrics: Array<UsageMetricSummary>;
@@ -4486,6 +4939,90 @@ export interface SubmittedRegisterSummary {
   version: number;
 }
 
+export interface SubscriptionChangeHistoryPage {
+  items: Array<SubscriptionChangeSummary>;
+  page: number;
+  page_size: number;
+  total: number;
+}
+
+export interface SubscriptionChangeRequestAdminAction {
+  admin_notes?: string | null;
+  billing_method?: "no_invoice" | "full_invoice" | "next_renewal";
+  effective_date?: string | null;
+  effective_mode?: "immediate" | "period_end";
+  info_request_message?: string | null;
+  keep_current_status?: boolean;
+}
+
+export interface SubscriptionChangeRequestCreate {
+  owner_remarks?: string | null;
+  preferred_effective_date?: string | null;
+  reason: string;
+  requested_plan_code: string;
+}
+
+export interface SubscriptionChangeRequestOwnerResponse {
+  owner_response: string;
+}
+
+export interface SubscriptionChangeRequestSummary {
+  admin_notes: string | null;
+  applied_at: string | null;
+  created_at: string;
+  current_campuses?: number;
+  current_plan_code: string;
+  current_plan_name: string;
+  current_students?: number;
+  id: string;
+  info_request_message: string | null;
+  monthly_price_diff_paisa?: number;
+  owner_remarks: string | null;
+  owner_response: string | null;
+  preferred_effective_date: string | null;
+  reason: string;
+  request_type: string;
+  requested_by_user_id: string | null;
+  requested_plan_code: string;
+  requested_plan_name: string;
+  reviewed_at: string | null;
+  reviewed_by_user_id: string | null;
+  scheduled_change_id: string | null;
+  school_id: string;
+  school_name?: string | null;
+  status: string;
+  subscription_id: string;
+  target_max_campuses?: number;
+  target_max_students?: number;
+  updated_at: string;
+}
+
+export interface SubscriptionChangeSummary {
+  action_type: string;
+  created_at: string;
+  effective_date: string;
+  id: string;
+  invoice_id: string | null;
+  metadata_json?: Record<string, unknown>;
+  new_period_end: string | null;
+  new_period_start: string | null;
+  new_plan_code: string | null;
+  new_status: string | null;
+  new_trial_ends_on: string | null;
+  operator_name?: string | null;
+  operator_user_id: string | null;
+  previous_period_end: string | null;
+  previous_period_start: string | null;
+  previous_plan_code: string | null;
+  previous_status: string | null;
+  previous_trial_ends_on: string | null;
+  reason: string;
+  request_id: string | null;
+  school_id: string;
+  school_name?: string | null;
+  subscription_id: string;
+}
+
 export interface SupplyCatalogueItemOut {
   category?: string;
   id: string;
@@ -4621,6 +5158,14 @@ export interface SupportFlagThresholdsUpdate {
   low_score_pct?: number;
   repeated_absences_days: number;
   unfinished_work_count: number;
+}
+
+export interface SuspendSubscriptionRequest {
+  effective_date?: string | null;
+  expected_version?: number | null;
+  notify_owner?: boolean;
+  reason: string;
+  reason_category?: "outstanding_payment" | "school_request" | "temporary_closure" | "administrative_review" | "other";
 }
 
 export interface SyllabusProgressUpdate {

@@ -63,6 +63,111 @@
         "title": "AccountsQueueOut",
         "type": "object"
       },
+      "ActivateSubscriptionRequest": {
+        "properties": {
+          "amount_paisa": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount Paisa"
+          },
+          "billing_cycle": {
+            "default": "monthly",
+            "enum": [
+              "monthly",
+              "quarterly",
+              "half_yearly",
+              "yearly"
+            ],
+            "title": "Billing Cycle",
+            "type": "string"
+          },
+          "discount_paisa": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Discount Paisa",
+            "type": "integer"
+          },
+          "expected_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Version"
+          },
+          "generate_invoice": {
+            "default": true,
+            "title": "Generate Invoice",
+            "type": "boolean"
+          },
+          "period_end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period End"
+          },
+          "period_start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Start"
+          },
+          "plan_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Code"
+          },
+          "reason": {
+            "default": "Subscription activated",
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          },
+          "remarks": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remarks"
+          }
+        },
+        "title": "ActivateSubscriptionRequest",
+        "type": "object"
+      },
       "ActivationRequest": {
         "properties": {
           "password": {
@@ -3025,6 +3130,58 @@
         "title": "CampusSummary",
         "type": "object"
       },
+      "CancelSubscriptionRequest": {
+        "properties": {
+          "effective_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective Date"
+          },
+          "effective_mode": {
+            "default": "immediate",
+            "enum": [
+              "immediate",
+              "period_end"
+            ],
+            "title": "Effective Mode",
+            "type": "string"
+          },
+          "expected_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Version"
+          },
+          "notify_owner": {
+            "default": true,
+            "title": "Notify Owner",
+            "type": "boolean"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "CancelSubscriptionRequest",
+        "type": "object"
+      },
       "Candidate": {
         "additionalProperties": false,
         "properties": {
@@ -3356,6 +3513,90 @@
           "subject_id"
         ],
         "title": "CertificateIssueRequest",
+        "type": "object"
+      },
+      "ChangePlanRequest": {
+        "properties": {
+          "billing_method": {
+            "default": "no_invoice",
+            "enum": [
+              "no_invoice",
+              "full_invoice",
+              "next_renewal"
+            ],
+            "title": "Billing Method",
+            "type": "string"
+          },
+          "effective_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective Date"
+          },
+          "effective_mode": {
+            "default": "immediate",
+            "enum": [
+              "immediate",
+              "period_end"
+            ],
+            "title": "Effective Mode",
+            "type": "string"
+          },
+          "expected_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Version"
+          },
+          "keep_current_status": {
+            "default": true,
+            "title": "Keep Current Status",
+            "type": "boolean"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          },
+          "target_plan_code": {
+            "maxLength": 64,
+            "minLength": 2,
+            "title": "Target Plan Code",
+            "type": "string"
+          },
+          "target_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "trial",
+                  "active"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Status"
+          }
+        },
+        "required": [
+          "target_plan_code",
+          "reason"
+        ],
+        "title": "ChangePlanRequest",
         "type": "object"
       },
       "CircularCreateRequest": {
@@ -4713,18 +4954,136 @@
       },
       "CustomFormCreate": {
         "properties": {
+          "allow_edit_until_close": {
+            "default": false,
+            "title": "Allow Edit Until Close",
+            "type": "boolean"
+          },
+          "audience_config": {
+            "additionalProperties": true,
+            "title": "Audience Config",
+            "type": "object"
+          },
+          "audience_type": {
+            "default": "staff",
+            "enum": [
+              "parents",
+              "staff",
+              "both",
+              "internal"
+            ],
+            "title": "Audience Type",
+            "type": "string"
+          },
+          "category": {
+            "default": "general",
+            "maxLength": 64,
+            "title": "Category",
+            "type": "string"
+          },
+          "change_summary": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Summary"
+          },
+          "closes_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closes At"
+          },
+          "confirmation_message": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmation Message"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
           "fields": {
             "items": {
               "$ref": "#/components/schemas/FormFieldSpec"
             },
-            "minItems": 1,
             "title": "Fields",
             "type": "array"
           },
           "form_key": {
-            "maxLength": 64,
-            "minLength": 2,
-            "title": "Form Key",
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 2,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Form Key"
+          },
+          "is_sensitive": {
+            "default": false,
+            "title": "Is Sensitive",
+            "type": "boolean"
+          },
+          "opens_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opens At"
+          },
+          "response_policy": {
+            "default": "multiple",
+            "enum": [
+              "one_per_recipient",
+              "one_per_student",
+              "multiple"
+            ],
+            "title": "Response Policy",
+            "type": "string"
+          },
+          "status": {
+            "default": "published",
+            "enum": [
+              "draft",
+              "published",
+              "scheduled"
+            ],
+            "title": "Status",
             "type": "string"
           },
           "title": {
@@ -4735,19 +5094,281 @@
           }
         },
         "required": [
-          "form_key",
-          "title",
-          "fields"
+          "title"
         ],
         "title": "CustomFormCreate",
         "type": "object"
       },
+      "CustomFormDraftUpdate": {
+        "properties": {
+          "allow_edit_until_close": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allow Edit Until Close"
+          },
+          "audience_config": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Audience Config"
+          },
+          "audience_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "parents",
+                  "staff",
+                  "both",
+                  "internal"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Audience Type"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "change_summary": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Summary"
+          },
+          "closes_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closes At"
+          },
+          "confirmation_message": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmation Message"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "expected_edit_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Edit Version"
+          },
+          "fields": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/FormFieldSpec"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fields"
+          },
+          "is_sensitive": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Sensitive"
+          },
+          "opens_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opens At"
+          },
+          "response_policy": {
+            "anyOf": [
+              {
+                "enum": [
+                  "one_per_recipient",
+                  "one_per_student",
+                  "multiple"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Response Policy"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 160,
+                "minLength": 2,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "title": "CustomFormDraftUpdate",
+        "type": "object"
+      },
       "CustomFormOut": {
         "properties": {
+          "allow_edit_until_close": {
+            "default": false,
+            "title": "Allow Edit Until Close",
+            "type": "boolean"
+          },
+          "audience_config": {
+            "additionalProperties": true,
+            "title": "Audience Config",
+            "type": "object"
+          },
+          "audience_type": {
+            "default": "staff",
+            "title": "Audience Type",
+            "type": "string"
+          },
+          "category": {
+            "default": "general",
+            "title": "Category",
+            "type": "string"
+          },
+          "change_summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Summary"
+          },
+          "closes_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closes At"
+          },
+          "confirmation_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmation Message"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
             "type": "string"
+          },
+          "created_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "edit_version": {
+            "default": 1,
+            "title": "Edit Version",
+            "type": "integer"
           },
           "fields_json": {
             "items": {
@@ -4770,9 +5391,65 @@
             "title": "Is Active",
             "type": "boolean"
           },
+          "is_sensitive": {
+            "default": false,
+            "title": "Is Sensitive",
+            "type": "boolean"
+          },
+          "opens_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opens At"
+          },
+          "published_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published At"
+          },
+          "response_count": {
+            "default": 0,
+            "title": "Response Count",
+            "type": "integer"
+          },
+          "response_policy": {
+            "default": "multiple",
+            "title": "Response Policy",
+            "type": "string"
+          },
+          "status": {
+            "default": "published",
+            "title": "Status",
+            "type": "string"
+          },
           "title": {
             "title": "Title",
             "type": "string"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
           },
           "version": {
             "title": "Version",
@@ -5713,6 +6390,17 @@
             "title": "Created At",
             "type": "string"
           },
+          "created_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By Name"
+          },
           "expires_at": {
             "format": "date-time",
             "title": "Expires At",
@@ -5721,6 +6409,17 @@
           "export_type": {
             "title": "Export Type",
             "type": "string"
+          },
+          "file_size_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File Size Bytes"
           },
           "id": {
             "format": "uuid",
@@ -5767,6 +6466,62 @@
           "created_at"
         ],
         "title": "ExportJobSummary",
+        "type": "object"
+      },
+      "ExtendTrialRequest": {
+        "properties": {
+          "allow_expired_reactivation": {
+            "default": false,
+            "title": "Allow Expired Reactivation",
+            "type": "boolean"
+          },
+          "expected_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Version"
+          },
+          "extension_days": {
+            "anyOf": [
+              {
+                "maximum": 365.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Extension Days"
+          },
+          "new_trial_ends_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Trial Ends On"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "ExtendTrialRequest",
         "type": "object"
       },
       "ExtensionAssessmentItem": {
@@ -8938,6 +9693,39 @@
         "title": "FinancialSequenceUpdate",
         "type": "object"
       },
+      "FormAnalyticsOut": {
+        "properties": {
+          "field_stats": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Field Stats",
+            "type": "array"
+          },
+          "form_id": {
+            "format": "uuid",
+            "title": "Form Id",
+            "type": "string"
+          },
+          "form_title": {
+            "title": "Form Title",
+            "type": "string"
+          },
+          "total_responses": {
+            "title": "Total Responses",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "form_id",
+          "form_title",
+          "total_responses",
+          "field_stats"
+        ],
+        "title": "FormAnalyticsOut",
+        "type": "object"
+      },
       "FormConfig": {
         "additionalProperties": false,
         "properties": {
@@ -8954,6 +9742,44 @@
           "definition"
         ],
         "title": "FormConfig",
+        "type": "object"
+      },
+      "FormDashboardSummary": {
+        "properties": {
+          "archived_forms": {
+            "title": "Archived Forms",
+            "type": "integer"
+          },
+          "closed_forms": {
+            "title": "Closed Forms",
+            "type": "integer"
+          },
+          "draft_forms": {
+            "title": "Draft Forms",
+            "type": "integer"
+          },
+          "published_forms": {
+            "title": "Published Forms",
+            "type": "integer"
+          },
+          "total_forms": {
+            "title": "Total Forms",
+            "type": "integer"
+          },
+          "total_responses": {
+            "title": "Total Responses",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total_forms",
+          "draft_forms",
+          "published_forms",
+          "closed_forms",
+          "archived_forms",
+          "total_responses"
+        ],
+        "title": "FormDashboardSummary",
         "type": "object"
       },
       "FormDefinition": {
@@ -9033,16 +9859,43 @@
       "FormFieldSpec": {
         "properties": {
           "field_type": {
-            "default": "text",
+            "default": "short_text",
             "enum": [
               "text",
+              "short_text",
+              "long_text",
               "number",
+              "email",
+              "phone",
               "date",
+              "time",
+              "boolean",
+              "radio",
+              "checkbox",
               "select",
-              "boolean"
+              "rating",
+              "student_select",
+              "class_select",
+              "section_select",
+              "staff_select",
+              "file",
+              "heading",
+              "instructions"
             ],
             "title": "Field Type",
             "type": "string"
+          },
+          "help_text": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Help Text"
           },
           "key": {
             "maxLength": 64,
@@ -9051,10 +9904,92 @@
             "type": "string"
           },
           "label": {
-            "maxLength": 120,
+            "maxLength": 160,
             "minLength": 1,
             "title": "Label",
             "type": "string"
+          },
+          "label_ur": {
+            "anyOf": [
+              {
+                "maxLength": 160,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label Ur"
+          },
+          "max_length": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Length"
+          },
+          "max_select": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Select"
+          },
+          "max_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Value"
+          },
+          "min_length": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Length"
+          },
+          "min_select": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Select"
+          },
+          "min_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Value"
           },
           "options": {
             "items": {
@@ -9076,6 +10011,71 @@
         "title": "FormFieldSpec",
         "type": "object"
       },
+      "FormPublishRequest": {
+        "properties": {
+          "change_summary": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Summary"
+          },
+          "closes_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closes At"
+          },
+          "opens_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opens At"
+          }
+        },
+        "title": "FormPublishRequest",
+        "type": "object"
+      },
+      "FormSubmissionEditRequest": {
+        "properties": {
+          "answers": {
+            "additionalProperties": true,
+            "title": "Answers",
+            "type": "object"
+          },
+          "edit_reason": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Edit Reason"
+          }
+        },
+        "title": "FormSubmissionEditRequest",
+        "type": "object"
+      },
       "FormSubmissionOut": {
         "properties": {
           "answers_json": {
@@ -9083,10 +10083,33 @@
             "title": "Answers Json",
             "type": "object"
           },
+          "campus_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Campus Id"
+          },
           "form_definition_id": {
             "format": "uuid",
             "title": "Form Definition Id",
             "type": "string"
+          },
+          "form_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Form Title"
           },
           "form_version": {
             "title": "Form Version",
@@ -9095,6 +10118,27 @@
           "id": {
             "format": "uuid",
             "title": "Id",
+            "type": "string"
+          },
+          "respondent_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Respondent Name"
+          },
+          "respondent_type": {
+            "default": "staff",
+            "title": "Respondent Type",
+            "type": "string"
+          },
+          "status": {
+            "default": "submitted",
+            "title": "Status",
             "type": "string"
           },
           "subject_id": {
@@ -9113,13 +10157,24 @@
             "format": "date-time",
             "title": "Submitted At",
             "type": "string"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
           }
         },
         "required": [
           "id",
           "form_definition_id",
           "form_version",
-          "subject_id",
           "answers_json",
           "submitted_at"
         ],
@@ -9132,6 +10187,18 @@
             "additionalProperties": true,
             "title": "Answers",
             "type": "object"
+          },
+          "campus_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Campus Id"
           },
           "subject_id": {
             "anyOf": [
@@ -17087,11 +18154,339 @@
         "title": "PilotScorecardResponse",
         "type": "object"
       },
+      "PlanComparisonResponse": {
+        "properties": {
+          "added_modules": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Added Modules",
+            "type": "array"
+          },
+          "blocking_reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Blocking Reasons",
+            "type": "array"
+          },
+          "campus_limit_ok": {
+            "title": "Campus Limit Ok",
+            "type": "boolean"
+          },
+          "can_apply_immediately": {
+            "title": "Can Apply Immediately",
+            "type": "boolean"
+          },
+          "current_campuses": {
+            "title": "Current Campuses",
+            "type": "integer"
+          },
+          "current_period_end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Period End"
+          },
+          "current_plan": {
+            "$ref": "#/components/schemas/PlanSummary"
+          },
+          "current_status": {
+            "title": "Current Status",
+            "type": "string"
+          },
+          "current_students": {
+            "title": "Current Students",
+            "type": "integer"
+          },
+          "default_effective_mode": {
+            "enum": [
+              "immediate",
+              "period_end"
+            ],
+            "title": "Default Effective Mode",
+            "type": "string"
+          },
+          "direction": {
+            "enum": [
+              "upgrade",
+              "downgrade",
+              "lateral"
+            ],
+            "title": "Direction",
+            "type": "string"
+          },
+          "monthly_price_diff_paisa": {
+            "title": "Monthly Price Diff Paisa",
+            "type": "integer"
+          },
+          "removed_modules": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Removed Modules",
+            "type": "array"
+          },
+          "retained_modules": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Retained Modules",
+            "type": "array"
+          },
+          "school_disabled_modules": {
+            "items": {
+              "type": "string"
+            },
+            "title": "School Disabled Modules",
+            "type": "array"
+          },
+          "school_id": {
+            "format": "uuid",
+            "title": "School Id",
+            "type": "string"
+          },
+          "school_name": {
+            "title": "School Name",
+            "type": "string"
+          },
+          "student_limit_ok": {
+            "title": "Student Limit Ok",
+            "type": "boolean"
+          },
+          "subscription_id": {
+            "format": "uuid",
+            "title": "Subscription Id",
+            "type": "string"
+          },
+          "target_plan": {
+            "$ref": "#/components/schemas/PlanSummary"
+          },
+          "trial_ends_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trial Ends On"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "school_id",
+          "school_name",
+          "subscription_id",
+          "current_status",
+          "current_plan",
+          "target_plan",
+          "direction",
+          "added_modules",
+          "removed_modules",
+          "retained_modules",
+          "school_disabled_modules",
+          "current_students",
+          "current_campuses",
+          "student_limit_ok",
+          "campus_limit_ok",
+          "can_apply_immediately",
+          "default_effective_mode",
+          "blocking_reasons",
+          "warnings",
+          "trial_ends_on",
+          "current_period_end",
+          "monthly_price_diff_paisa"
+        ],
+        "title": "PlanComparisonResponse",
+        "type": "object"
+      },
+      "PlanCreateRequest": {
+        "properties": {
+          "annual_price_paisa": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Annual Price Paisa"
+          },
+          "code": {
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[a-z0-9_-]+$",
+            "title": "Code",
+            "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "display_order": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Display Order",
+            "type": "integer"
+          },
+          "included_modules": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Included Modules",
+            "type": "array"
+          },
+          "max_campuses": {
+            "minimum": 1.0,
+            "title": "Max Campuses",
+            "type": "integer"
+          },
+          "max_students": {
+            "minimum": 1.0,
+            "title": "Max Students",
+            "type": "integer"
+          },
+          "monthly_price_paisa": {
+            "minimum": 0.0,
+            "title": "Monthly Price Paisa",
+            "type": "integer"
+          },
+          "name": {
+            "maxLength": 120,
+            "minLength": 2,
+            "title": "Name",
+            "type": "string"
+          },
+          "trial_days": {
+            "default": 14,
+            "maximum": 365.0,
+            "minimum": 1.0,
+            "title": "Trial Days",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "monthly_price_paisa",
+          "max_students",
+          "max_campuses"
+        ],
+        "title": "PlanCreateRequest",
+        "type": "object"
+      },
+      "PlanImpactPreview": {
+        "properties": {
+          "added_modules": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Added Modules",
+            "type": "array"
+          },
+          "affected_schools": {
+            "title": "Affected Schools",
+            "type": "integer"
+          },
+          "campus_limit_diff": {
+            "title": "Campus Limit Diff",
+            "type": "integer"
+          },
+          "monthly_price_diff_paisa": {
+            "title": "Monthly Price Diff Paisa",
+            "type": "integer"
+          },
+          "plan_code": {
+            "title": "Plan Code",
+            "type": "string"
+          },
+          "plan_id": {
+            "format": "uuid",
+            "title": "Plan Id",
+            "type": "string"
+          },
+          "removed_modules": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Removed Modules",
+            "type": "array"
+          },
+          "student_limit_diff": {
+            "title": "Student Limit Diff",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "plan_id",
+          "plan_code",
+          "affected_schools",
+          "added_modules",
+          "removed_modules",
+          "monthly_price_diff_paisa",
+          "student_limit_diff",
+          "campus_limit_diff"
+        ],
+        "title": "PlanImpactPreview",
+        "type": "object"
+      },
       "PlanSummary": {
         "properties": {
+          "annual_price_paisa": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Annual Price Paisa"
+          },
           "code": {
             "title": "Code",
             "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "display_order": {
+            "default": 0,
+            "title": "Display Order",
+            "type": "integer"
           },
           "id": {
             "format": "uuid",
@@ -17124,6 +18519,16 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "trial_days": {
+            "default": 14,
+            "title": "Trial Days",
+            "type": "integer"
+          },
+          "version": {
+            "default": 1,
+            "title": "Version",
+            "type": "integer"
           }
         },
         "required": [
@@ -17139,11 +18544,378 @@
         "title": "PlanSummary",
         "type": "object"
       },
+      "PlanUpdateRequest": {
+        "properties": {
+          "annual_price_paisa": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Annual Price Paisa"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "display_order": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Order"
+          },
+          "included_modules": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Included Modules"
+          },
+          "is_active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Active"
+          },
+          "max_campuses": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Campuses"
+          },
+          "max_students": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Students"
+          },
+          "monthly_price_paisa": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Monthly Price Paisa"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 2,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          },
+          "trial_days": {
+            "anyOf": [
+              {
+                "maximum": 365.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trial Days"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "PlanUpdateRequest",
+        "type": "object"
+      },
+      "PlanVersionSummary": {
+        "properties": {
+          "annual_price_paisa": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Annual Price Paisa"
+          },
+          "change_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Reason"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "included_modules": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Included Modules",
+            "type": "array"
+          },
+          "max_campuses": {
+            "title": "Max Campuses",
+            "type": "integer"
+          },
+          "max_students": {
+            "title": "Max Students",
+            "type": "integer"
+          },
+          "monthly_price_paisa": {
+            "title": "Monthly Price Paisa",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "plan_id": {
+            "format": "uuid",
+            "title": "Plan Id",
+            "type": "string"
+          },
+          "trial_days": {
+            "title": "Trial Days",
+            "type": "integer"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "plan_id",
+          "version",
+          "name",
+          "monthly_price_paisa",
+          "annual_price_paisa",
+          "max_students",
+          "max_campuses",
+          "trial_days",
+          "included_modules",
+          "change_reason",
+          "created_at"
+        ],
+        "title": "PlanVersionSummary",
+        "type": "object"
+      },
+      "PlatformAnalyticsSummary": {
+        "properties": {
+          "activations_count": {
+            "title": "Activations Count",
+            "type": "integer"
+          },
+          "active_customers": {
+            "title": "Active Customers",
+            "type": "integer"
+          },
+          "arr_paisa": {
+            "title": "Arr Paisa",
+            "type": "integer"
+          },
+          "cancellations_count": {
+            "title": "Cancellations Count",
+            "type": "integer"
+          },
+          "cancelled_subscriptions": {
+            "title": "Cancelled Subscriptions",
+            "type": "integer"
+          },
+          "collected_total_paisa": {
+            "title": "Collected Total Paisa",
+            "type": "integer"
+          },
+          "downgrades_count": {
+            "title": "Downgrades Count",
+            "type": "integer"
+          },
+          "expired_subscriptions": {
+            "title": "Expired Subscriptions",
+            "type": "integer"
+          },
+          "invoiced_total_paisa": {
+            "title": "Invoiced Total Paisa",
+            "type": "integer"
+          },
+          "mrr_paisa": {
+            "title": "Mrr Paisa",
+            "type": "integer"
+          },
+          "outstanding_total_paisa": {
+            "title": "Outstanding Total Paisa",
+            "type": "integer"
+          },
+          "plan_distribution": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Plan Distribution",
+            "type": "array"
+          },
+          "suspended_subscriptions": {
+            "title": "Suspended Subscriptions",
+            "type": "integer"
+          },
+          "total_schools": {
+            "title": "Total Schools",
+            "type": "integer"
+          },
+          "trial_customers": {
+            "title": "Trial Customers",
+            "type": "integer"
+          },
+          "upgrades_count": {
+            "title": "Upgrades Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total_schools",
+          "active_customers",
+          "trial_customers",
+          "expired_subscriptions",
+          "suspended_subscriptions",
+          "cancelled_subscriptions",
+          "mrr_paisa",
+          "arr_paisa",
+          "invoiced_total_paisa",
+          "collected_total_paisa",
+          "outstanding_total_paisa",
+          "upgrades_count",
+          "downgrades_count",
+          "cancellations_count",
+          "activations_count",
+          "plan_distribution"
+        ],
+        "title": "PlatformAnalyticsSummary",
+        "type": "object"
+      },
+      "PlatformExpiryPolicySummary": {
+        "properties": {
+          "enforce_expiry": {
+            "title": "Enforce Expiry",
+            "type": "boolean"
+          },
+          "grace_period_days": {
+            "title": "Grace Period Days",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "enforce_expiry",
+          "grace_period_days"
+        ],
+        "title": "PlatformExpiryPolicySummary",
+        "type": "object"
+      },
+      "PlatformExpiryPolicyUpdate": {
+        "properties": {
+          "enforce_expiry": {
+            "title": "Enforce Expiry",
+            "type": "boolean"
+          },
+          "grace_period_days": {
+            "default": 0,
+            "maximum": 90.0,
+            "minimum": 0.0,
+            "title": "Grace Period Days",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "enforce_expiry"
+        ],
+        "title": "PlatformExpiryPolicyUpdate",
+        "type": "object"
+      },
       "PlatformInvoiceSummary": {
         "properties": {
           "amount_paisa": {
             "title": "Amount Paisa",
             "type": "integer"
+          },
+          "billing_cycle": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Billing Cycle"
           },
           "created_at": {
             "format": "date-time",
@@ -17154,6 +18926,23 @@
             "title": "Currency",
             "type": "string"
           },
+          "discount_paisa": {
+            "default": 0,
+            "title": "Discount Paisa",
+            "type": "integer"
+          },
+          "due_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due Date"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -17162,6 +18951,43 @@
           "invoice_number": {
             "title": "Invoice Number",
             "type": "string"
+          },
+          "invoice_type": {
+            "default": "subscription",
+            "title": "Invoice Type",
+            "type": "string"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "original_amount_paisa": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Amount Paisa"
+          },
+          "outstanding_paisa": {
+            "default": 0,
+            "title": "Outstanding Paisa",
+            "type": "integer"
+          },
+          "paid_amount_paisa": {
+            "default": 0,
+            "title": "Paid Amount Paisa",
+            "type": "integer"
           },
           "period_end": {
             "format": "date",
@@ -17173,9 +18999,66 @@
             "title": "Period Start",
             "type": "string"
           },
+          "plan_code_snapshot": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Code Snapshot"
+          },
+          "plan_name_snapshot": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Name Snapshot"
+          },
+          "school_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "School Id"
+          },
+          "school_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "School Name"
+          },
           "status": {
             "title": "Status",
             "type": "string"
+          },
+          "subscription_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subscription Id"
           }
         },
         "required": [
@@ -17189,6 +19072,221 @@
           "created_at"
         ],
         "title": "PlatformInvoiceSummary",
+        "type": "object"
+      },
+      "PlatformPaymentCreateRequest": {
+        "properties": {
+          "amount_paisa": {
+            "exclusiveMinimum": 0.0,
+            "title": "Amount Paisa",
+            "type": "integer"
+          },
+          "invoice_id": {
+            "format": "uuid",
+            "title": "Invoice Id",
+            "type": "string"
+          },
+          "payment_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Date"
+          },
+          "payment_method": {
+            "default": "bank_transfer",
+            "enum": [
+              "bank_transfer",
+              "cash",
+              "jazzcash",
+              "easypaisa",
+              "raast",
+              "cheque",
+              "other"
+            ],
+            "title": "Payment Method",
+            "type": "string"
+          },
+          "payment_reference": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Reference"
+          },
+          "remarks": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remarks"
+          }
+        },
+        "required": [
+          "invoice_id",
+          "amount_paisa"
+        ],
+        "title": "PlatformPaymentCreateRequest",
+        "type": "object"
+      },
+      "PlatformPaymentReverseRequest": {
+        "properties": {
+          "payment_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Date"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "PlatformPaymentReverseRequest",
+        "type": "object"
+      },
+      "PlatformPaymentSummary": {
+        "properties": {
+          "amount_paisa": {
+            "title": "Amount Paisa",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "invoice_id": {
+            "format": "uuid",
+            "title": "Invoice Id",
+            "type": "string"
+          },
+          "invoice_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Number"
+          },
+          "is_reversal": {
+            "title": "Is Reversal",
+            "type": "boolean"
+          },
+          "payment_date": {
+            "format": "date",
+            "title": "Payment Date",
+            "type": "string"
+          },
+          "payment_method": {
+            "title": "Payment Method",
+            "type": "string"
+          },
+          "payment_reference": {
+            "title": "Payment Reference",
+            "type": "string"
+          },
+          "recorded_by_user_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recorded By User Id"
+          },
+          "remarks": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remarks"
+          },
+          "reversed_payment_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reversed Payment Id"
+          },
+          "school_id": {
+            "format": "uuid",
+            "title": "School Id",
+            "type": "string"
+          },
+          "school_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "School Name"
+          }
+        },
+        "required": [
+          "id",
+          "invoice_id",
+          "school_id",
+          "payment_reference",
+          "amount_paisa",
+          "payment_date",
+          "payment_method",
+          "recorded_by_user_id",
+          "remarks",
+          "is_reversal",
+          "reversed_payment_id",
+          "created_at"
+        ],
+        "title": "PlatformPaymentSummary",
         "type": "object"
       },
       "PlatformSchoolCreateRequest": {
@@ -17273,6 +19371,16 @@
       },
       "PlatformSchoolCreateResponse": {
         "properties": {
+          "billing_cycle": {
+            "default": "monthly",
+            "title": "Billing Cycle",
+            "type": "string"
+          },
+          "campus_count": {
+            "default": 0,
+            "title": "Campus Count",
+            "type": "integer"
+          },
           "current_period_end": {
             "anyOf": [
               {
@@ -17285,9 +19393,48 @@
             ],
             "title": "Current Period End"
           },
+          "current_period_start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Period Start"
+          },
+          "grace_period_ends_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grace Period Ends On"
+          },
+          "max_campuses": {
+            "default": 0,
+            "title": "Max Campuses",
+            "type": "integer"
+          },
+          "max_students": {
+            "default": 0,
+            "title": "Max Students",
+            "type": "integer"
+          },
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "outstanding_paisa": {
+            "default": 0,
+            "title": "Outstanding Paisa",
+            "type": "integer"
           },
           "owner_activation": {
             "anyOf": [
@@ -17315,6 +19462,29 @@
             ],
             "title": "Plan Code"
           },
+          "plan_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Id"
+          },
+          "plan_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Name"
+          },
           "school_id": {
             "format": "uuid",
             "title": "School Id",
@@ -17327,6 +19497,11 @@
           "status": {
             "title": "Status",
             "type": "string"
+          },
+          "student_count": {
+            "default": 0,
+            "title": "Student Count",
+            "type": "integer"
           },
           "subscription_id": {
             "anyOf": [
@@ -17350,6 +19525,11 @@
               }
             ],
             "title": "Subscription Status"
+          },
+          "subscription_version": {
+            "default": 1,
+            "title": "Subscription Version",
+            "type": "integer"
           },
           "trial_ends_on": {
             "anyOf": [
@@ -17380,6 +19560,16 @@
       },
       "PlatformSchoolSummary": {
         "properties": {
+          "billing_cycle": {
+            "default": "monthly",
+            "title": "Billing Cycle",
+            "type": "string"
+          },
+          "campus_count": {
+            "default": 0,
+            "title": "Campus Count",
+            "type": "integer"
+          },
           "current_period_end": {
             "anyOf": [
               {
@@ -17392,9 +19582,48 @@
             ],
             "title": "Current Period End"
           },
+          "current_period_start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Period Start"
+          },
+          "grace_period_ends_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grace Period Ends On"
+          },
+          "max_campuses": {
+            "default": 0,
+            "title": "Max Campuses",
+            "type": "integer"
+          },
+          "max_students": {
+            "default": 0,
+            "title": "Max Students",
+            "type": "integer"
+          },
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "outstanding_paisa": {
+            "default": 0,
+            "title": "Outstanding Paisa",
+            "type": "integer"
           },
           "owner_activation_pending": {
             "default": false,
@@ -17412,6 +19641,29 @@
             ],
             "title": "Plan Code"
           },
+          "plan_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Id"
+          },
+          "plan_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Name"
+          },
           "school_id": {
             "format": "uuid",
             "title": "School Id",
@@ -17424,6 +19676,11 @@
           "status": {
             "title": "Status",
             "type": "string"
+          },
+          "student_count": {
+            "default": 0,
+            "title": "Student Count",
+            "type": "integer"
           },
           "subscription_id": {
             "anyOf": [
@@ -17447,6 +19704,11 @@
               }
             ],
             "title": "Subscription Status"
+          },
+          "subscription_version": {
+            "default": 1,
+            "title": "Subscription Version",
+            "type": "integer"
           },
           "trial_ends_on": {
             "anyOf": [
@@ -17475,6 +19737,59 @@
         "title": "PlatformSchoolSummary",
         "type": "object"
       },
+      "PlatformSubscriptionDashboardSummary": {
+        "properties": {
+          "active_subscriptions": {
+            "title": "Active Subscriptions",
+            "type": "integer"
+          },
+          "cancelled_subscriptions": {
+            "title": "Cancelled Subscriptions",
+            "type": "integer"
+          },
+          "expired_subscriptions": {
+            "title": "Expired Subscriptions",
+            "type": "integer"
+          },
+          "outstanding_saas_paisa": {
+            "title": "Outstanding Saas Paisa",
+            "type": "integer"
+          },
+          "pending_upgrade_requests": {
+            "title": "Pending Upgrade Requests",
+            "type": "integer"
+          },
+          "suspended_schools": {
+            "title": "Suspended Schools",
+            "type": "integer"
+          },
+          "total_schools": {
+            "title": "Total Schools",
+            "type": "integer"
+          },
+          "trial_schools": {
+            "title": "Trial Schools",
+            "type": "integer"
+          },
+          "trials_expiring_7d": {
+            "title": "Trials Expiring 7D",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total_schools",
+          "active_subscriptions",
+          "trial_schools",
+          "trials_expiring_7d",
+          "expired_subscriptions",
+          "suspended_schools",
+          "cancelled_subscriptions",
+          "pending_upgrade_requests",
+          "outstanding_saas_paisa"
+        ],
+        "title": "PlatformSubscriptionDashboardSummary",
+        "type": "object"
+      },
       "PlatformSubscriptionUpdateRequest": {
         "properties": {
           "current_period_end": {
@@ -17488,6 +19803,17 @@
               }
             ],
             "title": "Current Period End"
+          },
+          "expected_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Version"
           },
           "issue_invoice": {
             "default": false,
@@ -17504,6 +19830,17 @@
               }
             ],
             "title": "Plan Code"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
           },
           "status": {
             "anyOf": [
@@ -17536,6 +19873,41 @@
           }
         },
         "title": "PlatformSubscriptionUpdateRequest",
+        "type": "object"
+      },
+      "PlatformSubscriptionsPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PlatformSchoolSummary"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/PlatformSubscriptionDashboardSummary"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "summary",
+          "items",
+          "total",
+          "page",
+          "page_size"
+        ],
+        "title": "PlatformSubscriptionsPage",
         "type": "object"
       },
       "PlatformUsageSchoolRow": {
@@ -19512,6 +21884,199 @@
         "title": "RemindedOut",
         "type": "object"
       },
+      "RenewSubscriptionRequest": {
+        "properties": {
+          "billing_cycle": {
+            "default": "monthly",
+            "enum": [
+              "monthly",
+              "quarterly",
+              "half_yearly",
+              "yearly"
+            ],
+            "title": "Billing Cycle",
+            "type": "string"
+          },
+          "discount_paisa": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Discount Paisa",
+            "type": "integer"
+          },
+          "expected_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Version"
+          },
+          "generate_invoice": {
+            "default": true,
+            "title": "Generate Invoice",
+            "type": "boolean"
+          },
+          "reason": {
+            "default": "Subscription renewed",
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          },
+          "remarks": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remarks"
+          }
+        },
+        "title": "RenewSubscriptionRequest",
+        "type": "object"
+      },
+      "ReportColumnMeta": {
+        "properties": {
+          "aggregatable": {
+            "default": false,
+            "title": "Aggregatable",
+            "type": "boolean"
+          },
+          "col_type": {
+            "default": "text",
+            "title": "Col Type",
+            "type": "string"
+          },
+          "filterable": {
+            "default": true,
+            "title": "Filterable",
+            "type": "boolean"
+          },
+          "groupable": {
+            "default": false,
+            "title": "Groupable",
+            "type": "boolean"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "sortable": {
+            "default": true,
+            "title": "Sortable",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "key",
+          "label"
+        ],
+        "title": "ReportColumnMeta",
+        "type": "object"
+      },
+      "ReportDatasetMeta": {
+        "properties": {
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/ReportColumnMeta"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
+          "default_columns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Default Columns",
+            "type": "array"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "module_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Module Key"
+          },
+          "required_permission": {
+            "title": "Required Permission",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "category",
+          "label",
+          "description",
+          "required_permission",
+          "columns",
+          "default_columns"
+        ],
+        "title": "ReportDatasetMeta",
+        "type": "object"
+      },
+      "ReportFilter": {
+        "properties": {
+          "field": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Field",
+            "type": "string"
+          },
+          "op": {
+            "default": "eq",
+            "enum": [
+              "eq",
+              "neq",
+              "contains",
+              "gt",
+              "lt",
+              "is_empty",
+              "is_not_empty"
+            ],
+            "title": "Op",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value"
+          }
+        },
+        "required": [
+          "field"
+        ],
+        "title": "ReportFilter",
+        "type": "object"
+      },
       "ResultReviewDecisionRequest": {
         "properties": {
           "comment": {
@@ -19662,6 +22227,35 @@
           "student_id"
         ],
         "title": "ResultSubmitRequest",
+        "type": "object"
+      },
+      "ResumeSubscriptionRequest": {
+        "properties": {
+          "expected_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Version"
+          },
+          "notify_owner": {
+            "default": true,
+            "title": "Notify Owner",
+            "type": "boolean"
+          },
+          "reason": {
+            "default": "Subscription resumed",
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "title": "ResumeSubscriptionRequest",
         "type": "object"
       },
       "RetentionPolicySummary": {
@@ -20123,6 +22717,20 @@
       },
       "SafeReportOut": {
         "properties": {
+          "column_labels": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Column Labels",
+            "type": "object"
+          },
+          "column_types": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Column Types",
+            "type": "object"
+          },
           "columns": {
             "items": {
               "type": "string"
@@ -20134,6 +22742,40 @@
             "title": "Dataset",
             "type": "string"
           },
+          "generated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Generated At"
+          },
+          "groups": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "page": {
+            "default": 1,
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "default": 25,
+            "title": "Page Size",
+            "type": "integer"
+          },
           "rows": {
             "items": {
               "additionalProperties": true,
@@ -20141,10 +22783,21 @@
             },
             "title": "Rows",
             "type": "array"
+          },
+          "total_count": {
+            "default": 0,
+            "title": "Total Count",
+            "type": "integer"
+          },
+          "totals": {
+            "additionalProperties": true,
+            "title": "Totals",
+            "type": "object"
           }
         },
         "required": [
           "dataset",
+          "label",
           "columns",
           "rows"
         ],
@@ -20162,12 +22815,60 @@
             "type": "array"
           },
           "dataset": {
-            "enum": [
-              "students",
-              "fee_invoices",
-              "exam_results"
-            ],
+            "maxLength": 64,
+            "minLength": 1,
             "title": "Dataset",
+            "type": "string"
+          },
+          "filters": {
+            "items": {
+              "$ref": "#/components/schemas/ReportFilter"
+            },
+            "title": "Filters",
+            "type": "array"
+          },
+          "group_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group By"
+          },
+          "page": {
+            "default": 1,
+            "minimum": 1.0,
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "default": 25,
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "sort_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sort By"
+          },
+          "sort_dir": {
+            "default": "desc",
+            "enum": [
+              "asc",
+              "desc"
+            ],
+            "title": "Sort Dir",
             "type": "string"
           }
         },
@@ -20572,6 +23273,232 @@
         "title": "SandboxCallbackResponse",
         "type": "object"
       },
+      "SavedReportCreate": {
+        "properties": {
+          "category": {
+            "default": "General",
+            "maxLength": 64,
+            "title": "Category",
+            "type": "string"
+          },
+          "columns": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Columns",
+            "type": "array"
+          },
+          "dataset": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Dataset",
+            "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "filters": {
+            "items": {
+              "$ref": "#/components/schemas/ReportFilter"
+            },
+            "title": "Filters",
+            "type": "array"
+          },
+          "group_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group By"
+          },
+          "name": {
+            "maxLength": 160,
+            "minLength": 2,
+            "title": "Name",
+            "type": "string"
+          },
+          "shared_role_codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Shared Role Codes",
+            "type": "array"
+          },
+          "shared_user_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Shared User Ids",
+            "type": "array"
+          },
+          "sort_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sort By"
+          },
+          "sort_dir": {
+            "default": "desc",
+            "enum": [
+              "asc",
+              "desc"
+            ],
+            "title": "Sort Dir",
+            "type": "string"
+          },
+          "visibility": {
+            "default": "private",
+            "enum": [
+              "private",
+              "users",
+              "roles"
+            ],
+            "title": "Visibility",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "dataset",
+          "columns"
+        ],
+        "title": "SavedReportCreate",
+        "type": "object"
+      },
+      "SavedReportOut": {
+        "properties": {
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "columns_json": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Columns Json",
+            "type": "array"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by_user_id": {
+            "format": "uuid",
+            "title": "Created By User Id",
+            "type": "string"
+          },
+          "dataset": {
+            "title": "Dataset",
+            "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "filters_json": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Filters Json",
+            "type": "array"
+          },
+          "group_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group By"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "shared_role_codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Shared Role Codes",
+            "type": "array"
+          },
+          "shared_user_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Shared User Ids",
+            "type": "array"
+          },
+          "sort_json": {
+            "additionalProperties": true,
+            "title": "Sort Json",
+            "type": "object"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "visibility": {
+            "title": "Visibility",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "category",
+          "dataset",
+          "columns_json",
+          "filters_json",
+          "sort_json",
+          "group_by",
+          "visibility",
+          "shared_user_ids",
+          "shared_role_codes",
+          "created_by_user_id",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "SavedReportOut",
+        "type": "object"
+      },
       "Scan": {
         "properties": {
           "label": {
@@ -20672,6 +23599,100 @@
           "requirements"
         ],
         "title": "ScheduleGenerateRequest",
+        "type": "object"
+      },
+      "ScheduledChangeSummary": {
+        "properties": {
+          "applied_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Applied At"
+          },
+          "attempts": {
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "change_type": {
+            "title": "Change Type",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "effective_date": {
+            "format": "date",
+            "title": "Effective Date",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "school_id": {
+            "format": "uuid",
+            "title": "School Id",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "subscription_id": {
+            "format": "uuid",
+            "title": "Subscription Id",
+            "type": "string"
+          },
+          "target_plan_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Plan Code"
+          }
+        },
+        "required": [
+          "id",
+          "school_id",
+          "subscription_id",
+          "change_type",
+          "effective_date",
+          "reason",
+          "status",
+          "attempts",
+          "last_error",
+          "applied_at",
+          "created_at"
+        ],
+        "title": "ScheduledChangeSummary",
         "type": "object"
       },
       "SchoolAssetCreate": {
@@ -21228,12 +24249,48 @@
             "title": "Context Type",
             "type": "string"
           },
+          "current_period_end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Period End"
+          },
+          "disabled_by_school": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Disabled By School",
+            "type": "array"
+          },
           "enabled_modules": {
             "items": {
               "type": "string"
             },
             "title": "Enabled Modules",
             "type": "array"
+          },
+          "expiry_enforced": {
+            "default": false,
+            "title": "Expiry Enforced",
+            "type": "boolean"
+          },
+          "grace_period_ends_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grace Period Ends On"
           },
           "locale": {
             "title": "Locale",
@@ -21251,6 +24308,18 @@
               "type": "string"
             },
             "title": "Permissions",
+            "type": "array"
+          },
+          "plan_code": {
+            "default": "none",
+            "title": "Plan Code",
+            "type": "string"
+          },
+          "plan_modules": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Plan Modules",
             "type": "array"
           },
           "roles": {
@@ -21283,6 +24352,18 @@
           "subscription_status": {
             "title": "Subscription Status",
             "type": "string"
+          },
+          "trial_ends_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trial Ends On"
           }
         },
         "required": [
@@ -21892,6 +24973,23 @@
       },
       "SchoolSubscriptionResponse": {
         "properties": {
+          "available_plans": {
+            "items": {
+              "$ref": "#/components/schemas/PlanSummary"
+            },
+            "title": "Available Plans",
+            "type": "array"
+          },
+          "billing_cycle": {
+            "default": "monthly",
+            "title": "Billing Cycle",
+            "type": "string"
+          },
+          "campus_count": {
+            "default": 0,
+            "title": "Campus Count",
+            "type": "integer"
+          },
           "current_period_end": {
             "anyOf": [
               {
@@ -21904,12 +25002,43 @@
             ],
             "title": "Current Period End"
           },
+          "current_period_start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Period Start"
+          },
+          "disabled_by_school": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Disabled By School",
+            "type": "array"
+          },
           "enabled_modules": {
             "items": {
               "type": "string"
             },
             "title": "Enabled Modules",
             "type": "array"
+          },
+          "grace_period_ends_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grace Period Ends On"
           },
           "invoices": {
             "items": {
@@ -21925,6 +25054,20 @@
           "max_students": {
             "title": "Max Students",
             "type": "integer"
+          },
+          "payments": {
+            "items": {
+              "$ref": "#/components/schemas/PlatformPaymentSummary"
+            },
+            "title": "Payments",
+            "type": "array"
+          },
+          "pending_requests": {
+            "items": {
+              "$ref": "#/components/schemas/SubscriptionChangeRequestSummary"
+            },
+            "title": "Pending Requests",
+            "type": "array"
           },
           "plan_code": {
             "title": "Plan Code",
@@ -21945,6 +25088,34 @@
             "format": "uuid",
             "title": "School Id",
             "type": "string"
+          },
+          "school_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "School Name"
+          },
+          "student_count": {
+            "default": 0,
+            "title": "Student Count",
+            "type": "integer"
+          },
+          "subscription_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subscription Id"
           },
           "subscription_status": {
             "title": "Subscription Status",
@@ -26349,6 +29520,639 @@
         "title": "SubmittedRegisterSummary",
         "type": "object"
       },
+      "SubscriptionChangeHistoryPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SubscriptionChangeSummary"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size"
+        ],
+        "title": "SubscriptionChangeHistoryPage",
+        "type": "object"
+      },
+      "SubscriptionChangeRequestAdminAction": {
+        "properties": {
+          "admin_notes": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Admin Notes"
+          },
+          "billing_method": {
+            "default": "no_invoice",
+            "enum": [
+              "no_invoice",
+              "full_invoice",
+              "next_renewal"
+            ],
+            "title": "Billing Method",
+            "type": "string"
+          },
+          "effective_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective Date"
+          },
+          "effective_mode": {
+            "default": "immediate",
+            "enum": [
+              "immediate",
+              "period_end"
+            ],
+            "title": "Effective Mode",
+            "type": "string"
+          },
+          "info_request_message": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Info Request Message"
+          },
+          "keep_current_status": {
+            "default": true,
+            "title": "Keep Current Status",
+            "type": "boolean"
+          }
+        },
+        "title": "SubscriptionChangeRequestAdminAction",
+        "type": "object"
+      },
+      "SubscriptionChangeRequestCreate": {
+        "properties": {
+          "owner_remarks": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner Remarks"
+          },
+          "preferred_effective_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preferred Effective Date"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          },
+          "requested_plan_code": {
+            "maxLength": 64,
+            "minLength": 2,
+            "title": "Requested Plan Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "requested_plan_code",
+          "reason"
+        ],
+        "title": "SubscriptionChangeRequestCreate",
+        "type": "object"
+      },
+      "SubscriptionChangeRequestOwnerResponse": {
+        "properties": {
+          "owner_response": {
+            "maxLength": 1000,
+            "minLength": 2,
+            "title": "Owner Response",
+            "type": "string"
+          }
+        },
+        "required": [
+          "owner_response"
+        ],
+        "title": "SubscriptionChangeRequestOwnerResponse",
+        "type": "object"
+      },
+      "SubscriptionChangeRequestSummary": {
+        "properties": {
+          "admin_notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Admin Notes"
+          },
+          "applied_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Applied At"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "current_campuses": {
+            "default": 0,
+            "title": "Current Campuses",
+            "type": "integer"
+          },
+          "current_plan_code": {
+            "title": "Current Plan Code",
+            "type": "string"
+          },
+          "current_plan_name": {
+            "title": "Current Plan Name",
+            "type": "string"
+          },
+          "current_students": {
+            "default": 0,
+            "title": "Current Students",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "info_request_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Info Request Message"
+          },
+          "monthly_price_diff_paisa": {
+            "default": 0,
+            "title": "Monthly Price Diff Paisa",
+            "type": "integer"
+          },
+          "owner_remarks": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner Remarks"
+          },
+          "owner_response": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner Response"
+          },
+          "preferred_effective_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preferred Effective Date"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "request_type": {
+            "title": "Request Type",
+            "type": "string"
+          },
+          "requested_by_user_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requested By User Id"
+          },
+          "requested_plan_code": {
+            "title": "Requested Plan Code",
+            "type": "string"
+          },
+          "requested_plan_name": {
+            "title": "Requested Plan Name",
+            "type": "string"
+          },
+          "reviewed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewed At"
+          },
+          "reviewed_by_user_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewed By User Id"
+          },
+          "scheduled_change_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scheduled Change Id"
+          },
+          "school_id": {
+            "format": "uuid",
+            "title": "School Id",
+            "type": "string"
+          },
+          "school_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "School Name"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "subscription_id": {
+            "format": "uuid",
+            "title": "Subscription Id",
+            "type": "string"
+          },
+          "target_max_campuses": {
+            "default": 0,
+            "title": "Target Max Campuses",
+            "type": "integer"
+          },
+          "target_max_students": {
+            "default": 0,
+            "title": "Target Max Students",
+            "type": "integer"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "school_id",
+          "subscription_id",
+          "requested_by_user_id",
+          "current_plan_code",
+          "current_plan_name",
+          "requested_plan_code",
+          "requested_plan_name",
+          "request_type",
+          "status",
+          "preferred_effective_date",
+          "reason",
+          "owner_remarks",
+          "admin_notes",
+          "info_request_message",
+          "owner_response",
+          "reviewed_by_user_id",
+          "reviewed_at",
+          "applied_at",
+          "scheduled_change_id",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "SubscriptionChangeRequestSummary",
+        "type": "object"
+      },
+      "SubscriptionChangeSummary": {
+        "properties": {
+          "action_type": {
+            "title": "Action Type",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "effective_date": {
+            "format": "date",
+            "title": "Effective Date",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "invoice_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Id"
+          },
+          "metadata_json": {
+            "additionalProperties": true,
+            "title": "Metadata Json",
+            "type": "object"
+          },
+          "new_period_end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Period End"
+          },
+          "new_period_start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Period Start"
+          },
+          "new_plan_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Plan Code"
+          },
+          "new_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Status"
+          },
+          "new_trial_ends_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Trial Ends On"
+          },
+          "operator_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Operator Name"
+          },
+          "operator_user_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Operator User Id"
+          },
+          "previous_period_end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Period End"
+          },
+          "previous_period_start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Period Start"
+          },
+          "previous_plan_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Plan Code"
+          },
+          "previous_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Status"
+          },
+          "previous_trial_ends_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Trial Ends On"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
+          "school_id": {
+            "format": "uuid",
+            "title": "School Id",
+            "type": "string"
+          },
+          "school_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "School Name"
+          },
+          "subscription_id": {
+            "format": "uuid",
+            "title": "Subscription Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "school_id",
+          "subscription_id",
+          "action_type",
+          "previous_plan_code",
+          "new_plan_code",
+          "previous_status",
+          "new_status",
+          "previous_trial_ends_on",
+          "new_trial_ends_on",
+          "previous_period_start",
+          "new_period_start",
+          "previous_period_end",
+          "new_period_end",
+          "effective_date",
+          "reason",
+          "operator_user_id",
+          "invoice_id",
+          "request_id",
+          "created_at"
+        ],
+        "title": "SubscriptionChangeSummary",
+        "type": "object"
+      },
       "SupplyCatalogueItemOut": {
         "properties": {
           "category": {
@@ -27074,6 +30878,61 @@
           "unfinished_work_count"
         ],
         "title": "SupportFlagThresholdsUpdate",
+        "type": "object"
+      },
+      "SuspendSubscriptionRequest": {
+        "properties": {
+          "effective_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective Date"
+          },
+          "expected_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Version"
+          },
+          "notify_owner": {
+            "default": true,
+            "title": "Notify Owner",
+            "type": "boolean"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          },
+          "reason_category": {
+            "default": "outstanding_payment",
+            "enum": [
+              "outstanding_payment",
+              "school_request",
+              "temporary_closure",
+              "administrative_review",
+              "other"
+            ],
+            "title": "Reason Category",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "SuspendSubscriptionRequest",
         "type": "object"
       },
       "SyllabusProgressUpdate": {
@@ -31874,6 +35733,97 @@
         ]
       }
     },
+    "/api/v1/platform/analytics": {
+      "get": {
+        "operationId": "getPlatformAnalytics",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformAnalyticsSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Platform Analytics Route",
+        "tags": [
+          "platform"
+        ]
+      }
+    },
+    "/api/v1/platform/invoices": {
+      "get": {
+        "operationId": "listPlatformInvoices",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "school_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "School Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PlatformInvoiceSummary"
+                  },
+                  "title": "Response Listplatforminvoices",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Platform Invoices Route",
+        "tags": [
+          "platform"
+        ]
+      }
+    },
     "/api/v1/platform/outbox/dead-letter": {
       "get": {
         "operationId": "listPlatformDeadLetterEvents",
@@ -31942,9 +35892,185 @@
         ]
       }
     },
+    "/api/v1/platform/payments": {
+      "get": {
+        "operationId": "listPlatformPayments",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "school_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "School Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PlatformPaymentSummary"
+                  },
+                  "title": "Response Listplatformpayments",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Platform Payments Route",
+        "tags": [
+          "platform"
+        ]
+      },
+      "post": {
+        "operationId": "recordPlatformPayment",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlatformPaymentCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformPaymentSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Record Platform Payment Route",
+        "tags": [
+          "platform"
+        ]
+      }
+    },
+    "/api/v1/platform/payments/{payment_id}/reverse": {
+      "post": {
+        "operationId": "reversePlatformPayment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "payment_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Payment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlatformPaymentReverseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformPaymentSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reverse Platform Payment Route",
+        "tags": [
+          "platform"
+        ]
+      }
+    },
     "/api/v1/platform/plans": {
       "get": {
         "operationId": "listPlatformPlans",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "include_inactive",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Include Inactive",
+              "type": "boolean"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -31959,9 +36085,211 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "List Platform Plans",
+        "tags": [
+          "platform"
+        ]
+      },
+      "post": {
+        "operationId": "createPlatformPlan",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Platform Plan",
+        "tags": [
+          "platform"
+        ]
+      }
+    },
+    "/api/v1/platform/plans/{plan_id}": {
+      "patch": {
+        "operationId": "updatePlatformPlan",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Plan Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Platform Plan",
+        "tags": [
+          "platform"
+        ]
+      }
+    },
+    "/api/v1/platform/plans/{plan_id}/impact-preview": {
+      "post": {
+        "operationId": "previewPlatformPlanImpact",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Plan Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanImpactPreview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview Platform Plan Impact",
+        "tags": [
+          "platform"
+        ]
+      }
+    },
+    "/api/v1/platform/plans/{plan_id}/versions": {
+      "get": {
+        "operationId": "listPlatformPlanVersions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Plan Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PlanVersionSummary"
+                  },
+                  "title": "Response Listplatformplanversions",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Platform Plan Versions",
         "tags": [
           "platform"
         ]
@@ -32187,9 +36515,121 @@
         ]
       }
     },
+    "/api/v1/platform/scheduled-changes": {
+      "get": {
+        "operationId": "listPlatformScheduledChanges",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "school_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "School Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ScheduledChangeSummary"
+                  },
+                  "title": "Response Listplatformscheduledchanges",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Platform Scheduled Changes",
+        "tags": [
+          "platform"
+        ]
+      }
+    },
+    "/api/v1/platform/scheduled-changes/{change_id}/cancel": {
+      "post": {
+        "operationId": "cancelPlatformScheduledChange",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "change_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Change Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduledChangeSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cancel Platform Scheduled Change",
+        "tags": [
+          "platform"
+        ]
+      }
+    },
     "/api/v1/platform/schools": {
       "get": {
-        "description": "Return school status and subscription metadata only (no pupil or staff browsing).",
         "operationId": "listPlatformSchools",
         "responses": {
           "200": {
@@ -32213,7 +36653,6 @@
         ]
       },
       "post": {
-        "description": "Method A: manually provision a school, its owner account and subscription.\n\nShares `provision_school` with the self-registration approval path so both\nroutes produce an identical tenant.",
         "operationId": "createPlatformSchool",
         "requestBody": {
           "content": {
@@ -32255,7 +36694,6 @@
     },
     "/api/v1/platform/schools/{school_id}/owner-activation": {
       "post": {
-        "description": "Replace a lost or expired activation link. Never applies to an active account.",
         "operationId": "reissueOwnerActivation",
         "parameters": [
           {
@@ -32297,8 +36735,412 @@
         ]
       }
     },
+    "/api/v1/platform/settings/expiry-policy": {
+      "get": {
+        "operationId": "getPlatformExpiryPolicy",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformExpiryPolicySummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Platform Expiry Policy Route",
+        "tags": [
+          "platform"
+        ]
+      },
+      "put": {
+        "operationId": "updatePlatformExpiryPolicy",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlatformExpiryPolicyUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformExpiryPolicySummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Platform Expiry Policy Route",
+        "tags": [
+          "platform"
+        ]
+      }
+    },
+    "/api/v1/platform/subscription-history": {
+      "get": {
+        "operationId": "listPlatformSubscriptionHistory",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "school_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "School Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "action_type",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Action Type"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionChangeHistoryPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Platform Subscription History",
+        "tags": [
+          "platform"
+        ]
+      }
+    },
+    "/api/v1/platform/subscription-requests": {
+      "get": {
+        "operationId": "listPlatformSubscriptionRequests",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "school_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "School Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SubscriptionChangeRequestSummary"
+                  },
+                  "title": "Response Listplatformsubscriptionrequests",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Platform Subscription Requests",
+        "tags": [
+          "platform"
+        ]
+      }
+    },
+    "/api/v1/platform/subscription-requests/{request_id}/{action}": {
+      "post": {
+        "operationId": "actionPlatformSubscriptionRequest",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "action",
+            "required": true,
+            "schema": {
+              "title": "Action",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubscriptionChangeRequestAdminAction"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionChangeRequestSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Action Platform Subscription Request",
+        "tags": [
+          "platform"
+        ]
+      }
+    },
+    "/api/v1/platform/subscriptions": {
+      "get": {
+        "operationId": "listPlatformSubscriptions",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "plan_code",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Plan Code"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "expiring_within_days",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 365,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Expiring Within Days"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformSubscriptionsPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Platform Subscriptions Route",
+        "tags": [
+          "platform"
+        ]
+      }
+    },
     "/api/v1/platform/subscriptions/{subscription_id}": {
       "patch": {
+        "description": "Backward-compatible PATCH routed through the hardened lifecycle services.",
         "operationId": "updatePlatformSubscription",
         "parameters": [
           {
@@ -32309,6 +37151,22 @@
               "format": "uuid",
               "title": "Subscription Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
             }
           }
         ],
@@ -32345,6 +37203,495 @@
           }
         },
         "summary": "Update Platform Subscription",
+        "tags": [
+          "platform"
+        ]
+      }
+    },
+    "/api/v1/platform/subscriptions/{subscription_id}/activate": {
+      "post": {
+        "operationId": "activatePlatformSubscription",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "subscription_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Subscription Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActivateSubscriptionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformSchoolSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Activate Platform Subscription Route",
+        "tags": [
+          "platform"
+        ]
+      }
+    },
+    "/api/v1/platform/subscriptions/{subscription_id}/cancel": {
+      "post": {
+        "operationId": "cancelPlatformSubscription",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "subscription_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Subscription Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelSubscriptionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformSchoolSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cancel Platform Subscription Route",
+        "tags": [
+          "platform"
+        ]
+      }
+    },
+    "/api/v1/platform/subscriptions/{subscription_id}/change-plan": {
+      "post": {
+        "operationId": "changePlatformSubscriptionPlan",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "subscription_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Subscription Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangePlanRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformSchoolSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change Platform Subscription Plan",
+        "tags": [
+          "platform"
+        ]
+      }
+    },
+    "/api/v1/platform/subscriptions/{subscription_id}/compare": {
+      "get": {
+        "operationId": "comparePlatformSubscriptionPlan",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "subscription_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Subscription Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "target_plan_code",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 2,
+              "title": "Target Plan Code",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanComparisonResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Compare Platform Subscription Plan",
+        "tags": [
+          "platform"
+        ]
+      }
+    },
+    "/api/v1/platform/subscriptions/{subscription_id}/extend-trial": {
+      "post": {
+        "operationId": "extendPlatformSubscriptionTrial",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "subscription_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Subscription Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExtendTrialRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformSchoolSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Extend Platform Subscription Trial",
+        "tags": [
+          "platform"
+        ]
+      }
+    },
+    "/api/v1/platform/subscriptions/{subscription_id}/renew": {
+      "post": {
+        "operationId": "renewPlatformSubscription",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "subscription_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Subscription Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenewSubscriptionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformSchoolSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Renew Platform Subscription Route",
+        "tags": [
+          "platform"
+        ]
+      }
+    },
+    "/api/v1/platform/subscriptions/{subscription_id}/resume": {
+      "post": {
+        "operationId": "resumePlatformSubscription",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "subscription_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Subscription Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResumeSubscriptionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformSchoolSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Resume Platform Subscription Route",
+        "tags": [
+          "platform"
+        ]
+      }
+    },
+    "/api/v1/platform/subscriptions/{subscription_id}/suspend": {
+      "post": {
+        "operationId": "suspendPlatformSubscription",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "subscription_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Subscription Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SuspendSubscriptionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformSchoolSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Suspend Platform Subscription Route",
         "tags": [
           "platform"
         ]
@@ -42137,6 +47484,51 @@
         ]
       }
     },
+    "/api/v1/schools/{school_id}/forms/dashboard": {
+      "get": {
+        "operationId": "get_forms_dashboard_api_v1_schools__school_id__forms_dashboard_get",
+        "parameters": [
+          {
+            "description": "Candidate school identifier",
+            "in": "path",
+            "name": "school_id",
+            "required": true,
+            "schema": {
+              "description": "Candidate school identifier",
+              "format": "uuid",
+              "title": "School Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FormDashboardSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Forms Dashboard",
+        "tags": [
+          "forms-and-reports"
+        ]
+      }
+    },
     "/api/v1/schools/{school_id}/forms/definitions": {
       "get": {
         "operationId": "list_forms_api_v1_schools__school_id__forms_definitions_get",
@@ -42151,6 +47543,70 @@
               "format": "uuid",
               "title": "School Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category"
+            }
+          },
+          {
+            "in": "query",
+            "name": "audience",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Audience"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
             }
           }
         ],
@@ -42239,6 +47695,464 @@
         ]
       }
     },
+    "/api/v1/schools/{school_id}/forms/definitions/{form_id}": {
+      "delete": {
+        "operationId": "delete_form_api_v1_schools__school_id__forms_definitions__form_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "form_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Form Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Candidate school identifier",
+            "in": "path",
+            "name": "school_id",
+            "required": true,
+            "schema": {
+              "description": "Candidate school identifier",
+              "format": "uuid",
+              "title": "School Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Form",
+        "tags": [
+          "forms-and-reports"
+        ]
+      },
+      "patch": {
+        "operationId": "update_draft_form_api_v1_schools__school_id__forms_definitions__form_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "form_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Form Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Candidate school identifier",
+            "in": "path",
+            "name": "school_id",
+            "required": true,
+            "schema": {
+              "description": "Candidate school identifier",
+              "format": "uuid",
+              "title": "School Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomFormDraftUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomFormOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Draft Form",
+        "tags": [
+          "forms-and-reports"
+        ]
+      }
+    },
+    "/api/v1/schools/{school_id}/forms/definitions/{form_id}/analytics": {
+      "get": {
+        "operationId": "get_form_analytics_api_v1_schools__school_id__forms_definitions__form_id__analytics_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "form_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Form Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Candidate school identifier",
+            "in": "path",
+            "name": "school_id",
+            "required": true,
+            "schema": {
+              "description": "Candidate school identifier",
+              "format": "uuid",
+              "title": "School Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FormAnalyticsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Form Analytics",
+        "tags": [
+          "forms-and-reports"
+        ]
+      }
+    },
+    "/api/v1/schools/{school_id}/forms/definitions/{form_id}/archive": {
+      "post": {
+        "operationId": "archive_form_api_v1_schools__school_id__forms_definitions__form_id__archive_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "form_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Form Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Candidate school identifier",
+            "in": "path",
+            "name": "school_id",
+            "required": true,
+            "schema": {
+              "description": "Candidate school identifier",
+              "format": "uuid",
+              "title": "School Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomFormOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Archive Form",
+        "tags": [
+          "forms-and-reports"
+        ]
+      }
+    },
+    "/api/v1/schools/{school_id}/forms/definitions/{form_id}/close": {
+      "post": {
+        "operationId": "close_form_api_v1_schools__school_id__forms_definitions__form_id__close_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "form_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Form Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Candidate school identifier",
+            "in": "path",
+            "name": "school_id",
+            "required": true,
+            "schema": {
+              "description": "Candidate school identifier",
+              "format": "uuid",
+              "title": "School Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomFormOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Close Form",
+        "tags": [
+          "forms-and-reports"
+        ]
+      }
+    },
+    "/api/v1/schools/{school_id}/forms/definitions/{form_id}/duplicate": {
+      "post": {
+        "operationId": "duplicate_form_api_v1_schools__school_id__forms_definitions__form_id__duplicate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "form_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Form Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Candidate school identifier",
+            "in": "path",
+            "name": "school_id",
+            "required": true,
+            "schema": {
+              "description": "Candidate school identifier",
+              "format": "uuid",
+              "title": "School Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomFormOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Duplicate Form",
+        "tags": [
+          "forms-and-reports"
+        ]
+      }
+    },
+    "/api/v1/schools/{school_id}/forms/definitions/{form_id}/publish": {
+      "post": {
+        "operationId": "publish_form_api_v1_schools__school_id__forms_definitions__form_id__publish_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "form_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Form Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Candidate school identifier",
+            "in": "path",
+            "name": "school_id",
+            "required": true,
+            "schema": {
+              "description": "Candidate school identifier",
+              "format": "uuid",
+              "title": "School Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/FormPublishRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomFormOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Publish Form",
+        "tags": [
+          "forms-and-reports"
+        ]
+      }
+    },
+    "/api/v1/schools/{school_id}/forms/definitions/{form_id}/reopen": {
+      "post": {
+        "operationId": "reopen_form_api_v1_schools__school_id__forms_definitions__form_id__reopen_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "form_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Form Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Candidate school identifier",
+            "in": "path",
+            "name": "school_id",
+            "required": true,
+            "schema": {
+              "description": "Candidate school identifier",
+              "format": "uuid",
+              "title": "School Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomFormOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reopen Form",
+        "tags": [
+          "forms-and-reports"
+        ]
+      }
+    },
     "/api/v1/schools/{school_id}/forms/definitions/{form_id}/submit": {
       "post": {
         "operationId": "submit_form_api_v1_schools__school_id__forms_definitions__form_id__submit_post",
@@ -42263,6 +48177,22 @@
               "format": "uuid",
               "title": "School Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
             }
           }
         ],
@@ -42299,6 +48229,117 @@
           }
         },
         "summary": "Submit Form",
+        "tags": [
+          "forms-and-reports"
+        ]
+      }
+    },
+    "/api/v1/schools/{school_id}/forms/reports/datasets": {
+      "get": {
+        "operationId": "list_report_datasets_api_v1_schools__school_id__forms_reports_datasets_get",
+        "parameters": [
+          {
+            "description": "Candidate school identifier",
+            "in": "path",
+            "name": "school_id",
+            "required": true,
+            "schema": {
+              "description": "Candidate school identifier",
+              "format": "uuid",
+              "title": "School Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ReportDatasetMeta"
+                  },
+                  "title": "Response List Report Datasets Api V1 Schools  School Id  Forms Reports Datasets Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Report Datasets",
+        "tags": [
+          "forms-and-reports"
+        ]
+      }
+    },
+    "/api/v1/schools/{school_id}/forms/reports/export/{fmt}": {
+      "post": {
+        "operationId": "export_custom_report_api_v1_schools__school_id__forms_reports_export__fmt__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "fmt",
+            "required": true,
+            "schema": {
+              "title": "Fmt",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Candidate school identifier",
+            "in": "path",
+            "name": "school_id",
+            "required": true,
+            "schema": {
+              "description": "Candidate school identifier",
+              "format": "uuid",
+              "title": "School Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SafeReportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Export Custom Report",
         "tags": [
           "forms-and-reports"
         ]
@@ -42359,6 +48400,199 @@
         ]
       }
     },
+    "/api/v1/schools/{school_id}/forms/reports/saved": {
+      "get": {
+        "operationId": "list_saved_reports_api_v1_schools__school_id__forms_reports_saved_get",
+        "parameters": [
+          {
+            "description": "Candidate school identifier",
+            "in": "path",
+            "name": "school_id",
+            "required": true,
+            "schema": {
+              "description": "Candidate school identifier",
+              "format": "uuid",
+              "title": "School Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SavedReportOut"
+                  },
+                  "title": "Response List Saved Reports Api V1 Schools  School Id  Forms Reports Saved Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Saved Reports",
+        "tags": [
+          "forms-and-reports"
+        ]
+      },
+      "post": {
+        "operationId": "create_saved_report_api_v1_schools__school_id__forms_reports_saved_post",
+        "parameters": [
+          {
+            "description": "Candidate school identifier",
+            "in": "path",
+            "name": "school_id",
+            "required": true,
+            "schema": {
+              "description": "Candidate school identifier",
+              "format": "uuid",
+              "title": "School Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavedReportCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedReportOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Saved Report",
+        "tags": [
+          "forms-and-reports"
+        ]
+      }
+    },
+    "/api/v1/schools/{school_id}/forms/reports/saved/{report_id}": {
+      "delete": {
+        "operationId": "delete_saved_report_api_v1_schools__school_id__forms_reports_saved__report_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "report_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Report Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Candidate school identifier",
+            "in": "path",
+            "name": "school_id",
+            "required": true,
+            "schema": {
+              "description": "Candidate school identifier",
+              "format": "uuid",
+              "title": "School Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Saved Report",
+        "tags": [
+          "forms-and-reports"
+        ]
+      }
+    },
+    "/api/v1/schools/{school_id}/forms/reports/templates": {
+      "get": {
+        "operationId": "list_report_templates_api_v1_schools__school_id__forms_reports_templates_get",
+        "parameters": [
+          {
+            "description": "Candidate school identifier",
+            "in": "path",
+            "name": "school_id",
+            "required": true,
+            "schema": {
+              "description": "Candidate school identifier",
+              "format": "uuid",
+              "title": "School Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Report Templates",
+        "tags": [
+          "forms-and-reports"
+        ]
+      }
+    },
     "/api/v1/schools/{school_id}/forms/submissions": {
       "get": {
         "operationId": "list_submissions_api_v1_schools__school_id__forms_submissions_get",
@@ -42373,6 +48607,23 @@
               "format": "uuid",
               "title": "School Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "form_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Form Id"
             }
           },
           {
@@ -42419,6 +48670,114 @@
           }
         },
         "summary": "List Submissions",
+        "tags": [
+          "forms-and-reports"
+        ]
+      }
+    },
+    "/api/v1/schools/{school_id}/forms/submissions/{submission_id}": {
+      "patch": {
+        "operationId": "edit_submission_api_v1_schools__school_id__forms_submissions__submission_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "submission_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Submission Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Candidate school identifier",
+            "in": "path",
+            "name": "school_id",
+            "required": true,
+            "schema": {
+              "description": "Candidate school identifier",
+              "format": "uuid",
+              "title": "School Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FormSubmissionEditRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FormSubmissionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Edit Submission",
+        "tags": [
+          "forms-and-reports"
+        ]
+      }
+    },
+    "/api/v1/schools/{school_id}/forms/templates": {
+      "get": {
+        "operationId": "get_form_templates_api_v1_schools__school_id__forms_templates_get",
+        "parameters": [
+          {
+            "description": "Candidate school identifier",
+            "in": "path",
+            "name": "school_id",
+            "required": true,
+            "schema": {
+              "description": "Candidate school identifier",
+              "format": "uuid",
+              "title": "School Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Form Templates",
         "tags": [
           "forms-and-reports"
         ]
@@ -58042,6 +64401,230 @@
           }
         },
         "summary": "Get School Subscription",
+        "tags": [
+          "subscription"
+        ]
+      }
+    },
+    "/api/v1/schools/{school_id}/subscription/available-plans": {
+      "get": {
+        "operationId": "listSchoolAvailablePlans",
+        "parameters": [
+          {
+            "description": "Candidate school identifier",
+            "in": "path",
+            "name": "school_id",
+            "required": true,
+            "schema": {
+              "description": "Candidate school identifier",
+              "format": "uuid",
+              "title": "School Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PlanSummary"
+                  },
+                  "title": "Response Listschoolavailableplans",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List School Available Plans",
+        "tags": [
+          "subscription"
+        ]
+      }
+    },
+    "/api/v1/schools/{school_id}/subscription/requests": {
+      "post": {
+        "operationId": "createSchoolSubscriptionRequest",
+        "parameters": [
+          {
+            "description": "Candidate school identifier",
+            "in": "path",
+            "name": "school_id",
+            "required": true,
+            "schema": {
+              "description": "Candidate school identifier",
+              "format": "uuid",
+              "title": "School Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubscriptionChangeRequestCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionChangeRequestSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create School Subscription Request",
+        "tags": [
+          "subscription"
+        ]
+      }
+    },
+    "/api/v1/schools/{school_id}/subscription/requests/{request_id}/cancel": {
+      "post": {
+        "operationId": "cancelSchoolSubscriptionRequest",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Candidate school identifier",
+            "in": "path",
+            "name": "school_id",
+            "required": true,
+            "schema": {
+              "description": "Candidate school identifier",
+              "format": "uuid",
+              "title": "School Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionChangeRequestSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cancel School Subscription Request",
+        "tags": [
+          "subscription"
+        ]
+      }
+    },
+    "/api/v1/schools/{school_id}/subscription/requests/{request_id}/respond": {
+      "post": {
+        "operationId": "respondSchoolSubscriptionRequest",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Candidate school identifier",
+            "in": "path",
+            "name": "school_id",
+            "required": true,
+            "schema": {
+              "description": "Candidate school identifier",
+              "format": "uuid",
+              "title": "School Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubscriptionChangeRequestOwnerResponse"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionChangeRequestSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Respond School Subscription Request",
         "tags": [
           "subscription"
         ]

@@ -53,6 +53,8 @@ class ExportJobSummary(BaseModel):
     export_type: str
     status: str
     row_counts: dict[str, int]
+    created_by_name: str | None = None
+    file_size_bytes: int | None = None
     expires_at: datetime
     revoked_at: datetime | None
     created_at: datetime

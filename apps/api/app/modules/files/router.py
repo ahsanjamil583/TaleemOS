@@ -42,7 +42,32 @@ from app.modules.setup.models import (
     Subject,
     Term,
 )
-from app.modules.tenancy.models import Campus, Membership, Role, School, SchoolYear
+from app.modules.tenancy.models import Campus, Membership, Role, School, SchoolYear, User
+
+
+def _export_job_summary(
+    job: ExportJob,
+    storage_root: str,
+    *,
+    created_by_name: str | None = None,
+) -> ExportJobSummary:
+    file_size: int | None = None
+    if job.revoked_at is None and job.status != "revoked":
+        bundle_path = Path(storage_root) / "exports" / job.bundle_storage_key
+        if bundle_path.is_file():
+            file_size = bundle_path.stat().st_size
+    return ExportJobSummary(
+        id=job.id,
+        school_id=job.school_id,
+        export_type=job.export_type,
+        status=job.status,
+        row_counts=job.row_counts or {},
+        created_by_name=created_by_name,
+        file_size_bytes=file_size,
+        expires_at=job.expires_at,
+        revoked_at=job.revoked_at,
+        created_at=job.created_at,
+    )
 
 router = APIRouter(prefix="/schools/{school_id}", tags=["files-and-audit"])
 
@@ -228,16 +253,24 @@ async def list_audit_events(
 async def create_school_export(
     request: Request,
     idempotency_key: str = Header(..., alias="Idempotency-Key", min_length=1, max_length=128),
-    tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("records.export")),
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(
+        require_permission("records.export", require_school_wide=True)
+    ),
 ) -> Response:
     session, tenant = tenant_db
+    clean_key = idempotency_key.strip()
+    if not clean_key:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="A valid Idempotency-Key header is required to create an export.",
+        )
     req_hash = compute_request_hash({"export_type": "school_portability"})
     prior = await check_idempotency_receipt(
         session,
         school_id=tenant.school_id,
         actor_user_id=tenant.user_id,
         operation="createSchoolExport",
-        idempotency_key=idempotency_key,
+        idempotency_key=clean_key,
         request_hash=req_hash,
     )
     if prior is not None:
@@ -366,13 +399,16 @@ async def create_school_export(
         aggregate_id=str(job.id),
         payload={"export_id": str(job.id), "row_counts": row_counts},
     )
-    summary_payload = ExportJobSummary.model_validate(job).model_dump(mode="json")
+    requester_name = await session.scalar(select(User.full_name).where(User.id == tenant.user_id))
+    summary_payload = _export_job_summary(
+        job, settings.local_storage_root, created_by_name=requester_name
+    ).model_dump(mode="json")
     await store_idempotency_receipt(
         session,
         school_id=tenant.school_id,
         actor_user_id=tenant.user_id,
         operation="createSchoolExport",
-        idempotency_key=idempotency_key,
+        idempotency_key=clean_key,
         request_hash=req_hash,
         response_status=status.HTTP_201_CREATED,
         response_body=summary_payload,
@@ -382,25 +418,32 @@ async def create_school_export(
 
 @router.get("/exports", response_model=list[ExportJobSummary], operation_id="listSchoolExports")
 async def list_school_exports(
-    tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("records.export")),
+    request: Request,
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(
+        require_permission("records.export", require_school_wide=True)
+    ),
 ) -> list[ExportJobSummary]:
     session, tenant = tenant_db
+    storage_root = request.app.state.settings.local_storage_root
     rows = (
-        await session.scalars(
-            select(ExportJob)
+        await session.execute(
+            select(ExportJob, User.full_name)
+            .outerjoin(User, User.id == ExportJob.requested_by_user_id)
             .where(ExportJob.school_id == tenant.school_id)
             .order_by(ExportJob.created_at.desc())
             .limit(50)
         )
     ).all()
-    return [ExportJobSummary.model_validate(r) for r in rows]
+    return [_export_job_summary(job, storage_root, created_by_name=name) for job, name in rows]
 
 
 @router.get("/exports/{export_id}/download", operation_id="downloadSchoolExport")
 async def download_school_export(
     export_id: uuid.UUID,
     request: Request,
-    tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("records.export")),
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(
+        require_permission("records.export", require_school_wide=True)
+    ),
 ) -> Response:
     session, tenant = tenant_db
     job = await session.scalar(
@@ -449,7 +492,9 @@ async def download_school_export(
 async def revoke_school_export(
     export_id: uuid.UUID,
     request: Request,
-    tenant_db: tuple[AsyncSession, TenantContext] = Depends(require_permission("records.export")),
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(
+        require_permission("records.export", require_school_wide=True)
+    ),
 ) -> ExportJobSummary:
     session, tenant = tenant_db
     job = await session.scalar(
@@ -475,7 +520,14 @@ async def revoke_school_export(
             target_type="export_job",
             target_id=str(job.id),
         )
-    return ExportJobSummary.model_validate(job)
+    requester_name = (
+        await session.scalar(select(User.full_name).where(User.id == job.requested_by_user_id))
+        if job.requested_by_user_id is not None
+        else None
+    )
+    return _export_job_summary(
+        job, request.app.state.settings.local_storage_root, created_by_name=requester_name
+    )
 
 
 @router.get(

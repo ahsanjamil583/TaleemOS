@@ -78,6 +78,7 @@ export const NAV_META: Record<string, NavMeta> = {
   "/approvals": { icon: "approvals", group: "operations" },
 
   "/roles": { icon: "roles", group: "governance" },
+  "/my-subscription": { icon: "finance", group: "governance" },
   "/office/audit": { icon: "audit", group: "governance" },
   "/office/files": { icon: "files", group: "governance" },
   "/office/forms-reports": { icon: "forms", group: "governance" },

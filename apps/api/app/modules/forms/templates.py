@@ -1,0 +1,147 @@
+"""Starter form templates and ready-to-run report templates."""
+
+from __future__ import annotations
+
+FORM_TEMPLATES: list[dict] = [
+    {
+        "key": "transport_survey",
+        "title": "School Transport Survey",
+        "description": "Collect transport preferences from parents without assigning routes or creating fees.",
+        "category": "transport",
+        "audience_type": "parents",
+        "is_sensitive": False,
+        "fields": [
+            {"key": "student_name", "label": "Student name", "field_type": "student_select", "required": True},
+            {"key": "class_name", "label": "Class", "field_type": "class_select", "required": True},
+            {"key": "section_name", "label": "Section", "field_type": "section_select", "required": False},
+            {"key": "needs_transport", "label": "Do you require school transportation?", "field_type": "boolean", "required": True},
+            {"key": "pickup_location", "label": "Pickup location", "field_type": "short_text", "required": False},
+            {"key": "preferred_route", "label": "Preferred route", "field_type": "short_text", "required": False},
+            {"key": "start_date", "label": "Required starting date", "field_type": "date", "required": False},
+            {"key": "parent_phone", "label": "Parent contact number", "field_type": "phone", "required": True},
+            {"key": "comments", "label": "Additional comments", "field_type": "long_text", "required": False},
+        ],
+    },
+    {
+        "key": "parent_feedback",
+        "title": "Parent Feedback Form",
+        "description": "Gather feedback from guardians on teaching, communication, and school environment.",
+        "category": "parent_feedback",
+        "audience_type": "parents",
+        "is_sensitive": False,
+        "fields": [
+            {"key": "overall_rating", "label": "Overall satisfaction", "field_type": "rating", "required": True},
+            {"key": "communication", "label": "School communication quality", "field_type": "select", "required": True, "options": ["Excellent", "Good", "Needs Improvement"]},
+            {"key": "suggestions", "label": "Suggestions for improvement", "field_type": "long_text", "required": False},
+        ],
+    },
+    {
+        "key": "student_medical",
+        "title": "Student Medical Information Form",
+        "description": "Confidential emergency and medical notes for student wellbeing.",
+        "category": "student_information",
+        "audience_type": "parents",
+        "is_sensitive": True,
+        "fields": [
+            {"key": "student_id", "label": "Student", "field_type": "student_select", "required": True},
+            {"key": "allergies", "label": "Known allergies", "field_type": "long_text", "required": False},
+            {"key": "blood_group", "label": "Blood group", "field_type": "select", "required": False, "options": ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"]},
+            {"key": "emergency_phone", "label": "Emergency contact number", "field_type": "phone", "required": True},
+        ],
+    },
+    {
+        "key": "teacher_feedback",
+        "title": "Teacher Feedback Form",
+        "description": "Internal feedback from teaching staff.",
+        "category": "staff_feedback",
+        "audience_type": "staff",
+        "is_sensitive": True,
+        "fields": [
+            {"key": "workload_rating", "label": "Workload balance", "field_type": "rating", "required": True},
+            {"key": "resources_needed", "label": "Classroom resources needed", "field_type": "long_text", "required": False},
+        ],
+    },
+    {
+        "key": "event_registration",
+        "title": "Event Registration Form",
+        "description": "Register students or parents for upcoming school events.",
+        "category": "event_registration",
+        "audience_type": "parents",
+        "is_sensitive": False,
+        "fields": [
+            {"key": "student_id", "label": "Student", "field_type": "student_select", "required": True},
+            {"key": "attending", "label": "Will you attend?", "field_type": "boolean", "required": True},
+            {"key": "guests", "label": "Number of guests", "field_type": "number", "required": False},
+        ],
+    },
+    {
+        "key": "activity_registration",
+        "title": "Extracurricular Activity Registration",
+        "description": "Sign up students for clubs, sports, or enrichment activities.",
+        "category": "academic",
+        "audience_type": "parents",
+        "is_sensitive": False,
+        "fields": [
+            {"key": "student_id", "label": "Student", "field_type": "student_select", "required": True},
+            {"key": "activities", "label": "Preferred activities", "field_type": "checkbox", "required": True, "options": ["Cricket", "Football", "Debate", "Science Club", "Art"]},
+        ],
+    },
+    {
+        "key": "student_info_update",
+        "title": "Student Information Update Request",
+        "description": "Request updates to contact details or address.",
+        "category": "student_information",
+        "audience_type": "parents",
+        "is_sensitive": False,
+        "fields": [
+            {"key": "student_id", "label": "Student", "field_type": "student_select", "required": True},
+            {"key": "new_phone", "label": "Updated phone number", "field_type": "phone", "required": False},
+            {"key": "new_email", "label": "Updated email address", "field_type": "email", "required": False},
+            {"key": "notes", "label": "Details of change", "field_type": "long_text", "required": True},
+        ],
+    },
+    {
+        "key": "meal_registration",
+        "title": "School Meal Registration",
+        "description": "Collect optional canteen/meal plan preferences.",
+        "category": "administration",
+        "audience_type": "parents",
+        "is_sensitive": False,
+        "fields": [
+            {"key": "student_id", "label": "Student", "field_type": "student_select", "required": True},
+            {"key": "plan", "label": "Meal preference", "field_type": "radio", "required": True, "options": ["Full Plan", "Lunch Only", "Not Required"]},
+        ],
+    },
+    {
+        "key": "general_survey",
+        "title": "General Survey",
+        "description": "Simple flexible survey for parents or staff.",
+        "category": "general",
+        "audience_type": "both",
+        "is_sensitive": False,
+        "fields": [
+            {"key": "feedback", "label": "Your feedback", "field_type": "long_text", "required": True},
+        ],
+    },
+    {
+        "key": "blank",
+        "title": "Blank Form",
+        "description": "Start from scratch and add your own questions.",
+        "category": "general",
+        "audience_type": "staff",
+        "is_sensitive": False,
+        "fields": [],
+    },
+]
+
+REPORT_TEMPLATES: list[dict] = [
+    {"key": "student_directory", "name": "Student Directory", "category": "Students", "dataset": "students", "columns": ["admission_no", "full_name", "current_status", "gender"]},
+    {"key": "outstanding_fees", "name": "Outstanding Fee Report", "category": "Fees & Finance", "dataset": "fee_invoices", "columns": ["invoice_number", "period_key", "due_date", "net_amount_paisa", "paid_paisa", "outstanding_paisa", "status"], "filters": [{"field": "status", "op": "neq", "value": "paid"}]},
+    {"key": "monthly_fee_collection", "name": "Monthly Fee Collection", "category": "Fees & Finance", "dataset": "fee_payments", "columns": ["receipt_number", "payment_date", "payment_method", "amount_paisa", "status"]},
+    {"key": "published_exam_results", "name": "Examination Performance", "category": "Academics", "dataset": "exam_results", "columns": ["snapshot_version", "percentage_text", "grade_label", "status"]},
+    {"key": "staff_directory", "name": "Staff Directory", "category": "Staff", "dataset": "staff", "columns": ["full_name", "employee_code", "designation", "status"]},
+    {"key": "payroll_summary", "name": "Payroll Summary", "category": "Payroll", "dataset": "payroll_payslips", "columns": ["base_salary_paisa", "allowances_paisa", "deductions_paisa", "net_pay_paisa"]},
+    {"key": "inventory_items", "name": "Inventory Balances", "category": "Operations", "dataset": "inventory_items", "columns": ["item_code", "name", "category", "unit", "min_stock_level"]},
+    {"key": "transport_routes", "name": "Transport Routes", "category": "Operations", "dataset": "transport_routes", "columns": ["route_name", "vehicle_number", "driver_name", "seating_capacity", "status"]},
+    {"key": "form_responses", "name": "Form Response Summary", "category": "Forms", "dataset": "form_responses", "columns": ["form_version", "respondent_type", "status", "submitted_at"]},
+]

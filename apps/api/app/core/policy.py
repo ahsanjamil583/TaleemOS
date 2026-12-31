@@ -72,6 +72,16 @@ PERMISSION_CATALOG: tuple[PermissionSpec, ...] = (
     PermissionSpec("assets.maintenance", "Report and manage asset maintenance", "Assets"),
     PermissionSpec("assets.retire", "Mark assets damaged, lost, retired, or disposed", "Assets"),
     PermissionSpec("assets.approve", "Approve asset retirements, disposals, and write-offs", "Assets"),
+    PermissionSpec("forms.read", "View published and assigned forms", "Forms & Reports"),
+    PermissionSpec("forms.manage", "Create, edit, duplicate, and archive custom forms", "Forms & Reports"),
+    PermissionSpec("forms.publish", "Publish, close, and reopen custom forms", "Forms & Reports"),
+    PermissionSpec("forms.responses.read", "Review submitted form responses and analytics", "Forms & Reports"),
+    PermissionSpec("forms.responses.export", "Export form responses", "Forms & Reports"),
+    PermissionSpec("forms.sensitive.read", "View sensitive medical and confidential form responses", "Forms & Reports"),
+    PermissionSpec("reports.read", "Run authorized reports in Report Builder", "Forms & Reports"),
+    PermissionSpec("reports.create", "Save custom report definitions", "Forms & Reports"),
+    PermissionSpec("reports.export", "Export reports to PDF, Excel, and CSV", "Forms & Reports"),
+    PermissionSpec("reports.share", "Share saved reports with authorized roles or users", "Forms & Reports"),
 )
 
 VALID_PERMISSION_KEYS: frozenset[str] = frozenset(p.key for p in PERMISSION_CATALOG)

@@ -2983,6 +2983,10 @@ export interface ExportJobItem {
   id: string;
   export_type: string;
   status: string;
+  row_counts?: Record<string, number>;
+  created_by_name?: string | null;
+  file_size_bytes?: number | null;
+  expires_at?: string;
   revoked_at: string | null;
   created_at: string;
 }
@@ -3007,11 +3011,27 @@ export function uploadSchoolFile(
   });
 }
 
+async function readBlobError(res: Response, fallback: string): Promise<string> {
+  try {
+    const data = (await res.json()) as { detail?: unknown };
+    if (typeof data?.detail === "string" && data.detail.trim()) {
+      return data.detail.trim();
+    }
+  } catch {
+    // Ignore non-JSON bodies
+  }
+  if (res.status === 403) return "You do not have permission to download this item.";
+  if (res.status === 404) return "The requested file or export could not be found.";
+  if (res.status === 410) return "This export download link has expired or been revoked.";
+  return `${fallback} (HTTP ${res.status})`;
+}
+
 export async function downloadSchoolFileBlob(schoolId: string, fileId: string): Promise<Blob> {
-  const res = await fetch(`/api/v1/schools/${schoolId}/files/${fileId}`, {
+  const origin = import.meta.env.VITE_API_ORIGIN ?? "";
+  const res = await fetch(`${origin}/api/v1/schools/${schoolId}/files/${fileId}`, {
     credentials: "include",
   });
-  if (!res.ok) throw new Error(`Download failed (${res.status})`);
+  if (!res.ok) throw new Error(await readBlobError(res, "File download failed"));
   return res.blob();
 }
 
@@ -3019,15 +3039,27 @@ export function listSchoolExports(schoolId: string): Promise<ExportJobItem[]> {
   return apiRequest<ExportJobItem[]>(`/schools/${schoolId}/exports`);
 }
 
-export function createSchoolExport(schoolId: string): Promise<ExportJobItem> {
-  return apiRequest<ExportJobItem>(`/schools/${schoolId}/exports`, { method: "POST" });
+export function createSchoolExport(
+  schoolId: string,
+  idempotencyKey?: string
+): Promise<ExportJobItem> {
+  const key =
+    idempotencyKey?.trim() ||
+    (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID()
+      : `exp-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`);
+  return apiRequest<ExportJobItem>(`/schools/${schoolId}/exports`, {
+    method: "POST",
+    headers: { "Idempotency-Key": key },
+  });
 }
 
 export async function downloadSchoolExportBlob(schoolId: string, exportId: string): Promise<Blob> {
-  const res = await fetch(`/api/v1/schools/${schoolId}/exports/${exportId}/download`, {
+  const origin = import.meta.env.VITE_API_ORIGIN ?? "";
+  const res = await fetch(`${origin}/api/v1/schools/${schoolId}/exports/${exportId}/download`, {
     credentials: "include",
   });
-  if (!res.ok) throw new Error(`Export download failed (${res.status})`);
+  if (!res.ok) throw new Error(await readBlobError(res, "Export download failed"));
   return res.blob();
 }
 
@@ -3049,8 +3081,8 @@ export function listSchoolYears(
   return apiRequest(`/schools/${schoolId}/years`);
 }
 
-export function revokeSchoolExport(schoolId: string, exportId: string): Promise<void> {
-  return apiRequest<void>(`/schools/${schoolId}/exports/${exportId}/revoke`, { method: "POST" });
+export function revokeSchoolExport(schoolId: string, exportId: string): Promise<ExportJobItem> {
+  return apiRequest<ExportJobItem>(`/schools/${schoolId}/exports/${exportId}/revoke`, { method: "POST" });
 }
 
 export function listRetentionPolicies(schoolId: string): Promise<RetentionPolicyItem[]> {

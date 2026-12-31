@@ -211,7 +211,14 @@ async def get_school_context(
             branding=branding,
             context_type="guardian",
             subscription_status=entitlements.subscription_status,
+            plan_code=entitlements.plan_code,
+            trial_ends_on=entitlements.trial_ends_on,
+            current_period_end=entitlements.current_period_end,
+            grace_period_ends_on=entitlements.grace_period_ends_on,
+            expiry_enforced=entitlements.expiry_enforced,
             enabled_modules=sorted(entitlements.enabled_modules),
+            plan_modules=sorted(entitlements.plan_modules),
+            disabled_by_school=sorted(entitlements.disabled_by_school),
             roles=[],
             permissions=[],
             menu_items=_build_menu_items("guardian", set(), entitlements.enabled_modules),
@@ -248,6 +255,9 @@ async def get_school_context(
         # Whoever sends the school's messages reads their own on the Notifications page.
         menu.insert(after, MenuItemSummary(key="my_messages", label="My Messages", path="/my-messages"))
 
+    if "owner" in roles and not any(item.key == "my_subscription" for item in menu):
+        menu.append(MenuItemSummary(key="my_subscription", label="My Subscription", path="/my-subscription"))
+
     return SchoolContextResponse(
         school_id=school.id,
         school_slug=school.slug,
@@ -256,7 +266,14 @@ async def get_school_context(
         branding=branding,
         context_type="staff",
         subscription_status=entitlements.subscription_status,
+        plan_code=entitlements.plan_code,
+        trial_ends_on=entitlements.trial_ends_on,
+        current_period_end=entitlements.current_period_end,
+        grace_period_ends_on=entitlements.grace_period_ends_on,
+        expiry_enforced=entitlements.expiry_enforced,
         enabled_modules=sorted(entitlements.enabled_modules),
+        plan_modules=sorted(entitlements.plan_modules),
+        disabled_by_school=sorted(entitlements.disabled_by_school),
         roles=roles,
         permissions=sorted(permissions),
         menu_items=menu,

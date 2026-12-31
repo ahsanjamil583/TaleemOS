@@ -194,16 +194,36 @@ async def run_support_flag_scan_job(settings: Settings) -> dict[str, int]:
         await engine.dispose()
 
 
+async def run_subscription_maintenance_job(settings: Settings) -> dict[str, dict[str, int]]:
+    from app.modules.platform.subscription_service import (
+        process_scheduled_changes,
+        process_trial_reminders,
+    )
+
+    engine = create_db_engine(settings)
+    try:
+        session_factory = create_session_factory(engine)
+        async with session_factory() as db:
+            async with db.begin():
+                sched_stats = await process_scheduled_changes(db)
+                rem_stats = await process_trial_reminders(db)
+        return {"scheduled_changes": sched_stats, "trial_reminders": rem_stats}
+    finally:
+        await engine.dispose()
+
+
 async def run_worker_loop(
     settings: Settings,
     *,
     poll_interval_seconds: float = 5.0,
     support_scan_interval_seconds: float = 3600.0,
+    subscription_maintenance_interval_seconds: float = 3600.0,
 ) -> None:
     worker_id = f"{socket.gethostname()}-{uuid.uuid4().hex[:8]}"
     adapter = build_delivery_adapter(settings)
     logger.info("Starting TaleemOS worker %s (external_delivery=%s)", worker_id, settings.external_delivery_enabled)
     last_support_scan: float | None = None
+    last_sub_maintenance: float | None = None
     while True:
         stats = await run_worker_once(settings, worker_id=worker_id, adapter=adapter)
         if stats["claimed"] > 0 or stats["reclaimed"] > 0:
@@ -217,6 +237,20 @@ async def run_worker_loop(
             except Exception:
                 logger.exception("Early support flag background scan failed")
             last_support_scan = now_mono
+        if (
+            last_sub_maintenance is None
+            or (now_mono - last_sub_maintenance) >= subscription_maintenance_interval_seconds
+        ):
+            try:
+                sub_stats = await run_subscription_maintenance_job(settings)
+                if (
+                    sub_stats["scheduled_changes"]["processed"] > 0
+                    or sub_stats["trial_reminders"]["sent"] > 0
+                ):
+                    logger.info("Subscription maintenance: %s", sub_stats)
+            except Exception:
+                logger.exception("Subscription maintenance background job failed")
+            last_sub_maintenance = now_mono
         await asyncio.sleep(poll_interval_seconds)
 
 
@@ -232,6 +266,11 @@ def main() -> int:
         "--scan-support-flags",
         action="store_true",
         help="Run Early Support Flag automatic detection across active schools and exit.",
+    )
+    parser.add_argument(
+        "--process-subscriptions",
+        action="store_true",
+        help="Apply due scheduled subscription changes and send trial expiry reminders.",
     )
     parser.add_argument("--interval", type=float, default=5.0, help="Poll interval in seconds.")
     args = parser.parse_args()
@@ -258,6 +297,9 @@ def main() -> int:
         return 0
     if args.scan_support_flags:
         print(asyncio.run(run_support_flag_scan_job(settings), loop_factory=loop_factory))
+        return 0
+    if args.process_subscriptions:
+        print(asyncio.run(run_subscription_maintenance_job(settings), loop_factory=loop_factory))
         return 0
     if args.once:
         stats = asyncio.run(run_worker_once(settings), loop_factory=loop_factory)

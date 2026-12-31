@@ -34,7 +34,14 @@ class SchoolContextResponse(BaseModel):
     branding: SchoolBrandingSummary = Field(default_factory=SchoolBrandingSummary)
     context_type: Literal["staff", "guardian"]
     subscription_status: str
+    plan_code: str = "none"
+    trial_ends_on: date | None = None
+    current_period_end: date | None = None
+    grace_period_ends_on: date | None = None
+    expiry_enforced: bool = False
     enabled_modules: list[str]
+    plan_modules: list[str] = Field(default_factory=list)
+    disabled_by_school: list[str] = Field(default_factory=list)
     roles: list[str]
     permissions: list[str]
     school_permissions: list[str] = Field(default_factory=list)

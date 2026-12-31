@@ -1,178 +1,157 @@
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { fetchMe } from "../auth/api";
-import {
-  createCustomFormVersion,
-  listCustomForms,
-  runSafeCustomReport,
-  submitCustomForm,
-  type SafeReportOutSummary,
-} from "./api";
+import { fetchSchoolContext } from "../rbac/api";
+import { FormBuilderTab } from "./forms/FormBuilderTab";
+import { MyFormsTab } from "./forms/MyFormsTab";
+import { ReportBuilderTab } from "./forms/ReportBuilderTab";
+import { ResponsesTab } from "./forms/ResponsesTab";
+import { SavedReportsTab } from "./forms/SavedReportsTab";
+import type { CustomFormItem, FormTemplateItem, ReportRunRequest } from "./forms/formsApi";
+
+type TabKey = "forms" | "builder" | "responses" | "reports" | "saved";
 
 export function FormsReportsPage() {
-  const queryClient = useQueryClient();
   const meQuery = useQuery({ queryKey: ["auth", "me"], queryFn: fetchMe });
   const schoolId = meQuery.data?.active_school_id ?? null;
 
-  const [formKey, setFormKey] = useState("transport_survey");
-  const [formTitle, setFormTitle] = useState("");
-  const [dataset, setDataset] = useState<"students" | "fee_invoices" | "exam_results">("students");
-  const [submitFormId, setSubmitFormId] = useState("");
-  const [submitNotes, setSubmitNotes] = useState("");
-  const [reportResult, setReportResult] = useState<SafeReportOutSummary | null>(null);
-  const [banner, setBanner] = useState<string | null>(null);
-
-  const submitFormMut = useMutation({
-    mutationFn: () => submitCustomForm(schoolId!, submitFormId, { notes: submitNotes }),
-    onSuccess: () => {
-      setSubmitNotes("");
-      setBanner("Form submission recorded.");
-    },
-    onError: (err) => setBanner(err instanceof Error ? err.message : "Form submission failed"),
-  });
-
-  const formsQuery = useQuery({
-    queryKey: ["forms", "definitions", schoolId],
-    queryFn: () => listCustomForms(schoolId!),
+  const ctxQuery = useQuery({
+    queryKey: ["school", schoolId, "context", meQuery.data?.user_id, meQuery.data?.active_context_type],
+    queryFn: () => fetchSchoolContext(schoolId!),
     enabled: Boolean(schoolId),
   });
+  const perms = new Set(ctxQuery.data?.permissions ?? []);
+  const canManage = perms.has("setup.manage") || perms.has("forms.manage");
 
-  const createFormMut = useMutation({
-    mutationFn: () =>
-      createCustomFormVersion(schoolId!, {
-        form_key: formKey,
-        title: formTitle || "Custom School Form",
-        fields: [{ key: "notes", label: "Notes", field_type: "text", required: false }],
-      }),
-    onSuccess: (f) => {
-      setFormTitle("");
-      setBanner(`Saved form "${f.title}" v${f.version}.`);
-      void queryClient.invalidateQueries({ queryKey: ["forms", "definitions", schoolId] });
-    },
-  });
+  const [tab, setTab] = useState<TabKey>("forms");
+  const [editingDraft, setEditingDraft] = useState<CustomFormItem | null>(null);
+  const [selectedTemplate, setSelectedTemplate] = useState<FormTemplateItem | null>(null);
+  const [responseForm, setResponseForm] = useState<CustomFormItem | null>(null);
+  const [reportPreset, setReportPreset] = useState<ReportRunRequest | null>(null);
+  const [okMsg, setOkMsg] = useState<string | null>(null);
+  const [errMsg, setErrMsg] = useState<string | null>(null);
 
-  const reportMut = useMutation({
-    mutationFn: () => {
-      const columns =
-        dataset === "students"
-          ? ["admission_no", "full_name", "status"]
-          : dataset === "fee_invoices"
-            ? ["invoice_number", "period_key", "net_amount_paisa", "status"]
-            : ["snapshot_version", "percentage_text", "grade_label"];
-      return runSafeCustomReport(schoolId!, { dataset, columns });
-    },
-    onSuccess: (res) => setReportResult(res),
-    onError: (err) => setBanner(err instanceof Error ? err.message : "Report failed"),
-  });
+  function handleMessage(ok: string | null, err: string | null) {
+    setOkMsg(ok);
+    setErrMsg(err);
+  }
 
   if (!schoolId) {
     return (
       <main className="mx-auto max-w-6xl px-4 py-8">
-        <p className="text-sm text-ink-secondary">Select an active school context to manage Forms &amp; Reports.</p>
+        <p className="text-sm text-ink-secondary">
+          Select an active school context to manage Forms &amp; Reports.
+        </p>
       </main>
     );
   }
 
+  const tabs: Array<[TabKey, string]> = [
+    ["forms", "My Forms"],
+    ["builder", "Form Builder"],
+    ["responses", "Responses"],
+    ["reports", "Report Builder"],
+    ["saved", "Saved Reports"],
+  ];
+
   return (
     <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:py-8">
-      <header className="rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm">
-        <h1 className="text-xl font-semibold text-ink">Custom Forms &amp; Safe Report Builder</h1>
-        <p className="text-sm text-ink-secondary">
-          Versioned form schemas preserving historic submissions, plus role-restricted allowlisted reports.
-        </p>
+      <header className="space-y-4 rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm">
+        <div>
+          <h1 className="text-xl font-semibold text-ink">Forms &amp; Reports</h1>
+          <p className="text-sm text-ink-secondary">
+            Build custom school forms, review submitted responses, and run authorized reports.
+          </p>
+        </div>
+        <nav className="flex flex-wrap gap-2" aria-label="Forms and Reports sections">
+          {tabs.map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => {
+                setTab(key);
+                setOkMsg(null);
+                setErrMsg(null);
+              }}
+              className={`rounded-[var(--radius-button)] px-3 py-1.5 text-sm font-medium ${
+                tab === key
+                  ? "bg-primary text-white"
+                  : "border border-edge bg-white text-ink-secondary hover:bg-surface-secondary"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </nav>
       </header>
 
-      {banner ? (
-        <div className="rounded-[var(--radius-button)] border border-status-info bg-status-info-bg px-4 py-2.5 text-sm text-status-info-text">
-          {banner}
+      {errMsg ? (
+        <div role="alert" className="rounded-[var(--radius-button)] border border-status-error bg-status-error-bg px-4 py-2.5 text-sm text-status-error-text">
+          {errMsg}
+        </div>
+      ) : null}
+      {okMsg ? (
+        <div role="status" className="rounded-[var(--radius-button)] border border-light-sage bg-[var(--success-bg)] px-4 py-2.5 text-sm text-[var(--success-text)]">
+          {okMsg}
         </div>
       ) : null}
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <section className="space-y-3 rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm">
-          <h2 className="text-base font-semibold text-ink">Versioned Form Definitions</h2>
-          <div className="flex flex-wrap gap-2 border-b border-edge pb-3">
-            <select
-              value={submitFormId}
-              onChange={(e) => setSubmitFormId(e.target.value)}
-              className="rounded-[var(--radius-input)] border border-edge px-2 py-1.5 text-xs"
-            >
-              <option value="">Select form to submit...</option>
-              {(formsQuery.data ?? []).map((f) => (
-                <option key={f.id} value={f.id}>{f.title} (v{f.version})</option>
-              ))}
-            </select>
-            <input
-              value={submitNotes}
-              onChange={(e) => setSubmitNotes(e.target.value)}
-              placeholder="Response notes"
-              className="flex-1 rounded-[var(--radius-input)] border border-edge px-2.5 py-1.5 text-xs"
-            />
-            <button
-              type="button"
-              disabled={!submitFormId || !submitNotes.trim()}
-              onClick={() => submitFormMut.mutate()}
-              className="rounded-[var(--radius-button)] bg-primary px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
-            >
-              Submit Response
-            </button>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <input
-              value={formKey}
-              onChange={(e) => setFormKey(e.target.value)}
-              placeholder="Form key"
-              className="rounded-[var(--radius-input)] border border-edge px-3 py-1.5 text-sm"
-            />
-            <input
-              value={formTitle}
-              onChange={(e) => setFormTitle(e.target.value)}
-              placeholder="Form title"
-              className="flex-1 rounded-[var(--radius-input)] border border-edge px-3 py-1.5 text-sm"
-            />
-            <button
-              type="button"
-              onClick={() => createFormMut.mutate()}
-              className="rounded-[var(--radius-button)] bg-primary px-3 py-1.5 text-sm font-medium text-white"
-            >
-              Save Form Version
-            </button>
-          </div>
-          {(formsQuery.data ?? []).map((f) => (
-            <div key={f.id} className="flex justify-between rounded bg-surface-secondary px-3 py-1.5 text-xs">
-              <span><strong>{f.title}</strong> ({f.form_key}) • v{f.version}</span>
-              <span>{f.is_active ? "Active" : "Archived"}</span>
-            </div>
-          ))}
-        </section>
+      {tab === "forms" ? (
+        <MyFormsTab
+          schoolId={schoolId}
+          canManage={canManage}
+          onCreateFromTemplate={(tpl) => {
+            setEditingDraft(null);
+            setSelectedTemplate(tpl ?? null);
+            setTab("builder");
+          }}
+          onEditDraft={(f) => {
+            setSelectedTemplate(null);
+            setEditingDraft(f);
+            setTab("builder");
+          }}
+          onViewResponses={(f) => {
+            setResponseForm(f);
+            setTab("responses");
+          }}
+          onMessage={handleMessage}
+        />
+      ) : null}
 
-        <section className="space-y-3 rounded-[var(--radius-card)] border border-edge bg-white p-5 shadow-sm">
-          <h2 className="text-base font-semibold text-ink">Allowlisted Report Builder</h2>
-          <div className="flex gap-2">
-            <select
-              value={dataset}
-              onChange={(e) => setDataset(e.target.value as typeof dataset)}
-              className="flex-1 rounded-[var(--radius-input)] border border-edge px-2 py-1.5 text-sm"
-            >
-              <option value="students">Students (Safe Fields)</option>
-              <option value="fee_invoices">Fee Invoices</option>
-              <option value="exam_results">Published Exam Results</option>
-            </select>
-            <button
-              type="button"
-              onClick={() => reportMut.mutate()}
-              className="rounded-[var(--radius-button)] bg-primary px-3 py-1.5 text-sm font-medium text-white"
-            >
-              Run Report
-            </button>
-          </div>
-          {reportResult ? (
-            <p className="text-xs text-ink-secondary">
-              Returned {reportResult.rows.length} row(s) for <strong>{reportResult.dataset}</strong> ({reportResult.columns.join(", ")}).
-            </p>
-          ) : null}
-        </section>
-      </div>
+      {tab === "builder" ? (
+        <FormBuilderTab
+          key={editingDraft?.id ?? selectedTemplate?.key ?? "new"}
+          schoolId={schoolId}
+          initialDraft={editingDraft}
+          initialTemplate={selectedTemplate}
+          onSaved={() => setTab("forms")}
+          onMessage={handleMessage}
+        />
+      ) : null}
+
+      {tab === "responses" ? (
+        <ResponsesTab schoolId={schoolId} initialForm={responseForm} />
+      ) : null}
+
+      {tab === "reports" ? (
+        <ReportBuilderTab
+          key={reportPreset?.dataset ?? "default"}
+          schoolId={schoolId}
+          initialRequest={reportPreset}
+          onMessage={handleMessage}
+        />
+      ) : null}
+
+      {tab === "saved" ? (
+        <SavedReportsTab
+          schoolId={schoolId}
+          onRunSaved={(req) => {
+            setReportPreset(req);
+            setTab("reports");
+          }}
+          onMessage={handleMessage}
+        />
+      ) : null}
     </main>
   );
 }

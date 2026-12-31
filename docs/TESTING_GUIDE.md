@@ -205,8 +205,8 @@ Do not spend time on these as "new" bugs. Test around them, and confirm them if 
 | 2 | Withdrawn students are still billed, and transferred students are billed twice. The same cause puts them in old mark sheets and ID cards | Students, Finance, Exams, Documents | Yes |
 | 3 | A receipt number used before says "Payment recorded and allocated." but nothing is saved | Fees & Finance | Yes |
 | 4 | Year-End Rollover cannot be used: the year lists stay empty | Year-End Rollover | Yes |
-| 5 | Roster Import of a staff member with a new email fails | Roster Import | Yes |
-| 6 | "Create Portability Export" always fails | Files & Exports | Yes |
+| 5 | Staff import with a new email (fixed 31 December 2026) | Roster Import | No |
+| 6 | "Create Portability Export" — **FIXED (31 December 2026)** | Files & Exports | No |
 | 7 | With "Notify guardians on register submission" off, registers are never counted and parents never see them. **Keep it on** | Guided Setup, Teaching Today | Yes |
 | 8 | Student choosers show only the first 25 students | Guardians, Finance, Conduct, Documents, Library | Yes |
 | 9 | Attendance saved offline may be lost when the tab is closed | Teaching Today | Partly |
@@ -233,7 +233,7 @@ Do not spend time on these as "new" bugs. Test around them, and confirm them if 
 | Planning & Support | Early Support flags never appear |
 | Notifications | The Receptionist sees the page but cannot use it |
 | Audit History | The filter does nothing |
-| Forms & Reports | Answers cannot be read, and a report shows only a row count |
+| Forms & Reports | Assigned forms portals and automatic reminders are pending |
 | Family Portal | The parent never sees the decision on a leave request |
 | Several pages | Before 5:00 AM Pakistan time, some date boxes open on yesterday |
 
@@ -1503,11 +1503,11 @@ Columns: #, Status (valid, error, committed, skipped), Identifier, Name, Masked 
 | IMP-12 | Upload a file with only the column names | "Spreadsheet contains no data rows" | - |
 | IMP-13 | Upload `Light_School_Roster_Valid.csv` with the sample setup | 0 valid, 5 errors: Unknown school year and Unknown section | - |
 | IMP-14 | As receptionist, choose Staff Directory and press Download Sample CSV or upload | "Permission denied: staff.manage" | - |
-| IMP-15 | As owner, choose Staff Directory, upload the staff sample | 1 valid row | Do not expect the commit to work for a new email: see Limits |
+| IMP-15 | As owner, upload a Staff Directory sample with a new email and employee code, approve and commit | 1 committed row | Verify one matching staff profile |
 | IMP-16 | As teacher, type the address | "Access Denied (403)" | - |
 
 ### Limits to know
-- **Staff import is broken for new people.** Committing a row whose email has no account yet fails with "Request failed (500)" and saves nothing. Invite staff from Roles & Access instead.
+- Staff import creates directory records. It does not send invitations or set passwords.
 - A row cannot be corrected on the page. Correct the file and upload it again.
 - A batch cannot be deleted. Old ones stay in the list.
 - In an XLSX file, a real Excel date cell is refused, because Excel stores it as a number. Format the date column as Text, or use CSV.
@@ -4314,7 +4314,7 @@ The page heading is **Files, Exports & Retention**.
 |---|---|---|---|---|
 | Upload File | File, sent at once | Yes | One file. PDF, PNG, JPG, CSV or plain text. At most 5 MB (5,242,880 bytes). The real contents must match the type. Not empty | test.pdf |
 
-**Buttons:** **Upload File**; **Create Portability Export** (see the known problem in the limits); **Download** on an approved file; **Download ZIP** and **Revoke** on an export.
+**Buttons:** **Upload File**; **Create Portability Export** (school-wide `records.export` required; sends an automatic `Idempotency-Key`); **Download** on an approved file; **Download ZIP** and **Revoke** (with confirmation) on an active export.
 
 ### Section: Stored Files
 The newest 100 files: name, type, size in bytes (B), and APPROVED or REJECTED. Files come from here **and** from other pages, for example circular attachments. "No files uploaded yet." when empty.
@@ -4335,71 +4335,40 @@ The newest 100 files: name, type, size in bytes (B), and APPROVED or REJECTED. F
 | FIL-04 | Rename a Word file to fake.pdf and upload it | "Request failed (422)": the contents are checked, not only the name | REJECTED line |
 | FIL-05 | Upload a PDF over 5 MB | "Request failed (422)" | REJECTED line |
 | FIL-06 | Publish a circular with a PDF (CIR-10), then open this page | The PDF is in Stored Files | The circular |
-| FIL-07 | Press **Create Portability Export** | It should say "Export bundle created (completed)." In the present version expect the error "Field required" | Nothing is made. Known problem |
-| FIL-08 | If an export exists: **Download ZIP** | A ZIP with `manifest.json` and `data/school_export.json` | Audit History: `export.downloaded` |
-| FIL-09 | If an export exists: **Revoke** | "Export download revoked." REVOKED, no buttons | Audit History: `export.revoked` |
+| FIL-07 | Press **Create Portability Export** | Button shows "Creating export...", then creates a job with reference, timestamp, creator, file size, expiry, and `COMPLETED` status | Audit History: `export.created`. Requires school-wide `records.export` (campus-only grants receive 403) |
+| FIL-08 | Press **Download ZIP** on an active export | A ZIP containing `manifest.json` and `data/school_export.json` (school configuration & summary counts; no passwords, tokens, uploaded files, or full student/staff/finance records) | Audit History: `export.downloaded` |
+| FIL-09 | Press **Revoke** → **Confirm Revoke** | "Export download access revoked. The ZIP archive has been removed." Status shows `REVOKED` with download/revoke buttons hidden | Audit History: `export.revoked` |
 | FIL-10 | As Omar (accountant) upload a file | "Permission denied: files.upload" | Nowhere |
 | FIL-11 | As Sana open the address | "Access Denied (403)" | Not in the menu |
 
 ### Limits to know
-- **Known problem:** the export button does not work in the present version, so FIL-08 and FIL-09 cannot be tested yet.
 - **Known problem:** Retention Policies is empty for a new school, and no button adds a policy.
-- The export, when it works, holds only the set-up (campuses, roles, years, sections, settings) and counts. It does **not** hold students, fees or results. It works for 24 hours, but the page does not show that.
+- The ZIP contains school configuration and summary counts. It excludes uploaded files and full student, staff and financial records. Export Jobs shows the expiry time. Download access lasts 24 hours unless revoked earlier.
 - Files cannot be deleted on this page.
 - Retention does nothing by itself. A technical person must start it. It never deletes audit history, whatever number is set.
 - The accountant sees "No files uploaded yet." even when files exist, because they have no right to read them.
 
 ## Forms & Reports (`/office/forms-reports`)
 
-The page heading is **Custom Forms & Safe Report Builder**.
+Use a disposable school for the following checks. The earlier two-panel screen was replaced by five tabs.
 
-**Who can open it:** `setup.manage` or `records.export`: owner, principal, accountant.
+| Check | Action | Expected result |
+|---|---|---|
+| FR-01 | In My Forms, start a survey from a template. In Form Builder, save a draft and publish it. | The published version appears in My Forms. |
+| FR-02 | Open Responses as an authorized reviewer and select a form with submissions. | The responses correspond to the selected form. |
+| FR-03 | In Report Builder run Fee Invoices with two PKR 4,500 invoices and PKR 2,000 paid. | Two rows, PKR 9,000 net, PKR 2,000 paid, PKR 7,000 outstanding. Compare exports with the same filtered rows. |
+| FR-04 | Save a report, open Saved Reports and run it again. | Current authorized data is returned. |
 
-**What must exist first:** nothing for a form. For reports: students, fee bills, or published results.
+### API checks for targeted forms and report access
 
-**What is on the page:** left **Versioned Form Definitions** (answer a form, make a form, list), right **Allowlisted Report Builder**.
+Use tests/test_forms_and_reports_v2_live.py. The builder currently selects broad audiences. Narrower selections are supplied through audience_config. Each filter takes a nonempty list. Any value within one list matches and all supplied filters must match together. Omit unused filters. Unsupported combinations deny access.
 
-### Section: Versioned Form Definitions
-The fields have no labels above them, only grey text inside.
-
-| Field (exact label) | Type | Required | Options / rules / default | Enter for testing |
-|---|---|---|---|---|
-| Select form to submit... | List | Yes, to answer | All versions: "title (v1)", archived ones too | Transport survey (v1) |
-| Response notes | Text | Yes, to answer | Any text | Needs the van from Model Town |
-| Form key | Text | Yes, to make a form | 2 to 64 characters. Default `transport_survey`. The same key makes the next version | transport_survey |
-| Form title | Text | No | 2 to 160 characters. Empty becomes "Custom School Form" | Transport survey |
-
-**Buttons:** **Submit Response**; **Save Form Version**.
-
-### Section: Allowlisted Report Builder
-
-| Field (exact label) | Type | Required | Options / rules / default | Enter for testing |
-|---|---|---|---|---|
-| (list without a label) | List | Yes | **Students (Safe Fields)** (default), **Fee Invoices**, **Published Exam Results** | Students (Safe Fields) |
-
-**Button:** **Run Report**.
-
-### Tests
-
-| ID | Do this | Expected on this page | Where else it must appear |
-|---|---|---|---|
-| FOR-01 | Key `transport_survey`, title `Transport survey`, **Save Form Version** | `Saved form "Transport survey" v1.` Line: Active | Nowhere else. Not in Audit History |
-| FOR-02 | Same key, title `Transport survey new`, save | v2 Active, v1 Archived | Nowhere |
-| FOR-03 | Choose the form, type a note, **Submit Response** | "Form submission recorded." | Nowhere: there is no screen that shows the answers |
-| FOR-04 | No form chosen, or no note | **Submit Response** is grey | Nowhere |
-| FOR-05 | Key `x` (one letter), save | Nothing happens and no message shows. Known problem | Nothing is saved |
-| FOR-06 | Students, **Run Report** | "Returned 3 row(s) for students (admission_no, full_name, status)." More if you added others, 200 at most | The rows are not shown and cannot be downloaded |
-| FOR-07 | As owner: Fee Invoices, **Run Report** | "Returned n row(s) for fee_invoices (...)" | Compare the number with Fees & Finance |
-| FOR-08 | As principal: Fee Invoices | "Permission denied: fees.collect" | Correct |
-| FOR-09 | As Omar: Students | "Permission denied: students.read" | Correct |
-| FOR-10 | As Sana open the address | "Access Denied (403)" | Not in the menu |
-
-### Limits to know
-- Every form has only one question, "Notes". The page cannot add other questions.
-- Answers are saved but cannot be read on any screen.
-- A report gives only the number of rows, not the rows.
-- Parents and teachers never see these forms.
-- The accountant's form list is empty and Save does nothing for them, without a message.
+- Common filters include user_ids and membership_ids. For guardians, use guardian_ids, student_ids, campus_ids, class_level_ids (or class_ids) and section_ids. Verify the same linked child matches all restrictions. Campus, class and section require current enrolment.
+- Staff can be targeted by staff_ids (profile IDs), role_ids, role_codes, campus_ids and section_ids. Role, campus and section selections must match the same current grant.
+- Restrict a published form to another student. Verify a guardian cannot see it, submit, retry or edit a previous response. Restore eligibility and verify editing works if enabled. Recipient lists must remain hidden.
+- Submit with a 128-character Idempotency-Key, repeat the request and verify a single response. Blank or 129-character keys return 422.
+- Narrow a campus permission to a section or subject. Without another applicable grant, campus-wide datasets disappear and direct report requests return 403.
+- Share a saved report with a role. After the grant expires verify it disappears for a recipient with no other matching share.
 
 ## Audit History (`/office/audit`)
 

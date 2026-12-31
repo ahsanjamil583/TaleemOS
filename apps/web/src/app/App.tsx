@@ -153,6 +153,15 @@ const MyMessagesPage = lazy(() =>
 const MyTimetablePage = lazy(() =>
   import("../features/timetable/MyTimetablePage").then((m) => ({ default: m.MyTimetablePage }))
 );
+const MySubscriptionPage = lazy(() =>
+  import("../features/subscription/MySubscriptionPage").then((m) => ({
+    default: m.MySubscriptionPage,
+  }))
+);
+import {
+  SubscriptionRestriction,
+  resolveRouteRestriction,
+} from "../features/subscription/SubscriptionRestriction";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -175,6 +184,7 @@ type AppRoute =
   | "/my-leave"
   | "/my-payslips"
   | "/my-messages"
+  | "/my-subscription"
   | "/office/timetable"
   | "/principal"
   | "/office/admissions"
@@ -217,6 +227,7 @@ function normalizeRoute(pathname: string): AppRoute {
   if (pathname === "/my-leave") return "/my-leave";
   if (pathname === "/my-payslips") return "/my-payslips";
   if (pathname === "/my-messages") return "/my-messages";
+  if (pathname === "/my-subscription") return "/my-subscription";
   if (pathname === "/office/timetable") return "/office/timetable";
   if (pathname === "/principal") return "/principal";
   if (pathname === "/office/admissions") return "/office/admissions";
@@ -295,12 +306,26 @@ function AppShell() {
     route !== "/login" &&
     route !== "/choose-school" &&
     route !== "/platform" &&
+    route !== "/my-subscription" &&
     route !== "/404";
   const isRouteDenied =
     isSchoolScopedRoute &&
     Boolean(activeSchoolId) &&
     Boolean(contextQuery.data) &&
     !allowedSchoolPaths.has(route);
+  const restriction = isRouteDenied
+    ? resolveRouteRestriction({
+        route,
+        subscriptionStatus: contextQuery.data?.subscription_status,
+        planModules: contextQuery.data?.plan_modules,
+        disabledBySchool: contextQuery.data?.disabled_by_school,
+        trialEndsOn: contextQuery.data?.trial_ends_on,
+        currentPeriodEnd: contextQuery.data?.current_period_end,
+        gracePeriodEndsOn: contextQuery.data?.grace_period_ends_on,
+        expiryEnforced: contextQuery.data?.expiry_enforced,
+      })
+    : null;
+  const isOwner = Boolean(contextQuery.data?.roles?.includes("owner"));
 
   return (
     <AppLayout
@@ -330,16 +355,15 @@ function AppShell() {
               </Button>
             </div>
           </Card>
-        ) : isRouteDenied ? (
-          <Card className="mx-auto max-w-xl text-center space-y-3">
-            <h2 className="text-xl font-bold text-[var(--error-text)]">Access Denied (403)</h2>
-            <p className="text-sm text-ink-secondary">
-              Your current role does not have permission to access {route}.
-            </p>
-            <div>
-              <Button onClick={() => navigate("/choose-school")}>Switch Context</Button>
-            </div>
-          </Card>
+        ) : isRouteDenied && restriction ? (
+          <SubscriptionRestriction
+            code={restriction.code}
+            route={route}
+            planCode={contextQuery.data?.plan_code}
+            moduleLabel={restriction.moduleLabel}
+            isOwner={isOwner}
+            onNavigate={(path) => navigate(normalizeRoute(path))}
+          />
         ) : (
           <>
             {route === "/choose-school" ? (
@@ -366,6 +390,7 @@ function AppShell() {
             {route === "/my-leave" ? <MyLeavePage /> : null}
             {route === "/my-payslips" ? <MyPayslipsPage /> : null}
             {route === "/my-messages" ? <MyMessagesPage /> : null}
+            {route === "/my-subscription" ? <MySubscriptionPage /> : null}
             {route === "/office/timetable" ? <TimetablePage /> : null}
             {route === "/principal" ? <PrincipalOverviewPage /> : null}
             {route === "/office/admissions" && contextQuery.data && meQuery.data?.active_context_type === "staff" ? (

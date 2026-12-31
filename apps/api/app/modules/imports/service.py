@@ -338,7 +338,7 @@ async def commit_approved_batch(
                     email=email,
                     full_name=str(row.normalized_data["full_name"]),
                     phone=row.normalized_data.get("phone"),
-                    status="active",
+                    account_state="active",
                 )
                 session.add(user)
                 await session.flush()

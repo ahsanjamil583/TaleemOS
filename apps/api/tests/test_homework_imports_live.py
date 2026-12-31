@@ -8,6 +8,7 @@ import base64
 import uuid
 from datetime import date, timedelta
 
+import pytest
 from tests.test_hybrid_flows_live import pytestmark, world  # noqa: F401
 from tests.test_timetable_live import school  # noqa: F401
 
@@ -133,14 +134,22 @@ async def test_homework_before_term_goes_to_pupils_enrolled_by_the_due_date(worl
         assert len((await t1.get(url)).json()) == 1
 
 
-async def test_owner_imports_a_roster_once(world, school) -> None:  # noqa: F811
+@pytest.mark.parametrize("import_type", ["students", "staff"])
+async def test_owner_imports_a_roster_once(world, school, import_type) -> None:  # noqa: F811
     url = f"/schools/{school.sid}/imports"
     csv = (
         b"admission_no,student_name,year,section,roll_no\n"
         b"A-1,Pupil One,Year,Grade 7 Section A,1\nA-2,Pupil Two,Year,Grade 7 Section A,2\n"
     )
+    if import_type == "staff":
+        tag = uuid.uuid4().hex
+        csv = (
+            "employee_code,full_name,email,phone,designation,qualification\n"
+            f"EMP-501,Staff One,one-{tag}@example.org,,Teacher,BA\n"
+            f"EMP-502,Staff Two,two-{tag}@example.org,,Teacher,MA\n"
+        ).encode()
     body = {
-        "import_type": "students",
+        "import_type": import_type,
         "filename": "roster.csv",
         "content_base64": base64.b64encode(csv).decode(),
     }

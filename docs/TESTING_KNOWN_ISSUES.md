@@ -31,14 +31,14 @@ Some problems are listed in more than one part, because they touch more than one
 21. CONFIRMED BY READING - Phone sign-in needs the saved form: `api/app/modules/imports/parser.py:135` normalize_phone does not treat 03001234567 and +923001234567 as the same number.
 22. SUSPECTED - Suspended school: code comments promise read-only access (`api/app/core/entitlements.py`), but `/me` and context switching accept only active schools (`auth/router.py`), so after signing in again nobody can open it to read or export.
 23. SUSPECTED - Replacing grants drops section and subject limits: `GrantAssignmentInput` in `rbac/schemas.py` has no section_id/subject_id, so Add Grant for a person with such a limit would widen it. Such grants can only be made through the API today.
-24. CONFIRMED BY READING (outside part A, seen on the way) - Roster Import of new staff builds `User(..., status="active")` (`api/app/modules/imports/service.py:330-335`), but User has only `account_state` (`tenancy/models.py`). SQLAlchemy rejects unknown fields, so committing a staff file with a new email should fail.
+24. FIXED 31 December 2026. Staff import uses User.account_state for new accounts. Live roster regression passed.
 
 ## Part 2. Students, guardians, import and admissions
 
 API paths are under apps/api/app/modules, web paths under apps/web/src/features.
 
 ### High
-1. CONFIRMED (model constructor run without a database: TypeError) - Staff import cannot commit a new person. imports/service.py:330-335 builds `User(..., status="active")`, but User has only `account_state` (tenancy/models.py:31). Any staff row whose email has no account fails with a 500 and the whole commit rolls back.
+1. FIXED 31 December 2026. Staff import uses User.account_state for new accounts. Live roster regression passed.
 2. CONFIRMED BY READING - Withdrawal, transfer and graduation leave the old enrolment `status="active"`; students/history.py:75 (`old.ends_on = ...`) sets only the end date. Attendance filters by date, but these filter by status only: billing (finance/service.py:311: withdrawn student still invoiced, transferred student invoiced twice), mark sheets (exams/service.py:367-371, 456-462), ID cards (documents/service.py:278-292, which also uses the never-changed stored Student.status), Active Enrolments (dashboards/service.py, enr_stmt in get_owner_overview).
 3. CONFIRMED BY READING - Student pickers show only the first 25 students and there is no next page. students/router.py:38 default limit 25; office/api.ts:123 never sends limit or cursor. The picker on office/GuardiansPage.tsx:41-45 has no search either, so in a normal school most students cannot be linked. Same call in FinancePage.tsx:95, ConductPage.tsx:101, DocumentsPage.tsx:80, OperationsPage.tsx:98, DiscountPanel.tsx:20.
 4. CONFIRMED BY READING - Section choices do not name the class. admissions/applications.py `sections()` label is "campus · year · section"; used in admissions/Applications.tsx `Placement` (admit, transfer, readmission) and History.tsx registers. Grade 6 A and Grade 7 A look identical, so a student can be enrolled in the wrong class. office/StudentsPage.tsx "Select section..." shows name and code only, no class or year.
@@ -141,7 +141,7 @@ None.
 Paths: web = apps/web/src/features/office, api = apps/api/app/modules.
 
 ### High
-1. **Create Portability Export always fails.** CONFIRMED BY READING. `web/api.ts:2207` sends no `Idempotency-Key`; `api/files/router.py:228` (`create_school_export`) requires it (`Header(...)`). `apiRequest` adds none. Result: 422 "Field required". Download ZIP and Revoke cannot be reached either.
+1. **FIXED (31 December 2026) — Create Portability Export.** `createSchoolExport` in `office/api.ts` now sends an automatic `Idempotency-Key` header (retained in `sessionStorage` on failure/retry, cleared on success for fresh exports). `downloadSchoolExportBlob` and `downloadSchoolFileBlob` now honour `VITE_API_ORIGIN` with friendly error handling. `ExportJobSummary` includes `created_by_name` and `file_size_bytes`. Revocation requires inline confirmation. Verified via `test_files_exports_live.py` and `FilesGovernancePage.test.tsx`.
 2. **Audit filter does nothing.** CONFIRMED BY READING. `web/api.ts:2152` sends `?action=`; `list_audit_events` in `api/files/router.py` has no such parameter, and nothing filters in the page (`web/AuditLogPage.tsx:9`).
 3. **Retention Policies cannot be used.** CONFIRMED BY READING. `web/FilesGovernancePage.tsx` draws only existing rows. Rows are made only by the PUT that this section calls; no migration, provisioning or seed makes them. A new school sees an empty section.
 4. **Attendance hidden from parents for ever when "Notify guardians on register submission" is off.** CONFIRMED BY READING. `api/attendance/router.py:338` then saves the register as `submitted`; the family list (`:584`) shows only `confirmed`/`corrected`, and no action confirms a register. The setting reads as a notification choice only.
@@ -149,9 +149,9 @@ Paths: web = apps/web/src/features/office, api = apps/api/app/modules.
 
 ### Medium
 6. **Reset Training Data fails after a 7-R register.** CONFIRMED BY READING. `api/pilot/router.py` `reset_rehearsal_data` deletes enrolments and students, but `attendance_marks` refer to both with RESTRICT (`api/attendance/models.py:139-150`), and there is no handler for the database error. The page's own Training Guide step 1 tells people to take that register.
-7. **Forms & Reports: Save Form Version fails silently.** CONFIRMED BY READING. `createFormMut` in `web/FormsReportsPage.tsx` has no `onError`: a one-letter key, a one-letter title or an accountant's 403 shows nothing.
-8. **Form answers can never be read.** CONFIRMED BY READING. `GET /forms/submissions` exists; no page calls it.
-9. **Report shows only the row count.** CONFIRMED BY READING. `web/FormsReportsPage.tsx` prints `rows.length`; the rows are fetched but neither shown nor downloadable.
+7. Forms & Reports v2 replaces Save Form Version. Save Draft has an error handler. Browser validation pending.
+8. The Responses tab now requests submissions. Assigned parent and staff portals are pending.
+9. FIXED 31 December 2026. Report Builder displays records and totals. Filtered/grouped reports still process rows in memory.
 10. **Audit History does not show who acted, or the reason.** CONFIRMED BY READING. The API returns `actor_user_id` and `reason`; `web/AuditLogPage.tsx` shows neither.
 11. **Resolved 30 December 2026.** Confirmed absences now create portal alerts in the register transaction. The external delivery worker skips attendance events.
 12. **Refused upload gives no reason.** CONFIRMED BY READING. The 422 reply is a file record without `detail` (`api/files/router.py` `upload_school_file`), so the page shows "Request failed (422)"; the REJECTED line appears only after a refresh, without `rejection_reason`.
