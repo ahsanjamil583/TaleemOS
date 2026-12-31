@@ -137,25 +137,43 @@ async def store_finance_file(
         declared_content_type=body.content_type.strip().lower(),
         raw_bytes=raw_bytes,
         max_bytes=max_bytes,
+        malware_scanner_backend=settings.malware_scanner_backend,
+        malware_scan_required=settings.malware_scan_required,
+        clamd_host=settings.clamd_host,
+        clamd_port=settings.clamd_port,
     )
     if isinstance(body, s.PaymentQRCode) and outcome.detected_content_type not in ("image/png", "image/jpeg"):
         raise HTTPException(422, "Upload a PNG or JPEG QR code")
+    if outcome.scan_status == "quarantined":
+        raise HTTPException(
+            status_code=503,
+            detail=outcome.rejection_reason
+            or "File was held in quarantine because mandatory antivirus scanning is currently unavailable",
+        )
     if outcome.scan_status != "approved" or outcome.detected_content_type not in ALLOWED_PROOF_TYPES:
         raise HTTPException(
             status_code=422,
             detail=outcome.rejection_reason or "Only JPG, PNG, or PDF files up to 5 MB are allowed",
         )
 
+    is_qr = isinstance(body, s.PaymentQRCode)
     record = StoredFile(
         school_id=actor.school_id,
         uploaded_by_user_id=actor.user_id,
         original_filename=outcome.original_filename,
+        display_name=outcome.original_filename,
         storage_key=outcome.storage_key,
         declared_content_type=body.content_type.strip().lower(),
         detected_content_type=outcome.detected_content_type,
         size_bytes=outcome.size_bytes,
         sha256_hex=outcome.sha256_hex,
+        category="payment_qr" if is_qr else "payment_proofs",
+        classification="financial_evidence",
+        source_module="finance",
         scan_status="approved",
+        malware_scan_status=outcome.malware_scan_status,
+        malware_scan_engine=outcome.malware_scan_engine,
+        malware_scanned_at=outcome.malware_scanned_at,
         reviewed_at=datetime.now(UTC),
     )
     db.add(record)

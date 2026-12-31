@@ -227,7 +227,8 @@ async def get_actor_permissions_in_scope(
             if grant_campus_id is None and section is None and subject is None:
                 allowed.add(perm_key)
         elif campus_id is not None:
-            if grant_campus_id is None or grant_campus_id == campus_id:
+            # A narrower teaching grant cannot confer authority over an entire campus.
+            if section is None and subject is None and (grant_campus_id is None or grant_campus_id == campus_id):
                 allowed.add(perm_key)
         else:
             # Any active staff grant qualifies for general non-campus-specific check

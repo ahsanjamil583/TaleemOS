@@ -300,9 +300,17 @@ export interface AttendanceTrendPointOut {
   marked_count: number;
 }
 
+export interface AuditEventPage {
+  items: Array<AuditEventSummary>;
+  page: number;
+  page_size: number;
+  total: number;
+}
+
 export interface AuditEventSummary {
   action: string;
   actor_context: string;
+  actor_name?: string | null;
   actor_user_id: string | null;
   id: string;
   metadata_json: Record<string, unknown>;
@@ -914,6 +922,12 @@ export interface DailyCashbookSummaryOut {
   total_salaries_paid_paisa?: number;
 }
 
+export interface DataExportCreateRequest {
+  datasets: Array<string>;
+  export_format?: "csv" | "xlsx" | "pdf";
+  export_name: string;
+}
+
 export interface DeadLetterEventSummary {
   aggregate_id: string;
   aggregate_type: string;
@@ -1068,16 +1082,44 @@ export interface ExamSessionOut {
   term: string;
 }
 
+export interface ExportDatasetColumn {
+  col_type: string;
+  key: string;
+  label: string;
+}
+
+export interface ExportDatasetOption {
+  category: string;
+  columns?: Array<ExportDatasetColumn>;
+  description: string;
+  key: string;
+  label: string;
+  permission: string;
+}
+
+export interface ExportJobPage {
+  items: Array<ExportJobSummary>;
+  page: number;
+  page_size: number;
+  total: number;
+}
+
 export interface ExportJobSummary {
+  cleanup_status?: string;
+  completed_at?: string | null;
   created_at: string;
   created_by_name?: string | null;
+  error_message?: string | null;
   expires_at: string;
+  export_format?: string;
+  export_name?: string | null;
   export_type: string;
   file_size_bytes?: number | null;
   id: string;
   revoked_at: string | null;
   row_counts: Record<string, unknown>;
   school_id: string;
+  selected_datasets?: Array<string>;
   status: string;
 }
 
@@ -1457,10 +1499,61 @@ export interface FeedbackThreadSummary {
   subject: string;
 }
 
+export interface FileArchiveRequest {
+  reason?: string | null;
+}
+
+export interface FileDependencyOut {
+  label: string;
+  module: string;
+  protected?: boolean;
+  record_id: string;
+  record_type: string;
+}
+
+export interface FileMetadataUpdateRequest {
+  campus_id?: string | null;
+  category?: string | null;
+  classification?: "general" | "internal" | "confidential" | "restricted" | "financial_evidence" | null;
+  description?: string | null;
+  display_name?: string | null;
+  document_date?: string | null;
+}
+
 export interface FileUploadRequest {
+  campus_id?: string | null;
+  category?: string;
+  classification?: "general" | "internal" | "confidential" | "restricted" | "financial_evidence";
   content_base64: string;
   content_type: string;
+  description?: string | null;
+  display_name?: string | null;
+  document_date?: string | null;
   filename: string;
+}
+
+export interface FilesOverviewStats {
+  active_exports: number;
+  approved_bytes: number;
+  approved_files: number;
+  archive_bytes: number;
+  archived_files: number;
+  by_category?: Array<StorageBucketStat>;
+  by_content_type?: Array<StorageBucketStat>;
+  export_bytes: number;
+  failed_cleanup_jobs: number;
+  malware_scan_required: boolean;
+  malware_scanner_backend: string;
+  missing_files_count: number;
+  monthly_uploads?: Array<MonthlyUploadStat>;
+  orphaned_files_count: number;
+  quarantine_bytes: number;
+  quarantined_files: number;
+  recent_exports?: Array<ExportJobSummary>;
+  recent_files?: Array<StoredFileSummary>;
+  rejected_files: number;
+  total_files: number;
+  total_storage_bytes: number;
 }
 
 export interface FinanceAnalyticsOut {
@@ -2495,6 +2588,12 @@ export interface MonthlyPupilReportRow {
   roll_no: string;
   sessions_marked: number;
   student_id: string;
+}
+
+export interface MonthlyUploadStat {
+  bytes: number;
+  count: number;
+  month: string;
 }
 
 export interface MoveRequest {
@@ -3786,16 +3885,56 @@ export interface ResumeSubscriptionRequest {
   reason?: string;
 }
 
+export interface RetentionExecutionLogOut {
+  bytes_recovered: number;
+  candidates_count: number;
+  category: string;
+  cleaned_count: number;
+  executed_at: string;
+  executed_by_name?: string | null;
+  failed_count: number;
+  id: string;
+  retention_days: number;
+  skipped_count: number;
+  summary_json: Record<string, unknown>;
+  trigger_type: string;
+}
+
 export interface RetentionPolicySummary {
   category: string;
+  description?: string | null;
   id: string;
+  is_enabled?: boolean;
+  name?: string | null;
   retention_days: number;
   school_id: string;
   updated_at: string;
 }
 
 export interface RetentionPolicyUpdateRequest {
+  description?: string | null;
+  is_enabled?: boolean;
+  name?: string | null;
   retention_days: number;
+}
+
+export interface RetentionPreviewItemOut {
+  category: string;
+  created_at: string;
+  id: string;
+  label: string;
+  reason: string;
+  size_bytes: number;
+}
+
+export interface RetentionPreviewOut {
+  candidates_count: number;
+  category: string;
+  protected_count: number;
+  recoverable_bytes: number;
+  retention_days: number;
+  sample_candidates?: Array<RetentionPreviewItemOut>;
+  skip_reasons: Record<string, unknown>;
 }
 
 export interface RoleCreateRequest {
@@ -4714,16 +4853,86 @@ export interface StockTransferRequest {
   transaction_date?: string | null;
 }
 
-export interface StoredFileSummary {
+export interface StorageBucketStat {
+  bytes: number;
+  count: number;
+  key: string;
+  label: string;
+}
+
+export interface StorageConsistencyIssueOut {
+  actual_bytes?: number | null;
+  bucket: string;
+  expected_bytes?: number | null;
+  file_id?: string | null;
+  kind: string;
+  storage_key: string;
+}
+
+export interface StoredFileDetail {
+  archive_reason?: string | null;
+  archived_at?: string | null;
+  campus_id?: string | null;
+  campus_name?: string | null;
+  can_delete?: boolean;
+  category?: string;
+  classification?: string;
+  cleanup_status?: string;
   created_at: string;
+  delete_blocked_reason?: string | null;
+  dependencies?: Array<FileDependencyOut>;
+  description?: string | null;
   detected_content_type: string;
+  display_name?: string | null;
+  document_date?: string | null;
   id: string;
+  malware_scan_engine?: string | null;
+  malware_scan_status?: string;
+  malware_scanned_at?: string | null;
   original_filename: string;
   rejection_reason: string | null;
   scan_status: string;
   school_id: string;
   sha256_hex: string;
   size_bytes: number;
+  source_module?: string;
+  updated_at?: string | null;
+  uploaded_by_name?: string | null;
+}
+
+export interface StoredFilePage {
+  items: Array<StoredFileSummary>;
+  page: number;
+  page_size: number;
+  total: number;
+}
+
+export interface StoredFileSummary {
+  archive_reason?: string | null;
+  archived_at?: string | null;
+  campus_id?: string | null;
+  campus_name?: string | null;
+  category?: string;
+  classification?: string;
+  cleanup_status?: string;
+  created_at: string;
+  description?: string | null;
+  detected_content_type: string;
+  display_name?: string | null;
+  document_date?: string | null;
+  id: string;
+  malware_scan_engine?: string | null;
+  malware_scan_status?: string;
+  malware_scanned_at?: string | null;
+  original_filename: string;
+  rejection_reason: string | null;
+  scan_status: string;
+  school_id: string;
+  sha256_hex: string;
+  size_bytes: number;
+  source_module?: string;
+  updated_at?: string | null;
+  uploaded_by_name?: string | null;
 }
 
 export interface StudentCreateRequest {

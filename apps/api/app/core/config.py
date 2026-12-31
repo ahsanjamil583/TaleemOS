@@ -43,6 +43,11 @@ class Settings(BaseSettings):
     session_ttl_minutes: int = 480
     local_storage_root: str = "./storage"
     max_upload_bytes: int = 5_242_880
+    # Optional local antivirus scanner boundary (e.g. ClamAV daemon). Never uploads files externally.
+    malware_scanner_backend: Literal["none", "clamd"] = "none"
+    malware_scan_required: bool = False
+    clamd_host: str = "127.0.0.1"
+    clamd_port: int = 3310
     external_delivery_enabled: bool = False
     sms_webhook_url: str | None = None
     whatsapp_webhook_url: str | None = None
