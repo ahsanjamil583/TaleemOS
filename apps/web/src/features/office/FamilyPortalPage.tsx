@@ -1,12 +1,15 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { fetchMe } from "../auth/api";
+import { getMyProfile } from "../auth/profileApi";
 import { PORTAL_MESSAGES, type SupportedLocale } from "../../i18n/messages";
-import { Icon, type IconName } from "../../shared/ui/Icon";
 import { AttendanceCard, attendanceRate } from "./family/AttendanceCard";
 import { CalendarCard } from "./family/CalendarCard";
 import { ConductCard } from "./family/ConductCard";
 import { TransportCard } from "./family/TransportCard";
 import { FeesCard, isOpen } from "./family/FeesCard";
+import { MyFormsCard } from "./family/MyFormsCard";
+import { listMyForms } from "./forms/formsApi";
 import { CombinedSiblingPaymentPanel } from "./family/CombinedSiblingPaymentPanel";
 import { HomeworkCard, isToDo } from "./family/HomeworkCard";
 import { MeetingsCard } from "./family/MeetingsCard";
@@ -38,23 +41,64 @@ import {
   listFamilyChildren,
   listFamilyMessages,
   redeemGuardianInvitation,
+  type FamilyChildSummary,
 } from "./api";
+import { ParentLayout } from "../parent/ParentLayout";
+import { ParentDashboard, type AttentionItem } from "../parent/ParentDashboard";
+import { ChildSelector } from "../parent/ChildSelector";
+import { parseParentSection, type ParentSection } from "../parent/parentNav";
 
-const initials = (name: string) =>
-  name
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((word) => word[0] ?? "")
-    .join("")
-    .toUpperCase();
+function navigateApp(path: string) {
+  if (window.location.pathname + window.location.search !== path) {
+    window.history.pushState({}, "", path);
+    window.scrollTo(0, 0);
+  }
+  window.dispatchEvent(new PopStateEvent("popstate"));
+}
+
+function setSectionUrl(section: ParentSection) {
+  const params = new URLSearchParams(window.location.search);
+  if (section === "dashboard") {
+    params.delete("tab");
+  } else {
+    params.set("tab", section);
+  }
+  const qs = params.toString();
+  const next = `/family${qs ? `?${qs}` : ""}`;
+  if (window.location.pathname + window.location.search !== next) {
+    window.history.pushState({}, "", next);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+}
 
 export function FamilyPortalPage() {
   const queryClient = useQueryClient();
   const [pickedLink, setPickedLink] = useState<string | null>(null);
   const [localeOverride, setLocaleOverride] = useState<SupportedLocale | null>(null);
+  const [section, setSection] = useState<ParentSection>(() =>
+    parseParentSection(window.location.search)
+  );
   const [inviteToken, setInviteToken] = useState("");
   const [leave, setLeave] = useState(() => ({ from: today(), to: today(), reason: "" }));
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+
+  useEffect(() => {
+    const sync = () => setSection(parseParentSection(window.location.search));
+    window.addEventListener("popstate", sync);
+    return () => window.removeEventListener("popstate", sync);
+  }, []);
+
+  const meQuery = useQuery({ queryKey: ["auth", "me"], queryFn: fetchMe });
+  const currentUserId = meQuery.data?.user_id ?? "anon";
+
+  const profileQuery = useQuery({
+    queryKey: ["auth", "profile"],
+    queryFn: getMyProfile,
+    enabled: Boolean(meQuery.data?.user_id),
+  });
+  const avatarUrl = profileQuery.data?.avatar_url
+    ? `${import.meta.env.VITE_API_ORIGIN ?? ""}${profileQuery.data.avatar_url}`
+    : null;
 
   const childrenQuery = useQuery({ queryKey: ["family", "children"], queryFn: listFamilyChildren });
   const { children = [], verificationPending = false } = childrenQuery.data ?? {};
@@ -75,57 +119,83 @@ export function FamilyPortalPage() {
   // A failed re-check hides the page: the school may have withdrawn access.
   const detail = detailQuery.isError ? null : detailQuery.data ?? null;
 
+  const needAttendance =
+    Boolean(detail?.can_view_attendance) &&
+    (section === "dashboard" || section === "attendance");
+  const needHomework =
+    Boolean(detail?.can_view_academics) && (section === "dashboard" || section === "homework");
+  const needResults =
+    Boolean(detail?.can_view_academics) && (section === "dashboard" || section === "results");
+  const needFees =
+    Boolean(detail?.can_view_fees) && (section === "dashboard" || section === "fees");
+  const needCalendar =
+    Boolean(detail) &&
+    (section === "dashboard" || section === "calendar" || section === "announcements");
+  const needCirculars =
+    Boolean(detail) && (section === "dashboard" || section === "announcements");
+  const needTrips = Boolean(detail) && (section === "dashboard" || section === "announcements");
+  const needMessages = Boolean(detail) && (section === "dashboard" || section === "messages");
+  const needMeetings = Boolean(detail) && section === "meetings";
+  const needConduct = Boolean(detail) && section === "conduct";
+  const needForms =
+    Boolean(detail && meQuery.data?.user_id) && (section === "dashboard" || section === "forms");
+
   const attendanceQuery = useQuery({
     queryKey: key("child-attendance"),
     queryFn: () => getFamilyChildAttendance(sid, pid),
-    enabled: Boolean(detail?.can_view_attendance),
+    enabled: needAttendance,
   });
   const homeworkQuery = useQuery({
     queryKey: key("child-homework"),
     queryFn: () => getFamilyChildHomework(sid, pid),
-    enabled: Boolean(detail?.can_view_academics),
+    enabled: needHomework,
   });
   const resultsQuery = useQuery({
     queryKey: key("results"),
     queryFn: () => getFamilyPublishedResults(sid, pid),
-    enabled: Boolean(detail?.can_view_academics),
+    enabled: needResults,
   });
   const billingQuery = useQuery({
     queryKey: key("billing"),
     queryFn: () => getFamilyStudentBilling(sid, pid),
-    enabled: Boolean(detail?.can_view_fees),
+    enabled: needFees,
   });
   const calendarQuery = useQuery({
     queryKey: key("child-calendar"),
     queryFn: () => getFamilyChildCalendar(sid, pid),
-    enabled: Boolean(detail),
+    enabled: needCalendar,
   });
   const conductQuery = useQuery({
     queryKey: key("child-conduct"),
     queryFn: () => getFamilyChildConduct(sid, pid),
-    enabled: Boolean(detail),
+    enabled: needConduct,
   });
   const messagesQuery = useQuery({
     queryKey: key("messages"),
     queryFn: () => listFamilyMessages(sid, pid),
     refetchInterval: 30_000,
-    enabled: Boolean(detail),
+    enabled: needMessages,
   });
   const circularsQuery = useQuery({
     queryKey: key("circulars"),
     queryFn: () => listCirculars(sid, pid),
-    enabled: Boolean(detail),
+    enabled: needCirculars,
   });
   const tripsQuery = useQuery({
     queryKey: key("trip-consent"),
     queryFn: () => listTripConsentForms(sid, pid),
-    enabled: Boolean(detail),
+    enabled: needTrips,
   });
-
   const meetingsQuery = useQuery({
     queryKey: key("meetings"),
     queryFn: () => listFamilyMeetings(sid, pid),
-    enabled: Boolean(detail),
+    enabled: needMeetings,
+  });
+  const myFormsQuery = useQuery({
+    queryKey: ["family", "my-forms", currentUserId, sid, pid],
+    queryFn: () => listMyForms(sid, { studentId: pid }),
+    refetchInterval: 60_000,
+    enabled: needForms,
   });
 
   const fail = (err: unknown) =>
@@ -173,294 +243,375 @@ export function FamilyPortalPage() {
       book ? bookMeetingSlot(sid, slot, pid) : cancelMeetingSlot(sid, slot),
     onSuccess: (_, { book }) => setNotice({ ok: true, text: book ? t.booked : t.bookingCancelled }),
     onError: fail,
-    // Also after a refusal: someone else may just have taken that time.
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["family", "meetings"] }),
   });
+
   const openFile = (circular: CircularSummary, file: AttachmentOut) =>
     void saveAttachment(sid, circular.id, file, pid).catch(fail);
 
-  const rate = attendanceRate(attendanceQuery.data);
-  const toDo = homeworkQuery.data?.filter(isToDo).length;
-  const latest = currentReports(resultsQuery.data)[0];
-  const bill = billingQuery.data;
-  const nextBill = bill?.invoices
-    .filter(isOpen)
-    .sort((a, b) => a.due_date.localeCompare(b.due_date))[0];
-  const trips = (tripsQuery.data ?? []).filter(
-    (f) => f.event_date >= today() && (f.my_decision || f.open)
-  );
+  function selectSection(next: ParentSection) {
+    setSection(next);
+    setSectionUrl(next);
+    setNotice(null);
+  }
 
-  const tiles: { id: string; icon: IconName; label: string; value: string; hint: string }[] = detail
-    ? [
-        ...(detail.can_view_attendance
-          ? [
-              {
-                id: "family-attendance",
-                icon: "approvals" as const,
-                label: t.attendance,
-                value: rate === null ? "–" : `${rate}%`,
-                hint: attendanceQuery.data ? t.attendanceDays(attendanceQuery.data.total_sessions) : "",
-              },
-            ]
-          : []),
-        ...(detail.can_view_academics
-          ? [
-              {
-                id: "family-homework",
-                icon: "planning" as const,
-                label: t.homeworkToDo,
-                value: toDo === undefined ? "–" : String(toDo),
-                hint: toDo === undefined ? "" : t.homeworkToDoHint(toDo),
-              },
-              {
-                id: "family-results",
-                icon: "exams" as const,
-                label: t.latestResult,
-                value: latest ? `${latest.percentage_text}%` : "–",
-                hint: latest ? `${t.grade} ${latest.grade_label}` : "",
-              },
-            ]
-          : []),
-        ...(detail.can_view_fees
-          ? [
-              {
-                id: "family-fees",
-                icon: "finance" as const,
-                label: t.feesDue,
-                value: !bill ? "–" : bill.balance_due_paisa > 0 ? money(bill.balance_due_paisa) : t.feesClear,
-                hint: !nextBill
-                  ? ""
-                  : nextBill.due_date < today()
-                    ? t.feesOverdue
-                    : `${t.feesNext} ${formatDay(nextBill.due_date, locale)}`,
-              },
-            ]
-          : []),
-      ]
-    : [];
+  function handleSelectChild(next: FamilyChildSummary) {
+    setPickedLink(next.link_id);
+    setLocaleOverride(null);
+    setNotice(null);
+    setLeave({ from: today(), to: today(), reason: "" });
+  }
 
   function submitLeave(e: FormEvent) {
     e.preventDefault();
     leaveMutation.mutate();
   }
 
+  const nowStr = today();
+  const rate = attendanceRate(attendanceQuery.data);
+  const toDoHomework = (homeworkQuery.data ?? []).filter(isToDo);
+  const homeworkDueToday = toDoHomework.filter((h) => h.due_date === nowStr).length;
+  const latest = currentReports(resultsQuery.data)[0];
+  const bill = billingQuery.data;
+  const nextBill = bill?.invoices
+    .filter(isOpen)
+    .sort((a, b) => a.due_date.localeCompare(b.due_date))[0];
+  const unackCirculars = (circularsQuery.data ?? []).filter(
+    (c) => c.requires_acknowledgement && !c.acknowledged_by_me
+  );
+  const trips = (tripsQuery.data ?? []).filter(
+    (f) => f.event_date >= nowStr && (f.my_decision || f.open)
+  );
+  const pendingTrips = trips.filter((f) => !f.my_decision && f.open);
+  const pendingFormsCount = (myFormsQuery.data ?? []).filter(
+    (f) => f.portal_status === "pending" || f.portal_status === "closing_soon"
+  ).length;
+  const unreadAnnouncements = unackCirculars.length + pendingTrips.length;
+
+  const attentionItems: AttentionItem[] = [];
+  if (bill && bill.balance_due_paisa > 0 && nextBill) {
+    const isOverdue = nextBill.due_date < nowStr;
+    attentionItems.push({
+      id: "fee-due",
+      text: isOverdue
+        ? t.feeOverdueAlert(money(bill.balance_due_paisa))
+        : t.feeDueAlert(money(bill.balance_due_paisa), formatDay(nextBill.due_date, locale)),
+      actionLabel: t.viewFee,
+      target: "fees",
+      tone: isOverdue ? "error" : "warning",
+    });
+  }
+  if (pendingFormsCount > 0) {
+    attentionItems.push({
+      id: "forms-pending",
+      text: t.formsPendingAlert(pendingFormsCount),
+      actionLabel: t.fillForm,
+      target: "forms",
+      tone: "warning",
+    });
+  }
+  if (homeworkDueToday > 0) {
+    attentionItems.push({
+      id: "hw-today",
+      text: t.homeworkDueTodayAlert(homeworkDueToday),
+      actionLabel: t.navBottomStudy,
+      target: "homework",
+      tone: "info",
+    });
+  }
+  for (const c of unackCirculars.slice(0, 2)) {
+    attentionItems.push({
+      id: `circ-${c.id}`,
+      text: t.circularAlert(c.title),
+      actionLabel: t.gotIt,
+      target: "announcements",
+      tone: "info",
+    });
+  }
+  for (const tr of pendingTrips.slice(0, 2)) {
+    attentionItems.push({
+      id: `trip-${tr.id}`,
+      text: t.tripAlert(tr.title),
+      actionLabel: t.seeDetails,
+      target: "announcements",
+      tone: "warning",
+    });
+  }
+
+  const upcomingEvents = (calendarQuery.data ?? [])
+    .filter((ev) => ev.starts_on >= nowStr)
+    .sort((a, b) => a.starts_on.localeCompare(b.starts_on))
+    .slice(0, 3);
+  const latestCirculars = [...(circularsQuery.data ?? [])]
+    .sort((a, b) => (b.published_at ?? "").localeCompare(a.published_at ?? ""))
+    .slice(0, 3);
+
   const branding = detail?.branding ?? child?.branding;
   const contact = [branding?.contact_phone, branding?.contact_email].filter(Boolean).join(" • ");
 
-  return (
-    <main
-      dir={locale === "ur" ? "rtl" : "ltr"}
-      lang={locale}
-      className={`mx-auto max-w-6xl space-y-5 px-4 py-6 sm:space-y-6 sm:py-8 ${locale === "ur" ? "leading-loose" : ""}`}
-    >
-      <header
-        className="rounded-[var(--radius-card)] p-5 text-white shadow-card-md sm:p-7"
-        style={{ background: "var(--featured-gradient)" }}
-      >
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-2.5">
-            {branding?.logo_url ? (
-              <img src={branding.logo_url} alt="" className="h-9 w-9 shrink-0 rounded-[10px] bg-white object-cover" />
-            ) : (
-              <Icon name="family" size={20} className="shrink-0" />
-            )}
-            <p dir="auto" className="min-w-0 break-words text-sm font-semibold">
-              {child?.school_name ?? t.portal}
-            </p>
-          </div>
-          <div role="group" aria-label={t.language} className="flex rounded-full bg-white/15 p-1">
-            {(
-              [
-                ["en", "English"],
-                ["ur", "اردو"],
-              ] as const
-            ).map(([code, label]) => (
-              <button
-                key={code}
-                type="button"
-                lang={code}
-                aria-pressed={locale === code}
-                onClick={() => setLocaleOverride(code)}
-                className={`min-h-8 rounded-full px-3.5 text-xs font-semibold ${
-                  locale === code ? "bg-white text-primary" : "text-white hover:bg-white/10"
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </div>
+  const access = {
+    canViewAttendance: Boolean(detail?.can_view_attendance),
+    canViewAcademics: Boolean(detail?.can_view_academics),
+    canViewFees: Boolean(detail?.can_view_fees),
+  };
 
-        {child ? (
-          <div className="mt-6 flex items-center gap-4">
-            <span
-              aria-hidden
-              className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-white/20 text-xl font-bold ring-2 ring-white/40"
-            >
-              {initials(child.full_name)}
-            </span>
-            <div className="min-w-0">
-              <h1 dir="auto" className="break-words text-2xl font-bold sm:text-3xl">
-                {child.full_name}
-              </h1>
-              <p className="mt-1 text-sm text-white">
-                {[
-                  detail?.current_section_name,
-                  detail?.current_roll_no ? `${t.rollNo} ${detail.current_roll_no}` : null,
-                  `${t.admissionNo} ${child.admission_no}`,
-                ]
-                  .filter(Boolean)
-                  .join(" • ")}
+  const badges = {
+    homework: toDoHomework.length || undefined,
+    fees: bill && bill.balance_due_paisa > 0 ? 1 : undefined,
+    announcements: unreadAnnouncements || undefined,
+    forms: pendingFormsCount || undefined,
+  };
+
+  const noAccessBox = (
+    <div className="rounded-[var(--radius-card)] border border-edge bg-white p-6 text-center">
+      <p className="text-sm text-ink-secondary">{t.noAccessSection}</p>
+      <button
+        type="button"
+        onClick={() => selectSection("dashboard")}
+        className={`${MAIN_BUTTON} mt-4`}
+      >
+        {t.backToDashboard}
+      </button>
+    </div>
+  );
+
+  const addChildPanel = childrenQuery.isSuccess ? (
+    <details
+      key={child ? "linked" : "empty"}
+      open={!child}
+      className="rounded-[var(--radius-card)] border border-edge bg-white px-5 py-4 shadow-card-sm"
+    >
+      <summary className="cursor-pointer text-sm font-semibold text-primary">{t.addChild}</summary>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          redeemMutation.mutate();
+        }}
+        className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-end"
+      >
+        <label className="min-w-0 flex-1 text-xs font-medium text-ink-secondary">
+          {t.addChildHint}
+          <input
+            type="text"
+            dir="ltr"
+            aria-label={t.inviteToken}
+            value={inviteToken}
+            onChange={(e) => setInviteToken(e.target.value)}
+            className={FIELD}
+          />
+        </label>
+        <button
+          type="submit"
+          disabled={inviteToken.trim().length < 10 || redeemMutation.isPending}
+          className={MAIN_BUTTON}
+        >
+          {t.addButton}
+        </button>
+      </form>
+    </details>
+  ) : null;
+
+  return (
+    <ParentLayout
+      schoolName={child?.school_name ?? t.portal}
+      logoUrl={branding?.logo_url}
+      parentName={meQuery.data?.full_name}
+      parentEmail={meQuery.data?.email ?? meQuery.data?.phone}
+      avatarUrl={avatarUrl}
+      locale={locale}
+      onLocaleChange={setLocaleOverride}
+      activeSection={section}
+      onSelectSection={selectSection}
+      onNavigateExternal={navigateApp}
+      badges={badges}
+      access={access}
+      totalAttentionCount={attentionItems.length}
+      t={t}
+    >
+      <div className="space-y-5">
+        {notice ? (
+          <p
+            role={notice.ok ? "status" : "alert"}
+            className={`rounded-[var(--radius-button)] border px-4 py-3 text-sm ${
+              notice.ok
+                ? "border-light-sage bg-status-success-bg text-status-success-text"
+                : "border-status-error bg-status-error-bg text-status-error-text"
+            }`}
+          >
+            {notice.text}
+          </p>
+        ) : null}
+
+        {childrenQuery.isError ? (
+          <p role="alert" className="text-sm text-status-error-text">
+            {t.loadFailed}
+          </p>
+        ) : childrenQuery.isLoading || (child && detailQuery.isLoading) ? (
+          <p role="status" className="text-sm text-ink-secondary">
+            {t.loading}
+          </p>
+        ) : !child ? (
+          <div className="space-y-5">
+            <div className="rounded-[var(--radius-card)] border border-edge bg-white p-8 text-center">
+              <h2 className="text-lg font-semibold text-ink">
+                {verificationPending ? t.pendingChildTitle : t.noChildrenTitle}
+              </h2>
+              <p className="mt-2 text-sm text-ink-secondary">
+                {verificationPending ? t.pendingChildBody : t.noChildrenBody}
               </p>
             </div>
+            {addChildPanel}
           </div>
+        ) : !detail ? (
+          <p
+            role="alert"
+            className="rounded-[var(--radius-card)] border border-edge bg-white p-6 text-sm text-status-error-text"
+          >
+            {t.accessDenied}
+          </p>
         ) : (
-          <h1 className="mt-5 text-2xl font-bold">{t.portal}</h1>
-        )}
-
-        {children.length > 1 ? (
-          <div role="group" aria-label={t.yourChildren} className="mt-5 flex flex-wrap gap-2">
-            {children.map((c) => (
-              <button
-                key={c.link_id}
-                type="button"
-                aria-pressed={c === child}
-                onClick={() => {
-                  setPickedLink(c.link_id);
-                  setLocaleOverride(null);
-                  setNotice(null);
-                  setLeave({ from: today(), to: today(), reason: "" });
-                }}
-                className={`min-h-10 rounded-full px-4 text-sm font-semibold ${
-                  c === child ? "bg-white text-primary" : "bg-white/15 text-white hover:bg-white/25"
-                }`}
+          <>
+            {/* Compact persistent child bar on non-dashboard pages */}
+            {section !== "dashboard" && section !== "children" && children.length > 1 ? (
+              <div
+                className="flex flex-col gap-2 rounded-[var(--radius-card)] p-3 text-white shadow-card-sm sm:flex-row sm:items-center sm:justify-between"
+                style={{ background: "var(--featured-gradient)" }}
               >
-                {c.full_name}
-              </button>
-            ))}
-          </div>
-        ) : null}
-      </header>
+                <span className="text-xs font-medium text-white/90">{t.switchChild}</span>
+                <div className="w-full sm:w-auto sm:min-w-[260px]">
+                  <ChildSelector
+                    childrenList={children}
+                    selected={child}
+                    sectionLabel={detail.current_section_name}
+                    ariaLabel={t.switchChild}
+                    onSelect={handleSelectChild}
+                    compact
+                  />
+                </div>
+              </div>
+            ) : null}
 
-      {notice ? (
-        <p
-          role={notice.ok ? "status" : "alert"}
-          className={`rounded-[var(--radius-button)] border px-4 py-3 text-sm ${
-            notice.ok
-              ? "border-light-sage bg-status-success-bg text-status-success-text"
-              : "border-status-error bg-status-error-bg text-status-error-text"
-          }`}
-        >
-          {notice.text}
-        </p>
-      ) : null}
-
-      {childrenQuery.isError ? (
-        <p role="alert" className="text-sm text-status-error-text">
-          {t.loadFailed}
-        </p>
-      ) : childrenQuery.isLoading || (child && detailQuery.isLoading) ? (
-        <p role="status" className="text-sm text-ink-secondary">
-          {t.loading}
-        </p>
-      ) : !child ? (
-        <div className="rounded-[var(--radius-card)] border border-edge bg-white p-8 text-center">
-          <h2 className="text-lg font-semibold text-ink">{verificationPending ? t.pendingChildTitle : t.noChildrenTitle}</h2>
-          <p className="mt-2 text-sm text-ink-secondary">{verificationPending ? t.pendingChildBody : t.noChildrenBody}</p>
-        </div>
-      ) : !detail ? (
-        <p role="alert" className="rounded-[var(--radius-card)] border border-edge bg-white p-6 text-sm text-status-error-text">
-          {t.accessDenied}
-        </p>
-      ) : (
-        <>
-          {tiles.length > 0 ? (
-            <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-              {tiles.map((tile) => (
-                <button
-                  key={tile.id}
-                  type="button"
-                  onClick={() => document.getElementById(tile.id)?.scrollIntoView({ behavior: "smooth" })}
-                  className="min-w-0 rounded-[var(--radius-card)] border border-edge bg-white p-4 text-start shadow-card-sm transition-shadow hover:shadow-card-md sm:p-5"
-                >
-                  <span className="flex items-center gap-2 text-xs font-medium text-ink-secondary">
-                    <Icon name={tile.icon} size={16} className="shrink-0 text-sage" />
-                    {tile.label}
-                  </span>
-                  <span className="mt-2 block break-words text-xl font-bold text-ink sm:text-2xl">{tile.value}</span>
-                  <span className="mt-1 block text-xs text-ink-secondary">{tile.hint}</span>
-                </button>
-              ))}
-            </div>
-          ) : null}
-
-          <ReplyCard
-            t={t}
-            locale={locale}
-            circulars={(circularsQuery.data ?? []).filter((c) => c.requires_acknowledgement && !c.acknowledged_by_me)}
-            trips={trips.filter((f) => !f.my_decision && f.open)}
-            busy={readMutation.isPending || tripMutation.isPending}
-            onRead={(id) => readMutation.mutate(id)}
-            onTrip={(answer) => tripMutation.mutate(answer)}
-            onFile={openFile}
-          />
-
-          <MeetingsCard
-            key={`meetings-${child.link_id}`}
-            query={meetingsQuery}
-            busy={meetingMutation.isPending}
-            onBook={(slot) => meetingMutation.mutate({ slot, book: true })}
-            onCancel={(slot) => meetingMutation.mutate({ slot, book: false })}
-            t={t}
-            locale={locale}
-          />
-
-          <MessagesCard key={`messages-${child.link_id}`} query={messagesQuery} t={t} locale={locale} />
-
-          <ConductCard query={conductQuery} t={t} locale={locale} />
-          <TransportCard schoolId={sid} studentId={pid} enabled={Boolean(detail)} />
-
-          <div className="grid grid-cols-1 items-start gap-5 sm:gap-6 lg:grid-cols-3">
-            <div className="min-w-0 space-y-5 sm:space-y-6 lg:col-span-2">
-              {detail.can_view_academics ? (
-                <>
-                  <HomeworkCard key={child.link_id} query={homeworkQuery} t={t} locale={locale} />
-                  <ResultsCard query={resultsQuery} schoolId={sid} onError={fail} t={t} locale={locale} />
-                </>
-              ) : null}
-              <NoticesCard
-                calendar={calendarQuery}
-                circulars={circularsQuery}
-                answeredTrips={trips.filter((f) => f.my_decision)}
-                busy={tripMutation.isPending}
-                onTrip={(answer) => tripMutation.mutate(answer)}
-                onFile={openFile}
+            {section === "dashboard" ? (
+              <ParentDashboard
+                parentName={meQuery.data?.full_name}
+                childrenList={children}
+                child={child}
+                detail={detail}
+                attendanceRateValue={rate}
+                attendanceSessions={attendanceQuery.data?.total_sessions ?? null}
+                homeworkPendingCount={homeworkQuery.data ? toDoHomework.length : undefined}
+                feesSummary={bill}
+                nextFeeDueDate={nextBill?.due_date ?? null}
+                pendingFormsCount={pendingFormsCount}
+                latestResultLabel={latest ? `${latest.percentage_text}%` : null}
+                latestResultHint={latest ? `${t.grade} ${latest.grade_label}` : ""}
+                attentionItems={attentionItems}
+                latestCirculars={latestCirculars}
+                upcomingEvents={upcomingEvents}
+                onSelectChild={handleSelectChild}
+                onNavigate={selectSection}
                 t={t}
                 locale={locale}
               />
+            ) : null}
+
+            {section === "attendance"
+              ? detail.can_view_attendance
+                ? <AttendanceCard key={child.link_id} query={attendanceQuery} t={t} locale={locale} />
+                : noAccessBox
+              : null}
+
+            {section === "homework"
+              ? detail.can_view_academics
+                ? <HomeworkCard key={child.link_id} query={homeworkQuery} t={t} locale={locale} />
+                : noAccessBox
+              : null}
+
+            {section === "results"
+              ? detail.can_view_academics
+                ? <ResultsCard query={resultsQuery} schoolId={sid} onError={fail} t={t} locale={locale} />
+                : noAccessBox
+              : null}
+
+            {section === "calendar" ? (
               <CalendarCard key={`calendar-${child.link_id}`} query={calendarQuery} t={t} locale={locale} />
-            </div>
+            ) : null}
 
-            <div className="min-w-0 space-y-5 sm:space-y-6">
-              {detail.can_view_attendance ? (
-                <AttendanceCard key={child.link_id} query={attendanceQuery} t={t} locale={locale} />
-              ) : null}
-              {detail.can_view_fees ? (
-                <>
-                  <CombinedSiblingPaymentPanel
-                    schoolId={sid}
-                    siblings={children.filter((c) => c.school_id === sid && c.can_view_fees)}
-                    t={t}
-                    onSuccess={(text) => setNotice({ ok: true, text })}
-                    onError={fail}
-                  />
-                  <FeesCard query={billingQuery} schoolId={sid} studentId={pid} onError={fail} t={t} locale={locale} />
-                </>
-              ) : null}
+            {section === "fees"
+              ? detail.can_view_fees
+                ? (
+                  <div className="space-y-5">
+                    <CombinedSiblingPaymentPanel
+                      schoolId={sid}
+                      siblings={children.filter((c) => c.school_id === sid && c.can_view_fees)}
+                      t={t}
+                      onSuccess={(text) => setNotice({ ok: true, text })}
+                      onError={fail}
+                    />
+                    <FeesCard query={billingQuery} schoolId={sid} studentId={pid} onError={fail} t={t} locale={locale} />
+                  </div>
+                )
+                : noAccessBox
+              : null}
 
+            {section === "announcements" ? (
+              <div className="space-y-5">
+                <ReplyCard
+                  t={t}
+                  locale={locale}
+                  circulars={unackCirculars}
+                  trips={pendingTrips}
+                  busy={readMutation.isPending || tripMutation.isPending}
+                  onRead={(id) => readMutation.mutate(id)}
+                  onTrip={(answer) => tripMutation.mutate(answer)}
+                  onFile={openFile}
+                />
+                <NoticesCard
+                  calendar={calendarQuery}
+                  circulars={circularsQuery}
+                  answeredTrips={trips.filter((f) => f.my_decision)}
+                  busy={tripMutation.isPending}
+                  onTrip={(answer) => tripMutation.mutate(answer)}
+                  onFile={openFile}
+                  t={t}
+                  locale={locale}
+                />
+              </div>
+            ) : null}
+
+            {section === "messages" ? (
+              <MessagesCard key={`messages-${child.link_id}`} query={messagesQuery} t={t} locale={locale} />
+            ) : null}
+
+            {section === "meetings" ? (
+              <MeetingsCard
+                key={`meetings-${child.link_id}`}
+                query={meetingsQuery}
+                busy={meetingMutation.isPending}
+                onBook={(slot) => meetingMutation.mutate({ slot, book: true })}
+                onCancel={(slot) => meetingMutation.mutate({ slot, book: false })}
+                t={t}
+                locale={locale}
+              />
+            ) : null}
+
+            {section === "forms" ? (
+              <MyFormsCard
+                key={`forms-${child.link_id}`}
+                schoolId={sid}
+                studentId={pid}
+                studentName={child.full_name}
+                sectionName={detail.current_section_name}
+                query={myFormsQuery}
+                t={t}
+                locale={locale}
+              />
+            ) : null}
+
+            {section === "leave" ? (
               <Section icon="timetable" title={t.leave}>
                 <form onSubmit={submitLeave} className="space-y-3">
-                  <div className="grid grid-cols-2 gap-3 lg:grid-cols-1 xl:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <label className="min-w-0 text-xs font-medium text-ink-secondary">
                       {t.leaveFrom}
                       <input
@@ -503,76 +654,93 @@ export function FamilyPortalPage() {
                   <button
                     type="submit"
                     disabled={leave.reason.trim().length < 2 || leaveMutation.isPending}
-                    className={`${MAIN_BUTTON} w-full`}
+                    className={MAIN_BUTTON}
                   >
                     {t.leaveSend}
                   </button>
                 </form>
               </Section>
+            ) : null}
 
-              <Section icon="roles" title={t.access}>
-                <dl className="divide-y divide-edge text-sm">
-                  {(
-                    [
-                      [t.attendance, detail.can_view_attendance],
-                      [`${t.homework}, ${t.results}`, detail.can_view_academics],
-                      [t.fees, detail.can_view_fees],
-                      [t.pickup, detail.pickup_authorized],
-                    ] as const
-                  ).map(([label, on]) => (
-                    <div key={label} className="flex justify-between gap-3 py-2.5">
-                      <dt className="text-ink-secondary">{label}</dt>
-                      <dd className="font-semibold text-ink">{on ? t.yes : t.no}</dd>
-                    </div>
-                  ))}
-                </dl>
-                <p className="mt-2 text-xs text-ink-muted">{t.accessNote}</p>
-                {contact ? (
-                  <p className="mt-3 break-words text-xs text-ink-secondary">
-                    {t.schoolContact}: <bdi>{contact}</bdi>
-                  </p>
-                ) : null}
-              </Section>
-            </div>
-          </div>
-        </>
-      )}
+            {section === "transport" ? (
+              <TransportCard schoolId={sid} studentId={pid} enabled={Boolean(detail)} />
+            ) : null}
 
-      {childrenQuery.isSuccess ? (
-        <details
-          key={child ? "linked" : "empty"}
-          open={!child}
-          className="rounded-[var(--radius-card)] border border-edge bg-white px-5 py-4"
-        >
-          <summary className="cursor-pointer text-sm font-semibold text-primary">{t.addChild}</summary>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              redeemMutation.mutate();
-            }}
-            className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-end"
-          >
-            <label className="min-w-0 flex-1 text-xs font-medium text-ink-secondary">
-              {t.addChildHint}
-              <input
-                type="text"
-                dir="ltr"
-                aria-label={t.inviteToken}
-                value={inviteToken}
-                onChange={(e) => setInviteToken(e.target.value)}
-                className={FIELD}
-              />
-            </label>
-            <button
-              type="submit"
-              disabled={inviteToken.trim().length < 10 || redeemMutation.isPending}
-              className={MAIN_BUTTON}
-            >
-              {t.addButton}
-            </button>
-          </form>
-        </details>
-      ) : null}
-    </main>
+            {section === "conduct" ? (
+              <ConductCard query={conductQuery} t={t} locale={locale} />
+            ) : null}
+
+            {section === "children" ? (
+              <div className="space-y-5">
+                <Section icon="family" title={t.yourChildren}>
+                  <ul className="divide-y divide-edge">
+                    {children.map((c) => {
+                      const active = c.link_id === child.link_id;
+                      return (
+                        <li
+                          key={c.link_id}
+                          className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
+                        >
+                          <div className="min-w-0">
+                            <p dir="auto" className="text-sm font-semibold text-ink">
+                              {c.full_name}
+                            </p>
+                            <p className="text-xs text-ink-secondary">
+                              {[c.school_name, `${t.admissionNo} ${c.admission_no}`]
+                                .filter(Boolean)
+                                .join(" • ")}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              handleSelectChild(c);
+                              selectSection("dashboard");
+                            }}
+                            className={`self-start rounded-[var(--radius-button)] px-3.5 py-1.5 text-xs font-semibold sm:self-auto ${
+                              active
+                                ? "bg-status-success-bg text-status-success-text"
+                                : "border border-edge bg-white text-primary hover:bg-canvas"
+                            }`}
+                          >
+                            {active ? "✓ Active" : t.switchChild}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </Section>
+
+                <Section icon="roles" title={t.access}>
+                  <dl className="divide-y divide-edge text-sm">
+                    {(
+                      [
+                        [t.attendance, detail.can_view_attendance],
+                        [`${t.homework}, ${t.results}`, detail.can_view_academics],
+                        [t.fees, detail.can_view_fees],
+                        [t.pickup, detail.pickup_authorized],
+                      ] as const
+                    ).map(([label, on]) => (
+                      <div key={label} className="flex justify-between gap-3 py-2.5">
+                        <dt className="text-ink-secondary">{label}</dt>
+                        <dd className="font-semibold text-ink">{on ? t.yes : t.no}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                  <p className="mt-2 text-xs text-ink-muted">{t.accessNote}</p>
+                  {contact ? (
+                    <p className="mt-3 break-words text-xs text-ink-secondary">
+                      {t.schoolContact}: <bdi>{contact}</bdi>
+                    </p>
+                  ) : null}
+                </Section>
+
+                {addChildPanel}
+              </div>
+            ) : null}
+          </>
+        )}
+      </div>
+    </ParentLayout>
   );
 }

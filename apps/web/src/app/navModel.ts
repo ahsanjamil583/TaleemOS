@@ -50,6 +50,7 @@ export const NAV_META: Record<string, NavMeta> = {
   "/my-messages": { icon: "notifications", group: "overview" },
   "/my-leave": { icon: "staff", group: "overview" },
   "/my-payslips": { icon: "payroll", group: "overview" },
+  "/my-forms": { icon: "forms", group: "overview" },
   "/family": { icon: "family", group: "overview" },
 
   "/office/students": { icon: "students", group: "people" },

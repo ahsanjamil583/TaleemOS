@@ -1,6 +1,7 @@
 import { Suspense, lazy, useEffect, useState } from "react";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { fetchMe } from "../features/auth/api";
+import { getMyProfile } from "../features/auth/profileApi";
 import { currentRole } from "../features/auth/roleLabel";
 import { fetchSchoolContext } from "../features/rbac/api";
 import { Button, Card, ErrorBoundary, LoadingSkeleton } from "../shared/ui";
@@ -147,6 +148,12 @@ const MyLeavePage = lazy(() => import("../features/teach/MyLeavePage").then((m) 
 const MyPayslipsPage = lazy(() =>
   import("../features/teach/MyPayslipsPage").then((m) => ({ default: m.MyPayslipsPage }))
 );
+const MyFormsPage = lazy(() =>
+  import("../features/teach/MyFormsPage").then((m) => ({ default: m.MyFormsPage }))
+);
+const ProfilePage = lazy(() =>
+  import("../features/auth/ProfilePage").then((m) => ({ default: m.ProfilePage }))
+);
 const MyMessagesPage = lazy(() =>
   import("../features/teach/MyMessagesPage").then((m) => ({ default: m.MyMessagesPage }))
 );
@@ -183,6 +190,8 @@ type AppRoute =
   | "/my-timetable"
   | "/my-leave"
   | "/my-payslips"
+  | "/my-forms"
+  | "/profile"
   | "/my-messages"
   | "/my-subscription"
   | "/office/timetable"
@@ -226,6 +235,8 @@ function normalizeRoute(pathname: string): AppRoute {
   if (pathname === "/my-timetable") return "/my-timetable";
   if (pathname === "/my-leave") return "/my-leave";
   if (pathname === "/my-payslips") return "/my-payslips";
+  if (pathname === "/my-forms") return "/my-forms";
+  if (pathname === "/profile") return "/profile";
   if (pathname === "/my-messages") return "/my-messages";
   if (pathname === "/my-subscription") return "/my-subscription";
   if (pathname === "/office/timetable") return "/office/timetable";
@@ -278,6 +289,15 @@ function AppShell() {
 
   const activeSchoolId = meQuery.data?.active_school_id ?? null;
 
+  const profileQuery = useQuery({
+    queryKey: ["auth", "profile"],
+    queryFn: getMyProfile,
+    enabled: Boolean(meQuery.data),
+  });
+  const avatarSrc = profileQuery.data?.avatar_url
+    ? `${import.meta.env.VITE_API_ORIGIN ?? ""}${profileQuery.data.avatar_url}`
+    : null;
+
   const contextQuery = useQuery({
     queryKey: ["school", activeSchoolId, "context", meQuery.data?.user_id, meQuery.data?.active_context_type],
     queryFn: () => fetchSchoolContext(activeSchoolId!),
@@ -307,6 +327,7 @@ function AppShell() {
     route !== "/choose-school" &&
     route !== "/platform" &&
     route !== "/my-subscription" &&
+    route !== "/profile" &&
     route !== "/404";
   const isRouteDenied =
     isSchoolScopedRoute &&
@@ -327,6 +348,17 @@ function AppShell() {
     : null;
   const isOwner = Boolean(contextQuery.data?.roles?.includes("owner"));
 
+  // Give the Parent Portal its own dedicated multi-page layout and mobile bottom nav.
+  if (route === "/family" && !isRouteDenied) {
+    return (
+      <ErrorBoundary>
+        <Suspense fallback={<LoadingSkeleton rows={5} />}>
+          <FamilyPortalPage />
+        </Suspense>
+      </ErrorBoundary>
+    );
+  }
+
   return (
     <AppLayout
       schoolName={contextQuery.data?.school_name ?? "TaleemOS"}
@@ -338,6 +370,7 @@ function AppShell() {
       isPlatformSession={isPlatformSession}
       userEmail={meQuery.data?.email ?? meQuery.data?.phone}
       userName={meQuery.data?.full_name}
+      avatarUrl={avatarSrc}
       roleLabel={currentRole(meQuery.data)}
       onNavigate={(path) => navigate(normalizeRoute(path))}
     >
@@ -389,6 +422,8 @@ function AppShell() {
             {route === "/my-timetable" ? <MyTimetablePage /> : null}
             {route === "/my-leave" ? <MyLeavePage /> : null}
             {route === "/my-payslips" ? <MyPayslipsPage /> : null}
+            {route === "/my-forms" ? <MyFormsPage /> : null}
+            {route === "/profile" ? <ProfilePage /> : null}
             {route === "/my-messages" ? <MyMessagesPage /> : null}
             {route === "/my-subscription" ? <MySubscriptionPage /> : null}
             {route === "/office/timetable" ? <TimetablePage /> : null}

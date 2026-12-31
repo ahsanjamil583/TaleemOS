@@ -5,6 +5,34 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 
+class RolloverYearOut(BaseModel):
+    id: uuid.UUID
+    code: str
+    name: str
+    starts_on: str
+    ends_on: str
+    is_current: bool = False
+
+
+class RolloverCandidateOut(BaseModel):
+    student_id: uuid.UUID
+    admission_no: str
+    full_name: str
+    source_enrolment_id: uuid.UUID
+    section_id: uuid.UUID
+    section_name: str
+    class_name: str
+    roll_no: str
+
+
+class RolloverSectionOut(BaseModel):
+    id: uuid.UUID
+    code: str
+    name: str
+    class_name: str
+    campus_name: str | None = None
+
+
 class RolloverItemInput(BaseModel):
     student_id: uuid.UUID
     source_enrolment_id: uuid.UUID

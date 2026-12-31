@@ -593,3 +593,62 @@ async def test_portability_export_idempotency_zip_security_and_files(world) -> N
             rec_file = await db.get(StoredFile, retry_fid)
             assert rec_file is not None
             assert rec_file.cleanup_status == "cleaned"
+
+        # 23. Immediate guarded two-phase delete hides file, blocks download/edit/archive/restore, preserves activity
+        del_up = await owner1.post(
+            f"/schools/{sid1}/files",
+            json={
+                "filename": "temp-logo.png",
+                "display_name": "temp-logo.png",
+                "category": "branding",
+                "classification": "internal",
+                "content_type": "image/png",
+                "content_base64": base64.b64encode(png_bytes).decode("ascii"),
+            },
+        )
+        assert del_up.status_code == 201
+        del_fid = del_up.json()["id"]
+
+        del_res = await owner1.delete(f"/schools/{sid1}/files/{del_fid}")
+        assert del_res.status_code == 200
+        assert del_res.json()["cleanup_status"] == "cleaned"
+
+        # Hidden from active file lists immediately
+        browse_ids = {item["id"] for item in (await owner1.get(f"/schools/{sid1}/files/browse")).json()["items"]}
+        list_ids = {item["id"] for item in (await owner1.get(f"/schools/{sid1}/files")).json()}
+        assert del_fid not in browse_ids
+        assert del_fid not in list_ids
+
+        # Download/preview -> 410, Edit/archive/restore -> 409
+        assert (await owner1.get(f"/schools/{sid1}/files/{del_fid}")).status_code == 410
+        assert (await owner1.get(f"/schools/{sid1}/files/{del_fid}?inline=true")).status_code == 410
+        assert (await owner1.patch(f"/schools/{sid1}/files/{del_fid}", json={"display_name": "Nope"})).status_code == 409
+        assert (await owner1.post(f"/schools/{sid1}/files/{del_fid}/archive", json={})).status_code == 409
+        assert (await owner1.post(f"/schools/{sid1}/files/{del_fid}/restore")).status_code == 409
+
+        # A file still in pending_cleanup is also hidden and blocked
+        async with world.db() as db:
+            pending_sf = StoredFile(
+                id=uuid.uuid4(),
+                school_id=sid1,
+                original_filename="pending.png",
+                display_name="pending.png",
+                storage_key=f"{sid1}/{uuid.uuid4()}.bin",
+                declared_content_type="image/png",
+                detected_content_type="image/png",
+                size_bytes=10,
+                sha256_hex="3" * 64,
+                category="general",
+                classification="internal",
+                source_module="files",
+                scan_status="approved",
+                cleanup_status="pending_cleanup",
+            )
+            db.add(pending_sf)
+            await db.commit()
+            pend_id = str(pending_sf.id)
+
+        browse_ids2 = {item["id"] for item in (await owner1.get(f"/schools/{sid1}/files/browse")).json()["items"]}
+        assert pend_id not in browse_ids2
+        assert (await owner1.get(f"/schools/{sid1}/files/{pend_id}")).status_code == 410
+        assert (await owner1.patch(f"/schools/{sid1}/files/{pend_id}", json={"display_name": "Blocked"})).status_code == 409

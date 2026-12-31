@@ -4,7 +4,7 @@ from datetime import date, datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -254,6 +254,8 @@ async def get_school_context(
     if "setup.manage" not in permissions:
         # Whoever sends the school's messages reads their own on the Notifications page.
         menu.insert(after, MenuItemSummary(key="my_messages", label="My Messages", path="/my-messages"))
+    if not any(item.key == "my_forms" for item in menu):
+        menu.insert(after, MenuItemSummary(key="my_forms", label="My Forms", path="/my-forms"))
 
     if "owner" in roles and not any(item.key == "my_subscription" for item in menu):
         menu.append(MenuItemSummary(key="my_subscription", label="My Subscription", path="/my-subscription"))
@@ -595,6 +597,38 @@ async def replace_membership_grants(
             detail="Staff role grants cannot be assigned to a guardian membership",
         )
 
+    # Protect school owner memberships from unauthorized modification or wiping
+    target_has_owner = (
+        await session.scalar(
+            select(RoleGrant.id)
+            .join(Role, Role.id == RoleGrant.role_id)
+            .where(
+                RoleGrant.school_id == tenant.school_id,
+                RoleGrant.membership_id == target_membership.id,
+                Role.code == "owner",
+            )
+            .limit(1)
+        )
+    ) is not None
+    actor_has_owner = (
+        await session.scalar(
+            select(RoleGrant.id)
+            .join(Role, Role.id == RoleGrant.role_id)
+            .where(
+                RoleGrant.school_id == tenant.school_id,
+                RoleGrant.membership_id == tenant.membership_id,
+                RoleGrant.campus_id.is_(None),
+                Role.code == "owner",
+            )
+            .limit(1)
+        )
+    ) is not None
+    if target_has_owner and not actor_has_owner:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only a school owner can modify an owner's role grants.",
+        )
+
     role_ids = {g.role_id for g in body.grants}
     roles_by_id: dict[uuid.UUID, Role] = {}
     role_perms_by_id: dict[uuid.UUID, set[str]] = {}
@@ -651,6 +685,34 @@ async def replace_membership_grants(
             actor_permissions=actor_perms_in_scope,
             requested_permissions=role_perms_by_id.get(grant.role_id, set()),
         )
+
+    # Prevent removing the last school-wide owner grant
+    if target_has_owner:
+        keeps_owner = any(
+            roles_by_id.get(g.role_id) is not None
+            and roles_by_id[g.role_id].code == "owner"
+            and g.campus_id is None
+            for g in body.grants
+        )
+        if not keeps_owner:
+            other_owner_count = int(
+                await session.scalar(
+                    select(func.count(RoleGrant.id))
+                    .join(Role, Role.id == RoleGrant.role_id)
+                    .where(
+                        RoleGrant.school_id == tenant.school_id,
+                        RoleGrant.membership_id != target_membership.id,
+                        RoleGrant.campus_id.is_(None),
+                        Role.code == "owner",
+                    )
+                )
+                or 0
+            )
+            if other_owner_count == 0:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="Cannot remove the last school-wide owner role grant.",
+                )
 
     await session.execute(
         delete(RoleGrant).where(
@@ -760,6 +822,47 @@ async def create_staff_invitation(
         if campus is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Campus not found")
 
+    # Enforce delegation authority so staff cannot invite someone with higher privileges (e.g. Owner)
+    requested_perms = set(
+        (
+            await session.scalars(
+                select(RolePermission.permission_key).where(
+                    RolePermission.school_id == tenant.school_id,
+                    RolePermission.role_id == role.id,
+                )
+            )
+        ).all()
+    )
+    actor_perms_in_scope = await get_actor_permissions_in_scope(
+        session,
+        tenant,
+        campus_id=body.campus_id,
+        require_school_wide=body.campus_id is None,
+    )
+    assert_can_delegate_permissions(
+        actor_permissions=actor_perms_in_scope,
+        requested_permissions=requested_perms,
+    )
+    if role.code == "owner":
+        actor_has_owner = (
+            await session.scalar(
+                select(RoleGrant.id)
+                .join(Role, Role.id == RoleGrant.role_id)
+                .where(
+                    RoleGrant.school_id == tenant.school_id,
+                    RoleGrant.membership_id == tenant.membership_id,
+                    RoleGrant.campus_id.is_(None),
+                    Role.code == "owner",
+                )
+                .limit(1)
+            )
+        ) is not None
+        if not actor_has_owner:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only a school owner can invite another owner.",
+            )
+
     email = body.email.strip().lower()
     await refuse_operator_contact(session, "email", email)
 
@@ -865,6 +968,17 @@ async def revoke_staff_invitation(
     if inv.redeemed_at is not None:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Invitation already redeemed")
     inv.revoked_at = datetime.now(timezone.utc)
+    await record_audit_event(
+        session,
+        school_id=tenant.school_id,
+        actor_user_id=tenant.user_id,
+        actor_context=tenant.context_type,
+        action="staff_invitation.revoked",
+        target_type="staff_invitation",
+        target_id=str(inv.id),
+        scope_campus_id=inv.campus_id,
+        metadata={"email": inv.email, "role_id": str(inv.role_id)},
+    )
     await session.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 

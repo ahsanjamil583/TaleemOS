@@ -21,6 +21,7 @@ interface AppLayoutProps {
   isPlatformSession?: boolean;
   userEmail?: string | null;
   userName?: string | null;
+  avatarUrl?: string | null;
   /** The person's role in the current school, in words. */
   roleLabel?: string | null;
   onNavigate: (path: string) => void;
@@ -37,6 +38,7 @@ export function AppLayout({
   isPlatformSession = false,
   userEmail,
   userName,
+  avatarUrl,
   roleLabel,
   onNavigate,
   children,
@@ -61,7 +63,7 @@ export function AppLayout({
       ? [{ key: "platform", label: "Platform", path: "/platform" }]
       : []),
     ...(isSignedIn ? menuItems : []),
-    ...(isSignedIn
+    ...(isSignedIn && !menuItems.some((item) => item.path === "/choose-school")
       ? [{ key: "context", label: "School Context", path: "/choose-school" }]
       : []),
   ];
@@ -138,10 +140,18 @@ export function AppLayout({
         </nav>
       </div>
 
-      {/* System status / profile card with decorative concentric rings */}
+      {/* Profile card with decorative concentric rings — click to open My Profile */}
       {!collapsed ? (
         <div className="p-3">
-          <div className="relative overflow-hidden rounded-[16px] bg-sidebar-secondary/70 p-3.5 ring-1 ring-white/10">
+          <button
+            type="button"
+            disabled={!isSignedIn}
+            onClick={() => onNavigate("/profile")}
+            title={isSignedIn ? "View & edit your profile" : undefined}
+            className={`relative block w-full overflow-hidden rounded-[16px] bg-sidebar-secondary/70 p-3.5 text-left ring-1 ring-white/10 transition ${
+              isSignedIn ? "cursor-pointer hover:bg-sidebar-secondary hover:ring-white/25" : "cursor-default"
+            }`}
+          >
             <svg
               aria-hidden="true"
               viewBox="0 0 120 120"
@@ -155,8 +165,12 @@ export function AppLayout({
               <circle cx="60" cy="60" r="50" />
             </svg>
             <div className="relative flex items-center gap-2.5">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/14 text-white">
-                <Icon name="user" size={15} />
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white/14 text-white">
+                {avatarUrl ? (
+                  <img src={avatarUrl} alt="" className="h-full w-full object-cover" />
+                ) : (
+                  <Icon name="user" size={15} />
+                )}
               </span>
               <div className="min-w-0">
                 <p className="truncate text-xs font-semibold text-white">
@@ -172,7 +186,7 @@ export function AppLayout({
                 ) : null}
               </div>
             </div>
-          </div>
+          </button>
         </div>
       ) : null}
     </div>

@@ -213,6 +213,58 @@
         "title": "ActivationResponse",
         "type": "object"
       },
+      "ActiveSessionOut": {
+        "properties": {
+          "active_context_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Context Type"
+          },
+          "audience": {
+            "title": "Audience",
+            "type": "string"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "is_current": {
+            "title": "Is Current",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "is_current",
+          "audience",
+          "expires_at"
+        ],
+        "title": "ActiveSessionOut",
+        "type": "object"
+      },
       "Admission": {
         "additionalProperties": false,
         "properties": {
@@ -1930,6 +1982,34 @@
         "title": "AuditEventSummary",
         "type": "object"
       },
+      "AvatarUploadRequest": {
+        "properties": {
+          "content_base64": {
+            "minLength": 1,
+            "title": "Content Base64",
+            "type": "string"
+          },
+          "content_type": {
+            "maxLength": 120,
+            "minLength": 3,
+            "title": "Content Type",
+            "type": "string"
+          },
+          "filename": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Filename",
+            "type": "string"
+          }
+        },
+        "required": [
+          "filename",
+          "content_type",
+          "content_base64"
+        ],
+        "title": "AvatarUploadRequest",
+        "type": "object"
+      },
       "BankSettlementCreate": {
         "properties": {
           "amount_paisa": {
@@ -3555,6 +3635,44 @@
           "subject_id"
         ],
         "title": "CertificateIssueRequest",
+        "type": "object"
+      },
+      "ChangePasswordRequest": {
+        "properties": {
+          "current_password": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Current Password",
+            "type": "string"
+          },
+          "new_password": {
+            "maxLength": 255,
+            "minLength": 8,
+            "title": "New Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "current_password",
+          "new_password"
+        ],
+        "title": "ChangePasswordRequest",
+        "type": "object"
+      },
+      "ChangePasswordResponse": {
+        "properties": {
+          "other_sessions_revoked": {
+            "default": 0,
+            "title": "Other Sessions Revoked",
+            "type": "integer"
+          },
+          "password_changed": {
+            "default": true,
+            "title": "Password Changed",
+            "type": "boolean"
+          }
+        },
+        "title": "ChangePasswordResponse",
         "type": "object"
       },
       "ChangePlanRequest": {
@@ -10273,6 +10391,119 @@
         "title": "FormAnalyticsOut",
         "type": "object"
       },
+      "FormAttachmentUploadOut": {
+        "properties": {
+          "file_id": {
+            "format": "uuid",
+            "title": "File Id",
+            "type": "string"
+          },
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "reference": {
+            "title": "Reference",
+            "type": "string"
+          },
+          "scan_status": {
+            "title": "Scan Status",
+            "type": "string"
+          },
+          "size_bytes": {
+            "title": "Size Bytes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "file_id",
+          "filename",
+          "size_bytes",
+          "scan_status",
+          "reference"
+        ],
+        "title": "FormAttachmentUploadOut",
+        "type": "object"
+      },
+      "FormAttachmentUploadRequest": {
+        "properties": {
+          "content_base64": {
+            "minLength": 1,
+            "title": "Content Base64",
+            "type": "string"
+          },
+          "content_type": {
+            "maxLength": 120,
+            "minLength": 3,
+            "title": "Content Type",
+            "type": "string"
+          },
+          "filename": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Filename",
+            "type": "string"
+          },
+          "student_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Student Id"
+          }
+        },
+        "required": [
+          "filename",
+          "content_type",
+          "content_base64"
+        ],
+        "title": "FormAttachmentUploadRequest",
+        "type": "object"
+      },
+      "FormAudiencePreviewOut": {
+        "properties": {
+          "eligible_guardians": {
+            "default": 0,
+            "title": "Eligible Guardians",
+            "type": "integer"
+          },
+          "eligible_staff": {
+            "default": 0,
+            "title": "Eligible Staff",
+            "type": "integer"
+          },
+          "eligible_students": {
+            "default": 0,
+            "title": "Eligible Students",
+            "type": "integer"
+          },
+          "form_id": {
+            "format": "uuid",
+            "title": "Form Id",
+            "type": "string"
+          },
+          "pending_count": {
+            "default": 0,
+            "title": "Pending Count",
+            "type": "integer"
+          },
+          "submitted_count": {
+            "default": 0,
+            "title": "Submitted Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "form_id"
+        ],
+        "title": "FormAudiencePreviewOut",
+        "type": "object"
+      },
       "FormConfig": {
         "additionalProperties": false,
         "properties": {
@@ -10558,6 +10789,58 @@
         "title": "FormFieldSpec",
         "type": "object"
       },
+      "FormPendingRecipientOut": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "recipient_type": {
+            "title": "Recipient Type",
+            "type": "string"
+          },
+          "section_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section Name"
+          },
+          "student_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Student Id"
+          },
+          "student_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Student Name"
+          }
+        },
+        "required": [
+          "recipient_type",
+          "name"
+        ],
+        "title": "FormPendingRecipientOut",
+        "type": "object"
+      },
       "FormPublishRequest": {
         "properties": {
           "change_summary": {
@@ -10598,6 +10881,35 @@
           }
         },
         "title": "FormPublishRequest",
+        "type": "object"
+      },
+      "FormReminderResultOut": {
+        "properties": {
+          "form_id": {
+            "format": "uuid",
+            "title": "Form Id",
+            "type": "string"
+          },
+          "parents_reminded": {
+            "default": 0,
+            "title": "Parents Reminded",
+            "type": "integer"
+          },
+          "staff_reminded": {
+            "default": 0,
+            "title": "Staff Reminded",
+            "type": "integer"
+          },
+          "total_reminded": {
+            "default": 0,
+            "title": "Total Reminded",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "form_id"
+        ],
+        "title": "FormReminderResultOut",
         "type": "object"
       },
       "FormSubmissionEditRequest": {
@@ -10746,6 +11058,17 @@
               }
             ],
             "title": "Campus Id"
+          },
+          "expected_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Version"
           },
           "subject_id": {
             "anyOf": [
@@ -15479,6 +15802,195 @@
           "to_id"
         ],
         "title": "MovementRecord",
+        "type": "object"
+      },
+      "MyAssignedFormOut": {
+        "properties": {
+          "allow_edit_until_close": {
+            "default": false,
+            "title": "Allow Edit Until Close",
+            "type": "boolean"
+          },
+          "already_submitted_for_student": {
+            "default": false,
+            "title": "Already Submitted For Student",
+            "type": "boolean"
+          },
+          "audience_type": {
+            "default": "staff",
+            "title": "Audience Type",
+            "type": "string"
+          },
+          "can_edit": {
+            "default": false,
+            "title": "Can Edit",
+            "type": "boolean"
+          },
+          "can_submit": {
+            "default": false,
+            "title": "Can Submit",
+            "type": "boolean"
+          },
+          "category": {
+            "default": "general",
+            "title": "Category",
+            "type": "string"
+          },
+          "closes_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closes At"
+          },
+          "confirmation_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmation Message"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "fields_json": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Fields Json",
+            "type": "array"
+          },
+          "form_key": {
+            "title": "Form Key",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_sensitive": {
+            "default": false,
+            "title": "Is Sensitive",
+            "type": "boolean"
+          },
+          "my_submission": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FormSubmissionOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "opens_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opens At"
+          },
+          "portal_status": {
+            "default": "pending",
+            "title": "Portal Status",
+            "type": "string"
+          },
+          "published_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published At"
+          },
+          "question_count": {
+            "default": 0,
+            "title": "Question Count",
+            "type": "integer"
+          },
+          "response_policy": {
+            "default": "multiple",
+            "title": "Response Policy",
+            "type": "string"
+          },
+          "section_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section Name"
+          },
+          "student_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Student Id"
+          },
+          "student_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Student Name"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "form_key",
+          "title",
+          "version"
+        ],
+        "title": "MyAssignedFormOut",
         "type": "object"
       },
       "MyLeaveBalance": {
@@ -21109,6 +21621,11 @@
       },
       "ReceptionQueueOut": {
         "properties": {
+          "active_students_count": {
+            "default": 0,
+            "title": "Active Students Count",
+            "type": "integer"
+          },
           "issued_documents_count": {
             "title": "Issued Documents Count",
             "type": "integer"
@@ -21119,6 +21636,11 @@
           },
           "pending_admissions": {
             "title": "Pending Admissions",
+            "type": "integer"
+          },
+          "pending_guardian_verifications": {
+            "default": 0,
+            "title": "Pending Guardian Verifications",
             "type": "integer"
           }
         },
@@ -23098,6 +23620,19 @@
         "title": "RetentionPreviewOut",
         "type": "object"
       },
+      "RevokeOtherSessionsResponse": {
+        "properties": {
+          "revoked_count": {
+            "title": "Revoked Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revoked_count"
+        ],
+        "title": "RevokeOtherSessionsResponse",
+        "type": "object"
+      },
       "RoleCreateRequest": {
         "properties": {
           "code": {
@@ -23274,6 +23809,57 @@
         "title": "RolloverBatchOut",
         "type": "object"
       },
+      "RolloverCandidateOut": {
+        "properties": {
+          "admission_no": {
+            "title": "Admission No",
+            "type": "string"
+          },
+          "class_name": {
+            "title": "Class Name",
+            "type": "string"
+          },
+          "full_name": {
+            "title": "Full Name",
+            "type": "string"
+          },
+          "roll_no": {
+            "title": "Roll No",
+            "type": "string"
+          },
+          "section_id": {
+            "format": "uuid",
+            "title": "Section Id",
+            "type": "string"
+          },
+          "section_name": {
+            "title": "Section Name",
+            "type": "string"
+          },
+          "source_enrolment_id": {
+            "format": "uuid",
+            "title": "Source Enrolment Id",
+            "type": "string"
+          },
+          "student_id": {
+            "format": "uuid",
+            "title": "Student Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "student_id",
+          "admission_no",
+          "full_name",
+          "source_enrolment_id",
+          "section_id",
+          "section_name",
+          "class_name",
+          "roll_no"
+        ],
+        "title": "RolloverCandidateOut",
+        "type": "object"
+      },
       "RolloverItemInput": {
         "properties": {
           "decision": {
@@ -23433,6 +24019,85 @@
           "items"
         ],
         "title": "RolloverPreviewRequest",
+        "type": "object"
+      },
+      "RolloverSectionOut": {
+        "properties": {
+          "campus_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Campus Name"
+          },
+          "class_name": {
+            "title": "Class Name",
+            "type": "string"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "class_name"
+        ],
+        "title": "RolloverSectionOut",
+        "type": "object"
+      },
+      "RolloverYearOut": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "ends_on": {
+            "title": "Ends On",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_current": {
+            "default": false,
+            "title": "Is Current",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "starts_on": {
+            "title": "Starts On",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "starts_on",
+          "ends_on"
+        ],
+        "title": "RolloverYearOut",
         "type": "object"
       },
       "RoomCreate": {
@@ -35971,6 +36636,116 @@
         "title": "UsageMetricSummary",
         "type": "object"
       },
+      "UserProfileOut": {
+        "properties": {
+          "avatar_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avatar Url"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "email_verified": {
+            "default": false,
+            "title": "Email Verified",
+            "type": "boolean"
+          },
+          "full_name": {
+            "title": "Full Name",
+            "type": "string"
+          },
+          "has_avatar": {
+            "default": false,
+            "title": "Has Avatar",
+            "type": "boolean"
+          },
+          "mfa_enabled": {
+            "default": false,
+            "title": "Mfa Enabled",
+            "type": "boolean"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "phone_verified": {
+            "default": false,
+            "title": "Phone Verified",
+            "type": "boolean"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "user_id": {
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id",
+          "full_name"
+        ],
+        "title": "UserProfileOut",
+        "type": "object"
+      },
+      "UserProfileUpdateRequest": {
+        "properties": {
+          "full_name": {
+            "maxLength": 200,
+            "minLength": 2,
+            "title": "Full Name",
+            "type": "string"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          }
+        },
+        "required": [
+          "full_name"
+        ],
+        "title": "UserProfileUpdateRequest",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -37020,6 +37795,223 @@
           }
         },
         "summary": "Get Me",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/me/avatar": {
+      "delete": {
+        "operationId": "deleteMyAvatar",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Delete My Avatar",
+        "tags": [
+          "auth"
+        ]
+      },
+      "get": {
+        "operationId": "getMyAvatar",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get My Avatar",
+        "tags": [
+          "auth"
+        ]
+      },
+      "post": {
+        "operationId": "uploadMyAvatar",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AvatarUploadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserProfileOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Upload My Avatar",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/me/password": {
+      "post": {
+        "operationId": "changeMyPassword",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangePasswordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangePasswordResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change My Password",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/me/profile": {
+      "get": {
+        "operationId": "getMyProfile",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserProfileOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get My Profile",
+        "tags": [
+          "auth"
+        ]
+      },
+      "patch": {
+        "operationId": "updateMyProfile",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserProfileUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserProfileOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update My Profile",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/me/sessions": {
+      "get": {
+        "operationId": "listMyActiveSessions",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ActiveSessionOut"
+                  },
+                  "title": "Response Listmyactivesessions",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List My Sessions",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/me/sessions/revoke-others": {
+      "post": {
+        "operationId": "revokeMyOtherSessions",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevokeOtherSessionsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Revoke My Other Sessions",
         "tags": [
           "auth"
         ]
@@ -40531,6 +41523,97 @@
               "title": "School Id",
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "action",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Action"
+            }
+          },
+          {
+            "in": "query",
+            "name": "target_type",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Target Type"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from_date",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From Date"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to_date",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To Date"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
           }
         ],
         "responses": {
@@ -40560,6 +41643,159 @@
           }
         },
         "summary": "List Audit Events",
+        "tags": [
+          "files-and-audit"
+        ]
+      }
+    },
+    "/api/v1/schools/{school_id}/audit-events/browse": {
+      "get": {
+        "operationId": "browseAuditEvents",
+        "parameters": [
+          {
+            "description": "Candidate school identifier",
+            "in": "path",
+            "name": "school_id",
+            "required": true,
+            "schema": {
+              "description": "Candidate school identifier",
+              "format": "uuid",
+              "title": "School Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 120,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Search"
+            }
+          },
+          {
+            "in": "query",
+            "name": "action",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Action"
+            }
+          },
+          {
+            "in": "query",
+            "name": "target_type",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Target Type"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from_date",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From Date"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to_date",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To Date"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditEventPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Browse Audit Events",
         "tags": [
           "files-and-audit"
         ]
@@ -44363,12 +45599,10 @@
             }
           },
           {
-            "description": "Candidate school identifier",
             "in": "path",
             "name": "school_id",
             "required": true,
             "schema": {
-              "description": "Candidate school identifier",
               "format": "uuid",
               "title": "School Id",
               "type": "string"
@@ -45853,7 +47087,7 @@
     },
     "/api/v1/schools/{school_id}/files/{file_id}": {
       "delete": {
-        "description": "Guarded delete: blocks financial evidence and referenced files; uses recoverable cleanup queue.",
+        "description": "Guarded two-phase delete: blocks financial/payroll/linked files, commits cleanup job before unlink.",
         "operationId": "deleteSchoolFile",
         "parameters": [
           {
@@ -45867,12 +47101,10 @@
             }
           },
           {
-            "description": "Candidate school identifier",
             "in": "path",
             "name": "school_id",
             "required": true,
             "schema": {
-              "description": "Candidate school identifier",
               "format": "uuid",
               "title": "School Id",
               "type": "string"
@@ -50177,6 +51409,127 @@
         ]
       }
     },
+    "/api/v1/schools/{school_id}/forms/definitions/{form_id}/attachments": {
+      "post": {
+        "description": "Upload and validate a file attachment strictly for an eligible form respondent.",
+        "operationId": "upload_form_attachment_api_v1_schools__school_id__forms_definitions__form_id__attachments_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "form_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Form Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Candidate school identifier",
+            "in": "path",
+            "name": "school_id",
+            "required": true,
+            "schema": {
+              "description": "Candidate school identifier",
+              "format": "uuid",
+              "title": "School Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FormAttachmentUploadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FormAttachmentUploadOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Upload Form Attachment",
+        "tags": [
+          "forms-and-reports"
+        ]
+      }
+    },
+    "/api/v1/schools/{school_id}/forms/definitions/{form_id}/audience-preview": {
+      "get": {
+        "operationId": "get_form_audience_preview_api_v1_schools__school_id__forms_definitions__form_id__audience_preview_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "form_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Form Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Candidate school identifier",
+            "in": "path",
+            "name": "school_id",
+            "required": true,
+            "schema": {
+              "description": "Candidate school identifier",
+              "format": "uuid",
+              "title": "School Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FormAudiencePreviewOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Form Audience Preview",
+        "tags": [
+          "forms-and-reports"
+        ]
+      }
+    },
     "/api/v1/schools/{school_id}/forms/definitions/{form_id}/close": {
       "post": {
         "operationId": "close_form_api_v1_schools__school_id__forms_definitions__form_id__close_post",
@@ -50287,6 +51640,65 @@
         ]
       }
     },
+    "/api/v1/schools/{school_id}/forms/definitions/{form_id}/pending-recipients": {
+      "get": {
+        "operationId": "get_form_pending_recipients_api_v1_schools__school_id__forms_definitions__form_id__pending_recipients_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "form_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Form Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Candidate school identifier",
+            "in": "path",
+            "name": "school_id",
+            "required": true,
+            "schema": {
+              "description": "Candidate school identifier",
+              "format": "uuid",
+              "title": "School Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FormPendingRecipientOut"
+                  },
+                  "title": "Response Get Form Pending Recipients Api V1 Schools  School Id  Forms Definitions  Form Id  Pending Recipients Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Form Pending Recipients",
+        "tags": [
+          "forms-and-reports"
+        ]
+      }
+    },
     "/api/v1/schools/{school_id}/forms/definitions/{form_id}/publish": {
       "post": {
         "operationId": "publish_form_api_v1_schools__school_id__forms_definitions__form_id__publish_post",
@@ -50354,6 +51766,61 @@
           }
         },
         "summary": "Publish Form",
+        "tags": [
+          "forms-and-reports"
+        ]
+      }
+    },
+    "/api/v1/schools/{school_id}/forms/definitions/{form_id}/remind": {
+      "post": {
+        "operationId": "send_form_reminder_api_v1_schools__school_id__forms_definitions__form_id__remind_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "form_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Form Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Candidate school identifier",
+            "in": "path",
+            "name": "school_id",
+            "required": true,
+            "schema": {
+              "description": "Candidate school identifier",
+              "format": "uuid",
+              "title": "School Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FormReminderResultOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Send Form Reminder",
         "tags": [
           "forms-and-reports"
         ]
@@ -50490,6 +51957,148 @@
           }
         },
         "summary": "Submit Form",
+        "tags": [
+          "forms-and-reports"
+        ]
+      }
+    },
+    "/api/v1/schools/{school_id}/forms/my-forms": {
+      "get": {
+        "operationId": "list_my_forms_api_v1_schools__school_id__forms_my_forms_get",
+        "parameters": [
+          {
+            "description": "Candidate school identifier",
+            "in": "path",
+            "name": "school_id",
+            "required": true,
+            "schema": {
+              "description": "Candidate school identifier",
+              "format": "uuid",
+              "title": "School Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "student_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Student Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "title": "Status",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MyAssignedFormOut"
+                  },
+                  "title": "Response List My Forms Api V1 Schools  School Id  Forms My Forms Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List My Forms",
+        "tags": [
+          "forms-and-reports"
+        ]
+      }
+    },
+    "/api/v1/schools/{school_id}/forms/my-submissions": {
+      "get": {
+        "operationId": "list_my_submissions_api_v1_schools__school_id__forms_my_submissions_get",
+        "parameters": [
+          {
+            "description": "Candidate school identifier",
+            "in": "path",
+            "name": "school_id",
+            "required": true,
+            "schema": {
+              "description": "Candidate school identifier",
+              "format": "uuid",
+              "title": "School Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "student_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Student Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FormSubmissionOut"
+                  },
+                  "title": "Response List My Submissions Api V1 Schools  School Id  Forms My Submissions Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List My Submissions",
         "tags": [
           "forms-and-reports"
         ]
@@ -63644,7 +65253,7 @@
     },
     "/api/v1/schools/{school_id}/retention/{category}/run": {
       "post": {
-        "description": "Queue and execute safe two-phase retention cleanup for a single category.",
+        "description": "Queue and execute safe two-phase retention cleanup across separate DB transactions.",
         "operationId": "runRetentionCleanup",
         "parameters": [
           {
@@ -63662,12 +65271,10 @@
             }
           },
           {
-            "description": "Candidate school identifier",
             "in": "path",
             "name": "school_id",
             "required": true,
             "schema": {
-              "description": "Candidate school identifier",
               "format": "uuid",
               "title": "School Id",
               "type": "string"
@@ -63936,6 +65543,65 @@
         ]
       }
     },
+    "/api/v1/schools/{school_id}/rollovers/candidates": {
+      "get": {
+        "operationId": "list_rollover_candidates_api_v1_schools__school_id__rollovers_candidates_get",
+        "parameters": [
+          {
+            "description": "Candidate school identifier",
+            "in": "path",
+            "name": "school_id",
+            "required": true,
+            "schema": {
+              "description": "Candidate school identifier",
+              "format": "uuid",
+              "title": "School Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from_year_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "From Year Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RolloverCandidateOut"
+                  },
+                  "title": "Response List Rollover Candidates Api V1 Schools  School Id  Rollovers Candidates Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Rollover Candidates",
+        "tags": [
+          "rollover"
+        ]
+      }
+    },
     "/api/v1/schools/{school_id}/rollovers/preview": {
       "post": {
         "operationId": "preview_rollover_batch_api_v1_schools__school_id__rollovers_preview_post",
@@ -63986,6 +65652,162 @@
           }
         },
         "summary": "Preview Rollover Batch",
+        "tags": [
+          "rollover"
+        ]
+      }
+    },
+    "/api/v1/schools/{school_id}/rollovers/sections": {
+      "get": {
+        "operationId": "list_rollover_sections_api_v1_schools__school_id__rollovers_sections_get",
+        "parameters": [
+          {
+            "description": "Candidate school identifier",
+            "in": "path",
+            "name": "school_id",
+            "required": true,
+            "schema": {
+              "description": "Candidate school identifier",
+              "format": "uuid",
+              "title": "School Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "year_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Year Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RolloverSectionOut"
+                  },
+                  "title": "Response List Rollover Sections Api V1 Schools  School Id  Rollovers Sections Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Rollover Sections",
+        "tags": [
+          "rollover"
+        ]
+      }
+    },
+    "/api/v1/schools/{school_id}/rollovers/years": {
+      "get": {
+        "operationId": "list_rollover_years_api_v1_schools__school_id__rollovers_years_get",
+        "parameters": [
+          {
+            "description": "Candidate school identifier",
+            "in": "path",
+            "name": "school_id",
+            "required": true,
+            "schema": {
+              "description": "Candidate school identifier",
+              "format": "uuid",
+              "title": "School Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RolloverYearOut"
+                  },
+                  "title": "Response List Rollover Years Api V1 Schools  School Id  Rollovers Years Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Rollover Years",
+        "tags": [
+          "rollover"
+        ]
+      }
+    },
+    "/api/v1/schools/{school_id}/rollovers/{batch_id}": {
+      "delete": {
+        "operationId": "delete_draft_batch_api_v1_schools__school_id__rollovers__batch_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "batch_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Batch Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Candidate school identifier",
+            "in": "path",
+            "name": "school_id",
+            "required": true,
+            "schema": {
+              "description": "Candidate school identifier",
+              "format": "uuid",
+              "title": "School Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Draft Batch",
         "tags": [
           "rollover"
         ]

@@ -15,6 +15,7 @@ from app.core.entitlements import require_module
 from app.modules.admissions.router import router as admissions_router
 from app.modules.approvals.router import router as approvals_router
 from app.modules.attendance.router import router as attendance_router
+from app.modules.auth.profile import router as profile_router
 from app.modules.auth.router import router as auth_router
 from app.modules.communications.router import router as communications_router
 from app.modules.conduct.router import router as conduct_router
@@ -128,6 +129,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(admissions_router, prefix="/api/v1")
     app.include_router(health_router, prefix="/api/v1")
     app.include_router(auth_router, prefix="/api/v1")
+    app.include_router(profile_router, prefix="/api/v1")
     app.include_router(platform_router, prefix="/api/v1")
     app.include_router(school_subscription_router, prefix="/api/v1")
     app.include_router(registration_public_router, prefix="/api/v1")

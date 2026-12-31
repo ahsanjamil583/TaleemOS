@@ -31,6 +31,8 @@ FINANCIAL_MODULES = frozenset({"finance"})
 FINANCIAL_CATEGORIES = frozenset({"payment_proofs", "payment_qr", "receipts", "invoices"})
 PAYROLL_MODULES = frozenset({"payroll"})
 PAYROLL_CATEGORIES = frozenset({"payroll", "payslips"})
+FORM_ATTACHMENT_MODULES = frozenset({"forms"})
+FORM_ATTACHMENT_CATEGORIES = frozenset({"form_attachments"})
 LOGO_PREFIX = "stored-file:"
 
 
@@ -143,6 +145,13 @@ def is_payroll_file(record: StoredFile) -> bool:
     )
 
 
+def is_form_attachment(record: StoredFile) -> bool:
+    return (
+        (record.source_module or "").lower() in FORM_ATTACHMENT_MODULES
+        or (record.category or "").lower() in FORM_ATTACHMENT_CATEGORIES
+    )
+
+
 def is_financial_file(record: StoredFile, deps: list[FileDependency] | None = None) -> bool:
     # Payroll files are strictly governed by payroll.read, never general finance permissions.
     if is_payroll_file(record):
@@ -232,6 +241,64 @@ async def can_access_file(
         scope = await get_actor_file_scope(db, actor)
     if deps is None:
         deps = await find_file_dependencies(db, actor.school_id, record.id)
+
+    # Form attachments are confidential: general files.read alone must NOT expose them.
+    # For guardians, access is revoked immediately if the linked child relationship is revoked.
+    if is_form_attachment(record):
+        if actor.context_type != "guardian":
+            if await has_permission(db, actor, "forms.responses.read") or await has_permission(
+                db, actor, "setup.manage"
+            ):
+                return True
+            return record.uploaded_by_user_id == actor.user_id
+
+        if record.uploaded_by_user_id != actor.user_id:
+            return False
+
+        from datetime import datetime, timezone
+
+        from app.modules.files.models import AuditEvent
+        from app.modules.guardians.models import Guardian, StudentGuardianLink
+        from app.modules.students.models import Student
+
+        upload_ev = await db.scalar(
+            select(AuditEvent).where(
+                AuditEvent.school_id == actor.school_id,
+                AuditEvent.action == "form.attachment_uploaded",
+                AuditEvent.target_type == "stored_file",
+                AuditEvent.target_id == str(record.id),
+            )
+        )
+        if upload_ev is None:
+            return False
+        bound_student = (upload_ev.metadata_json or {}).get("student_id")
+        if bound_student:
+            try:
+                student_uuid = uuid.UUID(str(bound_student))
+            except ValueError:
+                return False
+            now = datetime.now(timezone.utc)
+            link_ok = await db.scalar(
+                select(Student.id)
+                .select_from(StudentGuardianLink)
+                .join(Guardian, Guardian.id == StudentGuardianLink.guardian_id)
+                .join(Student, Student.id == StudentGuardianLink.student_id)
+                .where(
+                    StudentGuardianLink.school_id == actor.school_id,
+                    Guardian.school_id == actor.school_id,
+                    Guardian.user_id == actor.user_id,
+                    Student.school_id == actor.school_id,
+                    Student.id == student_uuid,
+                    Student.current_status == "active",
+                    StudentGuardianLink.revoked_at.is_(None),
+                    StudentGuardianLink.verified_at.is_not(None),
+                    (StudentGuardianLink.expires_at.is_(None))
+                    | (StudentGuardianLink.expires_at > now),
+                )
+                .limit(1)
+            )
+            return link_ok is not None
+        return True
 
     # Payroll files ALWAYS require payroll.read and its specific campus scope
     # (never bypassed by fees.collect, setup.manage, or general files.read campus grants).

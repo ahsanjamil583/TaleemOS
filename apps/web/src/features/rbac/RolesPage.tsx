@@ -41,6 +41,7 @@ export function RolesPage() {
   } | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [confirmRevokeId, setConfirmRevokeId] = useState<string | null>(null);
 
   const meQuery = useQuery({ queryKey: ["auth", "me"], queryFn: fetchMe });
   const schoolId = meQuery.data?.active_school_id ?? null;
@@ -123,6 +124,7 @@ export function RolesPage() {
     if (!schoolId) return;
     try {
       await revokeStaffInvitation(schoolId, invitationId);
+      setConfirmRevokeId(null);
       setInviteNote({ tone: "sent", text: "Invitation revoked. Its link no longer works." });
       await queryClient.invalidateQueries({ queryKey: ["school", schoolId, "staff-invitations"] });
     } catch (err) {
@@ -532,13 +534,32 @@ export function RolesPage() {
                     >
                       Send again
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => void handleRevokeInvite(inv.id)}
-                      className="rounded border border-status-error px-2.5 py-1 text-status-error-text hover:bg-[var(--error-bg)]"
-                    >
-                      Revoke
-                    </button>
+                    {confirmRevokeId === inv.id ? (
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => void handleRevokeInvite(inv.id)}
+                          className="rounded bg-status-error-text px-2.5 py-1 text-white"
+                        >
+                          Confirm Revoke
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmRevokeId(null)}
+                          className="rounded border border-edge bg-white px-2.5 py-1 text-ink"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmRevokeId(inv.id)}
+                        className="rounded border border-status-error px-2.5 py-1 text-status-error-text hover:bg-[var(--error-bg)]"
+                      >
+                        Revoke
+                      </button>
+                    )}
                   </div>
                 ) : null}
               </li>

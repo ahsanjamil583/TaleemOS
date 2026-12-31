@@ -37,6 +37,8 @@ class ReceptionQueueOut(BaseModel):
     open_enquiries: int
     pending_admissions: int
     issued_documents_count: int
+    active_students_count: int = 0
+    pending_guardian_verifications: int = 0
 
 
 class AccountsQueueOut(BaseModel):

@@ -1994,6 +1994,8 @@ export interface ReceptionQueueSummary {
   open_enquiries: number;
   pending_admissions: number;
   issued_documents_count: number;
+  active_students_count?: number;
+  pending_guardian_verifications?: number;
 }
 
 export interface AccountsQueueSummary {
@@ -2723,6 +2725,55 @@ export interface FeatureRequestSummary {
   is_own_school: boolean;
 }
 
+export interface RolloverCandidate {
+  student_id: string;
+  admission_no: string;
+  full_name: string;
+  source_enrolment_id: string;
+  section_id: string;
+  section_name: string;
+  class_name: string;
+  roll_no: string;
+}
+
+export interface RolloverSection {
+  id: string;
+  code: string;
+  name: string;
+  class_name: string;
+  campus_name?: string | null;
+}
+
+export interface RolloverItemInput {
+  student_id: string;
+  source_enrolment_id: string;
+  decision: "promote" | "retain" | "graduate" | "transfer" | "withdraw";
+  target_section_id?: string | null;
+  target_roll_no?: string | null;
+}
+
+export function listRolloverCandidates(
+  schoolId: string,
+  fromYearId: string
+): Promise<RolloverCandidate[]> {
+  return apiRequest<RolloverCandidate[]>(
+    `/schools/${schoolId}/rollovers/candidates?from_year_id=${encodeURIComponent(fromYearId)}`
+  );
+}
+
+export function listRolloverSections(
+  schoolId: string,
+  yearId: string
+): Promise<RolloverSection[]> {
+  return apiRequest<RolloverSection[]>(
+    `/schools/${schoolId}/rollovers/sections?year_id=${encodeURIComponent(yearId)}`
+  );
+}
+
+export function deleteRolloverDraft(schoolId: string, batchId: string): Promise<void> {
+  return apiRequest<void>(`/schools/${schoolId}/rollovers/${batchId}`, { method: "DELETE" });
+}
+
 export function listRolloverBatches(schoolId: string): Promise<RolloverBatchSummary[]> {
   return apiRequest<RolloverBatchSummary[]>(`/schools/${schoolId}/rollovers`);
 }
@@ -2964,9 +3015,37 @@ export interface AuditEventItem {
   occurred_at: string;
 }
 
+export interface AuditEventPage {
+  items: Array<AuditEventItem & { actor_name?: string | null; reason?: string | null }>;
+  total: number;
+  page: number;
+  page_size: number;
+}
+
 export function listAuditEvents(schoolId: string, action?: string): Promise<AuditEventItem[]> {
   const qs = action ? `?action=${encodeURIComponent(action)}` : "";
   return apiRequest<AuditEventItem[]>(`/schools/${schoolId}/audit-events${qs}`);
+}
+
+export function browseAuditEvents(
+  schoolId: string,
+  params: {
+    search?: string;
+    target_type?: string;
+    from_date?: string;
+    to_date?: string;
+    page?: number;
+    page_size?: number;
+  }
+): Promise<AuditEventPage> {
+  const qs = new URLSearchParams();
+  if (params.search?.trim()) qs.set("search", params.search.trim());
+  if (params.target_type) qs.set("target_type", params.target_type);
+  if (params.from_date) qs.set("from_date", params.from_date);
+  if (params.to_date) qs.set("to_date", params.to_date);
+  qs.set("page", String(params.page ?? 1));
+  qs.set("page_size", String(params.page_size ?? 25));
+  return apiRequest<AuditEventPage>(`/schools/${schoolId}/audit-events/browse?${qs.toString()}`);
 }
 
 export interface StoredFileItem {
@@ -3075,10 +3154,19 @@ export function listStaffOptions(
   return apiRequest(`/schools/${schoolId}/staff`);
 }
 
+export interface RolloverYear {
+  id: string;
+  code: string;
+  name: string;
+  starts_on: string;
+  ends_on: string;
+  is_current: boolean;
+}
+
 export function listSchoolYears(
   schoolId: string
-): Promise<Array<{ id: string; name: string; code: string }>> {
-  return apiRequest(`/schools/${schoolId}/years`);
+): Promise<RolloverYear[]> {
+  return apiRequest<RolloverYear[]>(`/schools/${schoolId}/rollovers/years`);
 }
 
 export function revokeSchoolExport(schoolId: string, exportId: string): Promise<ExportJobItem> {
@@ -3104,12 +3192,12 @@ export function previewRolloverBatch(
   schoolId: string,
   payload: {
     batch_key: string;
-    source_year_id: string;
-    target_year_id: string;
-    target_section_id?: string | null;
+    from_year_id: string;
+    to_year_id: string;
+    items: RolloverItemInput[];
   }
-): Promise<unknown> {
-  return apiRequest(`/schools/${schoolId}/rollover/preview`, {
+): Promise<RolloverBatchSummary> {
+  return apiRequest<RolloverBatchSummary>(`/schools/${schoolId}/rollovers/preview`, {
     method: "POST",
     body: JSON.stringify(payload),
   });

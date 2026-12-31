@@ -131,7 +131,74 @@ class FormDashboardSummary(BaseModel):
 class FormSubmitRequest(BaseModel):
     subject_id: uuid.UUID | None = None
     campus_id: uuid.UUID | None = None
+    expected_version: int | None = None
     answers: dict[str, Any] = Field(default_factory=dict)
+
+
+class MyAssignedFormOut(BaseModel):
+    id: uuid.UUID
+    form_key: str
+    title: str
+    description: str | None = None
+    category: str = "general"
+    audience_type: str = "staff"
+    response_policy: str = "multiple"
+    allow_edit_until_close: bool = False
+    version: int
+    opens_at: datetime | None = None
+    closes_at: datetime | None = None
+    published_at: datetime | None = None
+    confirmation_message: str | None = None
+    is_sensitive: bool = False
+    question_count: int = 0
+    fields_json: list[dict[str, Any]] = Field(default_factory=list)
+    portal_status: str = "pending"  # pending | closing_soon | submitted | closed | scheduled
+    can_submit: bool = False
+    can_edit: bool = False
+    already_submitted_for_student: bool = False
+    student_id: uuid.UUID | None = None
+    student_name: str | None = None
+    section_name: str | None = None
+    my_submission: "FormSubmissionOut | None" = None
+
+
+class FormAudiencePreviewOut(BaseModel):
+    form_id: uuid.UUID
+    eligible_students: int = 0
+    eligible_guardians: int = 0
+    eligible_staff: int = 0
+    submitted_count: int = 0
+    pending_count: int = 0
+
+
+class FormPendingRecipientOut(BaseModel):
+    recipient_type: str  # guardian | staff
+    name: str
+    student_id: uuid.UUID | None = None
+    student_name: str | None = None
+    section_name: str | None = None
+
+
+class FormReminderResultOut(BaseModel):
+    form_id: uuid.UUID
+    parents_reminded: int = 0
+    staff_reminded: int = 0
+    total_reminded: int = 0
+
+
+class FormAttachmentUploadRequest(BaseModel):
+    filename: str = Field(min_length=1, max_length=255)
+    content_type: str = Field(min_length=3, max_length=120)
+    content_base64: str = Field(min_length=1)
+    student_id: uuid.UUID | None = None
+
+
+class FormAttachmentUploadOut(BaseModel):
+    file_id: uuid.UUID
+    filename: str
+    size_bytes: int
+    scan_status: str
+    reference: str
 
 
 class FormSubmissionEditRequest(BaseModel):

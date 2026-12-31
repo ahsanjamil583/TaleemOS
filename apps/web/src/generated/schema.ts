@@ -40,6 +40,15 @@ export interface ActivationResponse {
   school_slug: string;
 }
 
+export interface ActiveSessionOut {
+  active_context_type?: string | null;
+  audience: string;
+  created_at?: string | null;
+  expires_at: string;
+  id: string;
+  is_current: boolean;
+}
+
 export interface Admission {
   admission_no: string;
   expected_version: number;
@@ -323,6 +332,12 @@ export interface AuditEventSummary {
   target_type: string;
 }
 
+export interface AvatarUploadRequest {
+  content_base64: string;
+  content_type: string;
+  filename: string;
+}
+
 export interface BankSettlementCreate {
   amount_paisa: number;
   receiving_account_id?: string | null;
@@ -589,6 +604,16 @@ export interface CertificateIssueRequest {
   remarks?: string;
   subject_id: string;
   subject_type?: "student" | "staff";
+}
+
+export interface ChangePasswordRequest {
+  current_password: string;
+  new_password: string;
+}
+
+export interface ChangePasswordResponse {
+  other_sessions_revoked?: number;
+  password_changed?: boolean;
 }
 
 export interface ChangePlanRequest {
@@ -1732,6 +1757,30 @@ export interface FormAnalyticsOut {
   total_responses: number;
 }
 
+export interface FormAttachmentUploadOut {
+  file_id: string;
+  filename: string;
+  reference: string;
+  scan_status: string;
+  size_bytes: number;
+}
+
+export interface FormAttachmentUploadRequest {
+  content_base64: string;
+  content_type: string;
+  filename: string;
+  student_id?: string | null;
+}
+
+export interface FormAudiencePreviewOut {
+  eligible_guardians?: number;
+  eligible_staff?: number;
+  eligible_students?: number;
+  form_id: string;
+  pending_count?: number;
+  submitted_count?: number;
+}
+
 export interface FormConfig {
   definition: FormDefinition;
   version: number;
@@ -1775,10 +1824,25 @@ export interface FormFieldSpec {
   required?: boolean;
 }
 
+export interface FormPendingRecipientOut {
+  name: string;
+  recipient_type: string;
+  section_name?: string | null;
+  student_id?: string | null;
+  student_name?: string | null;
+}
+
 export interface FormPublishRequest {
   change_summary?: string | null;
   closes_at?: string | null;
   opens_at?: string | null;
+}
+
+export interface FormReminderResultOut {
+  form_id: string;
+  parents_reminded?: number;
+  staff_reminded?: number;
+  total_reminded?: number;
 }
 
 export interface FormSubmissionEditRequest {
@@ -1804,6 +1868,7 @@ export interface FormSubmissionOut {
 export interface FormSubmitRequest {
   answers?: Record<string, unknown>;
   campus_id?: string | null;
+  expected_version?: number | null;
   subject_id?: string | null;
 }
 
@@ -2613,6 +2678,33 @@ export interface MovementRecord {
   kind: string;
   reason: string;
   to_id: string | null;
+}
+
+export interface MyAssignedFormOut {
+  allow_edit_until_close?: boolean;
+  already_submitted_for_student?: boolean;
+  audience_type?: string;
+  can_edit?: boolean;
+  can_submit?: boolean;
+  category?: string;
+  closes_at?: string | null;
+  confirmation_message?: string | null;
+  description?: string | null;
+  fields_json?: Array<Record<string, unknown>>;
+  form_key: string;
+  id: string;
+  is_sensitive?: boolean;
+  my_submission?: FormSubmissionOut | null;
+  opens_at?: string | null;
+  portal_status?: string;
+  published_at?: string | null;
+  question_count?: number;
+  response_policy?: string;
+  section_name?: string | null;
+  student_id?: string | null;
+  student_name?: string | null;
+  title: string;
+  version: number;
 }
 
 export interface MyLeaveBalance {
@@ -3584,9 +3676,11 @@ export interface ReadinessResponse {
 }
 
 export interface ReceptionQueueOut {
+  active_students_count?: number;
   issued_documents_count: number;
   open_enquiries: number;
   pending_admissions: number;
+  pending_guardian_verifications?: number;
 }
 
 export interface Reference {
@@ -3937,6 +4031,10 @@ export interface RetentionPreviewOut {
   skip_reasons: Record<string, unknown>;
 }
 
+export interface RevokeOtherSessionsResponse {
+  revoked_count: number;
+}
+
 export interface RoleCreateRequest {
   code: string;
   name: string;
@@ -3970,6 +4068,17 @@ export interface RolloverBatchOut {
   version: number;
 }
 
+export interface RolloverCandidateOut {
+  admission_no: string;
+  class_name: string;
+  full_name: string;
+  roll_no: string;
+  section_id: string;
+  section_name: string;
+  source_enrolment_id: string;
+  student_id: string;
+}
+
 export interface RolloverItemInput {
   decision: "promote" | "retain" | "graduate" | "transfer" | "withdraw";
   source_enrolment_id: string;
@@ -3993,6 +4102,23 @@ export interface RolloverPreviewRequest {
   from_year_id: string;
   items: Array<RolloverItemInput>;
   to_year_id: string;
+}
+
+export interface RolloverSectionOut {
+  campus_name?: string | null;
+  class_name: string;
+  code: string;
+  id: string;
+  name: string;
+}
+
+export interface RolloverYearOut {
+  code: string;
+  ends_on: string;
+  id: string;
+  is_current?: boolean;
+  name: string;
+  starts_on: string;
 }
 
 export interface RoomCreate {
@@ -6032,6 +6158,24 @@ export interface UsageMetricSummary {
   metric_key: string;
   metric_value: number;
   recorded_at: string;
+}
+
+export interface UserProfileOut {
+  avatar_url?: string | null;
+  email?: string | null;
+  email_verified?: boolean;
+  full_name: string;
+  has_avatar?: boolean;
+  mfa_enabled?: boolean;
+  phone?: string | null;
+  phone_verified?: boolean;
+  updated_at?: string | null;
+  user_id: string;
+}
+
+export interface UserProfileUpdateRequest {
+  full_name: string;
+  phone?: string | null;
 }
 
 export interface ValidationError {

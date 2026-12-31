@@ -20,6 +20,7 @@ from app.core.idempotency import (
 )
 from app.core.policy import has_permission
 from app.core.tenancy import TenantContext
+from app.modules.files.models import AuditEvent, StoredFile
 from app.modules.forms import schemas as s
 from app.modules.forms.models import (
     CustomFormDefinition,
@@ -606,6 +607,94 @@ async def eligible(db, actor, form, subject_id=None, *, listing=False):
     return await db.scalar(stmt.limit(1)) is not None
 
 
+async def _validate_file_attachments(
+    db: AsyncSession,
+    actor: TenantContext,
+    form: CustomFormDefinition,
+    fields: list[dict[str, Any]],
+    answers: dict[str, Any],
+    *,
+    subject_id: uuid.UUID | None = None,
+    existing_answers: dict[str, Any] | None = None,
+) -> None:
+    """Ensure every submitted file answer references an approved form attachment bound to this user, form, and student."""
+    for field in fields:
+        if field.get("field_type") != "file":
+            continue
+        key = field["key"]
+        val = answers.get(key)
+        if val is None or val == "":
+            continue
+        if existing_answers and existing_answers.get(key) == val:
+            continue
+        if not isinstance(val, str) or not val.startswith("stored-file:"):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=f"Invalid attachment reference for '{field.get('label') or key}'. Please upload the file first.",
+            )
+        parts = val.split(":", 2)
+        if len(parts) < 2:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=f"Malformed attachment reference for '{field.get('label') or key}'.",
+            )
+        try:
+            file_id = uuid.UUID(parts[1])
+        except ValueError:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=f"Invalid attachment ID for '{field.get('label') or key}'.",
+            ) from None
+        rec = await db.scalar(
+            select(StoredFile).where(
+                StoredFile.school_id == actor.school_id,
+                StoredFile.id == file_id,
+            )
+        )
+        if (
+            rec is None
+            or rec.source_module != "forms"
+            or rec.category != "form_attachments"
+            or rec.scan_status != "approved"
+            or rec.cleanup_status != "active"
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="Referenced attachment was not found or is not approved.",
+            )
+        if rec.uploaded_by_user_id != actor.user_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You cannot submit an attachment uploaded by another user.",
+            )
+        # Bind strictly to the original form and student recorded at upload time
+        upload_ev = await db.scalar(
+            select(AuditEvent).where(
+                AuditEvent.school_id == actor.school_id,
+                AuditEvent.action == "form.attachment_uploaded",
+                AuditEvent.target_type == "stored_file",
+                AuditEvent.target_id == str(file_id),
+            )
+        )
+        if upload_ev is None:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Attachment binding record could not be verified.",
+            )
+        meta = upload_ev.metadata_json or {}
+        if meta.get("form_id") != str(form.id):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="This attachment was uploaded for a different form and cannot be reused here.",
+            )
+        bound_student = meta.get("student_id")
+        if bound_student is not None and bound_student != (str(subject_id) if subject_id else None):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="This attachment was uploaded for a different student and cannot be reused.",
+            )
+
+
 async def submit_form(
     db: AsyncSession,
     actor: TenantContext,
@@ -661,8 +750,35 @@ async def submit_form(
     if form.closes_at is not None and now > form.closes_at:
         raise HTTPException(status_code=409, detail="This form's closing date has passed")
 
+    if body.expected_version is not None and form.version != body.expected_version:
+        raise HTTPException(
+            status_code=409,
+            detail="This form has been updated to a newer version. Please refresh and review the latest questions before submitting.",
+        )
+
     if form.response_policy == "one_per_student" and body.subject_id is None:
         raise HTTPException(422, "Please select a student for this form.")
+    # Serialize concurrent submissions for the same policy scope using a transaction advisory lock
+    if form.response_policy == "one_per_student" and body.subject_id is not None:
+        await db.execute(
+            select(
+                func.pg_advisory_xact_lock(
+                    func.hashtextextended(
+                        f"form_sub_student:{actor.school_id}:{form.id}:{body.subject_id}", 0
+                    )
+                )
+            )
+        )
+    elif form.response_policy == "one_per_recipient":
+        await db.execute(
+            select(
+                func.pg_advisory_xact_lock(
+                    func.hashtextextended(
+                        f"form_sub_user:{actor.school_id}:{form.id}:{actor.user_id}", 0
+                    )
+                )
+            )
+        )
     # Enforce submission policy
     if form.response_policy == "one_per_recipient":
         dup = await db.scalar(
@@ -686,6 +802,9 @@ async def submit_form(
             raise HTTPException(409, detail="A response has already been submitted for this student")
 
     _validate_answers(form.fields_json or [], body.answers)
+    await _validate_file_attachments(
+        db, actor, form, form.fields_json or [], body.answers, subject_id=body.subject_id
+    )
 
     scoped_idem = (
         hashlib.sha256(f"{actor.user_id}:{form.id}:{clean_key}".encode("utf-8")).hexdigest()
@@ -765,6 +884,15 @@ async def edit_submission(
         raise HTTPException(403, "You are no longer eligible to edit this response.")
 
     _validate_answers(form.fields_json or [], body.answers)
+    await _validate_file_attachments(
+        db,
+        actor,
+        form,
+        form.fields_json or [],
+        body.answers,
+        subject_id=sub.subject_id,
+        existing_answers=dict(sub.answers_json or {}),
+    )
 
     rev_count = int(
         await db.scalar(

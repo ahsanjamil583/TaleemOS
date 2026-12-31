@@ -30,7 +30,7 @@ cd D:\TaleemOS\apps\web
 npm run dev        # http://localhost:5173
 ```
 
-- **Development database checked read-only on 31 December 2026.** `taleemos` was at `20261230_0071`. The repository head is `20261231_0074` (Subscription & Plan Management in `0072`–`0073`, Custom Forms & Advanced Report Builder v2 in `0074`). Green Valley School is already on **Premium Trial** expiring **11 January 2027**. Before manual testing, the owner should back up the database, run `.\.venv\Scripts\python -m alembic upgrade head` from `apps\api`, verify with `.\.venv\Scripts\python -m alembic current`, and restart the API. Never apply development migrations on the owner's behalf.
+- **Development database checked read-only on 31 December 2026.** `taleemos` was at `20261230_0071`. The repository head is `20261231_0075` (Subscription & Plan Management in `0072`–`0073`, Custom Forms & Advanced Report Builder v2 in `0074`, Files, Exports & Retention Management v2 in `0075`). Green Valley School is already on **Premium Trial** expiring **11 January 2027**. Before manual testing, the owner should back up the database, run `.\.venv\Scripts\python -m alembic upgrade head` from `apps\api`, verify with `.\.venv\Scripts\python -m alembic current`, and restart the API. Never apply development migrations on the owner's behalf.
 - **Migration history.** Early installations ran an older 0064. Repair migration `20261229_0066` adds the column if absent and flags historical posted runs for review without changing payment amounts. Migration `20261229_0067` adds `origin`, `evidence_signature`, `decided_at`, `created_by_user_id`, `history_json`, and partial unique index `uq_esf_open_student_source` on `early_support_flags`. Migration `20261230_0068` extends Library, Stock & Inventory, Supply Requests, and Asset Management tables with forced PostgreSQL RLS and backfills the new `library.*`, `inventory.*`, and `assets.*` permissions plus `librarian` and `storekeeper` system roles. Migration `20261230_0069` adds persistent `payment_status` tracking (`not_required`/`pending`/`paid`/`linked`) on `stock_movements`, `school_assets`, and `asset_maintenance_logs`, and splits `assets.report_issue` from `assets.maintenance` (removing `assets.maintenance` from `teacher`). Migration `0070` adds campus scope to rooms and synchronizes operations payments with cashbook decisions. See section 9 for Transport v2 and test coverage.
 - Emails that are queued need the worker: `.\.venv\Scripts\python -m app.workers.runner`.
 - Change the platform admin's email or password: `.\.venv\Scripts\python scripts\set_admin.py`.
@@ -105,7 +105,7 @@ Web paths are in `apps/web/src/features`, API modules in `apps/api/app/modules`.
 | Page | Address | Web | API module |
 |---|---|---|---|
 | Landing page | `/` | `marketing/` | none |
-| Sign in, forgot password, school choice | `/login`, `/choose-school` | `auth/` (`ForgotPasswordForm.tsx`, `roleLabel.ts`) | `auth` |
+| Sign in, forgot password, school choice, profile | `/login`, `/choose-school`, `/profile` | `auth/` (`ForgotPasswordForm.tsx`, `roleLabel.ts`, `ProfilePage.tsx`, `profileApi.ts`) | `auth` |
 | School registration, activation | `/register-school`, `/registration-status`, `/activate` | `registration/` | `registration` |
 | Parent invitation | `/parent-invite` | `auth/ParentInvitePage.tsx`, shared form `AcceptInvite.tsx` | `guardians` |
 | Staff invitation | `/staff-invite` | `auth/StaffInvitePage.tsx`, shared form `AcceptInvite.tsx` | `rbac` |
@@ -113,7 +113,7 @@ Web paths are in `apps/web/src/features`, API modules in `apps/api/app/modules`.
 | Guided Setup | `/setup` | `setup/` | `setup` |
 | Roles & Access | `/roles` | `rbac/` | `rbac` |
 | Teaching Today (attendance, homework) | `/teach` | `teach/` | `attendance`, `homework` |
-| My Leave, My Payslips, My Messages | `/my-leave`, `/my-payslips`, `/my-messages` | `teach/` | `staff_ops`, `payroll`, `notifications` |
+| My Leave, My Payslips, My Messages, My Forms | `/my-leave`, `/my-payslips`, `/my-messages`, `/my-forms` | `teach/` | `staff_ops`, `payroll`, `notifications`, `forms` |
 | Timetable, My Timetable | `/office/timetable`, `/my-timetable` | `timetable/` | `timetable` |
 | Principal Overview | `/principal` | `teach/PrincipalOverviewPage.tsx` | `attendance` |
 | Students | `/office/students` | `office/StudentsPage.tsx` | `students` |
@@ -137,7 +137,7 @@ Web paths are in `apps/web/src/features`, API modules in `apps/api/app/modules`.
 | Files & Exports | `/office/files` | `office/FilesGovernancePage.tsx` | `files` |
 | Audit History | `/office/audit` | `office/AuditLogPage.tsx` | `files` |
 | Pilot & Support | `/pilot` | `office/PilotSupportPage.tsx` | `pilot` |
-| Parent portal | `/family` | `office/FamilyPortalPage.tsx`, `office/family/` | several |
+| Parent portal | `/family` | `parent/` (`ParentLayout`, `ParentDashboard`, `ChildSelector`, `parentNav`), `office/FamilyPortalPage.tsx`, `office/family/` | several |
 
 ## 7. How the important features behave
 
@@ -191,6 +191,10 @@ npm run client:check
 - For screen changes, also look at the page in a browser on desktop and phone width.
 
 ## 9. Current state
+
+- **Portal forms recheck, 31 December 2026** Saved portal live test (including revoked-child history), Ruff, MyFormsCard and client check passed. Extra in-memory test on disposable data failed: after submitting an attachment for child A and revoking that link, the uploader still downloaded it and reused the same reference for child B (both HTTP 200). Bind attachments to form, field and child, then recheck eligibility at download and submission. Browser not checked.
+
+- **File deletion recheck, 31 December 2026** Active lists exclude pending files, new deletions use two transactions and the regular worker checks for due jobs every 60 seconds. Targeted Ruff, one isolated live test, one frontend test and client check passed. Read-only development check found logo.png still on disk and pending with zero attempts. No worker started against development. Review deletion authority because files.upload counts as file management. Cleanup retries do not recheck dependencies before unlinking.
 
 - **Files v2 scope corrections (0075), 31 December 2026** Custom ZIP datasets require school-wide dataset authority and entitlement at selection, creation, retry, listing and download. Shared campus checks exclude grants limited to a section or subject. Expanded live export regression, web test, client check and Ruff passed. No new migration. Cleanup recovery runs during retention enforcement. Browser and real ClamAV not verified.
 
@@ -379,11 +383,11 @@ npm run client:check
 - Not tried with a real mailbox by the AI: the password code and the staff invitation. The tests use a stand-in mail server.
 
 **Known problems, not fixed.** The full list is in `docs/TESTING_KNOWN_ISSUES.md`. Fix them only when the owner asks. Check the current source before acting on older findings.
-1. A principal can invite someone as Owner. `create_staff_invitation` does not call `assert_can_delegate_permissions`.
-2. The server lets a principal replace the owner's roles, even with an empty list (`replace_membership_grants`). There is no button for it.
+1. **FIXED (31 December 2026):** `create_staff_invitation` now calls `assert_can_delegate_permissions` and checks Owner authority before inviting an Owner.
+2. **FIXED (31 December 2026):** `replace_membership_grants` now protects Owner role grants from being altered or cleared by non-owners.
 3. Check stale enrolments in exams, ID cards and certificates. Fee billing already filters for active students and active enrolments.
 4. Historical negative balances require owner review. See section 9. Combined payroll posting is retired.
-5. Year-End Rollover cannot be used: the page and the API use different addresses.
+5. **FIXED (31 December 2026):** Year-End Rollover API addresses and payloads aligned (`/rollovers/years`, `/rollovers/candidates`, `/rollovers/sections`, `/rollovers/preview`, `DELETE /rollovers/{id}`).
 6. FIXED 31 December 2026. Staff import supports new accounts.
 7. **FIXED (31 December 2026):** Create Portability Export now sends `Idempotency-Key` automatically (`sessionStorage` retry reuse, cleared on success), honours `VITE_API_ORIGIN` for downloads, returns `created_by_name`/`file_size_bytes`, requires revoke confirmation, and clears stale success banners on new actions. Verified in `test_files_exports_live.py` (1 passed) and `FilesGovernancePage.test.tsx` (1 passed).
 8. Registers left in "submitted" are missing from reports.
@@ -422,6 +426,28 @@ Implemented Phases 1–4 across migration `20261231_0075` (applied to `taleemos_
 - **Verification:** `alembic upgrade head` (`0074 -> 0075`) on `taleemos_hybrid_test`, Ruff (`All checks passed!`), `test_files_exports_live.py` (`1 passed`, 0 warnings), `FilesGovernancePage.test.tsx` (`1 passed`), `tsc -b --noEmit`, ESLint, `npm run client:check`, and `npm run build` all passed.
 - **Review fixes applied (31 December 2026, no new migration):** Revalidated **school-wide** dataset permissions & entitlements on every custom export download (and filtered unauthorized exports from listings); refactored both `POST /exports/{id}/revoke` and `POST /retention/{category}/run` to true two-phase transactions (Phase 1 commits `StorageCleanupJob` before Phase 2 unlinks any physical file); protected active unarchived documents from retention cleanup (`archived_at IS NOT NULL` required); separated payroll file authorization using `payroll.read`'s specific campus scope (fail-closed for unassigned payroll files, never bypassed by `fees.collect`/`setup.manage`/`files.read`); added `retry_pending_cleanup_jobs` (and wired it into `enforce_retention_policies`) to recover previously pending/due failed cleanup jobs; passed configured ClamAV/AV settings consistently into `finance/submissions.py` `store_finance_file` (returning `503` when mandatory scanning is unavailable); cleared SQLAlchemy `ARRAY.any()` and Starlette `HTTP_422` warnings.
 - **Pending:** Apply migration `20261231_0075` to dev DB manually when ready (`0071 -> 0075`), academic year/campus/class/section/date-range export wizard filters, background worker for large exports, optional local ClamAV daemon setup, and live desktop/390px browser walkthrough.
+
+### Parent & Staff Portal Forms Integration (31 December 2026)
+
+Completed integration between Forms & Reports, Parent Portal (`/family`), Staff Portal (`/my-forms`), and in-app Notifications (`send_notice`) with **zero database migration** and full backward compatibility for existing published forms (including **School Transport Survey 2026-27 V2** — no recreation or republication required, dev `taleemos` untouched):
+- **Backend (`apps/api/app/modules/forms/portal_service.py`, `router.py`, `schemas.py`, `service.py`, `rbac/router.py`):** Added `GET /forms/my-forms` (optional `student_id`, `status`), `GET /forms/my-submissions`, `GET /forms/definitions/{id}/audience-preview`, `GET /forms/definitions/{id}/pending-recipients`, and `POST /forms/definitions/{id}/remind`. Added `expected_version` mismatch protection (`409`) and `pg_advisory_xact_lock` concurrency locking in `submit_form`. Publication notices & reminders reuse `send_notice` (grouped per `guardian_id` to satisfy `uq_notification_deliveries_logical`, deduplicated via `AuditEvent`). Removed overly broad `forms.read`/`students.read` gate on `submit_form` so any active eligible staff role can submit assigned forms via `eligible()`. Added `/my-forms` to staff self-service navigation.
+- **Frontend:** Built shared `DynamicFormRenderer.tsx` (supports all 20 backend `FieldType`s, `label_ur`, RTL, mobile 390px, inline validation), `MyFormsCard.tsx` integrated into `FamilyPortalPage.tsx` (Pending/Submitted/Closed/All tabs, summary strip, pending count tile, per-child status, confirmation dialog, `Idempotency-Key` retry reuse, unsaved draft preservation, English + Urdu in `src/i18n/messages.ts`), `MyFormsPage.tsx` at `/my-forms` (wired in `App.tsx` + `navModel.ts`), and upgraded `ResponsesTab.tsx` (human-readable question labels, audience summary strip, Pending Recipients view, manual Send Reminders with confirmation).
+- **Verification:** Ruff (`All checks passed!`), `test_portal_forms_live.py` (`1 passed`), `test_forms_and_reports_v2_live.py` (`2 passed`), OpenAPI/TS client regenerated.
+- **Privacy & attachment fixes (31 December 2026):** Revoked-child responses are hidden in both `/forms/my-submissions` and `/forms/my-forms` (even without `student_id`). Form attachments are bound to their form, question, and student, blocking cross-child reuse and post-revocation downloads (`403`).
+- **Pending:** Live desktop/390px browser walkthrough of Parent & Staff My Forms and automated scheduled deadline reminder cron trigger in worker.
+
+### Late 31 December 2026 fixes & My Profile (no migration required)
+
+- **File Deletion Workflow (`DELETE /files/{id}`, `apps/api/app/workers/runner.py`, `FileManagerTab.tsx`):** Files marked `pending_cleanup` are immediately excluded from active lists with preview/download/edit blocked. Deletions use two separate transactions (DB commit before physical unlink), and the regular worker retries due cleanup jobs every 60 seconds.
+- **Report Builder Export CSRF fix (`formsApi.ts`):** Switched `exportReportBlob` from hardcoded `csrf_token=` to `readCsrfCookie()` (`taleemos_csrf`), fixing HTTP 403 on CSV/Excel/PDF exports. Ready-to-Run Templates remain intact.
+- **Audit History (`/office/audit`):** Fixed backend filters, added `actor_name`, enforced strict `audit.read` + campus scope, added pagination, and upgraded `AuditLogPage.tsx`.
+- **Year-End Rollover (`/office/rollover`):** Added `/rollovers/years`, `/rollovers/candidates`, `/rollovers/sections`, and `DELETE /rollovers/{id}`; aligned `/rollovers/preview` payload; blocked same-year rollover (`422`); updated both `Student.status` and `Student.current_status` on commit/reverse; added audit events; redesigned `RolloverPage.tsx` as a 3-step Forest Green flow. Verified with `test_rollover_live.py` (`1 passed`).
+- **Roles & Access (`/roles`):** Added `assert_can_delegate_permissions` + Owner check on `create_staff_invitation`, Owner grant protection on `replace_membership_grants`, `staff_invitation.revoked` audit event, and inline revoke confirmation in `RolesPage.tsx`. Verified with `test_staff_invites_live.py` (`5 passed`).
+- **My Profile (`/profile`):** Added clickable sidebar profile card, `apps/api/app/modules/auth/profile.py` (`GET`/`PATCH /me/profile`, `POST`/`GET`/`DELETE /me/avatar`, `POST /me/password`, `GET /me/sessions` with unique `operation_id="listMyActiveSessions"`, `POST /me/sessions/revoke-others`), `ProfilePage.tsx`, and `profileApi.ts`. Supports initials avatar fallback, PNG/JPEG avatar upload (≤ 2 MB stored under `local_storage_root/avatars/{user_id}.img`), Change Password (revokes other sessions), 2FA setup (reuses `MfaEnrollment`), and Active Sessions management. Verified with Ruff, OpenAPI export (0 warnings), `npm run client:generate`, ESLint, `tsc -b --noEmit`, and `npm run build`.
+- **Duplicate Sidebar "School Context" fix (`AppLayout.tsx`):** Fallback `School Context` link is now appended only when backend `menuItems` does not already include `/choose-school`. Verified with ESLint and `tsc -b --noEmit`.
+- **Parent Portal multi-page redesign (`/family`, no migration):** Replaced the single scrolling page with a dedicated Forest Green shell (`apps/web/src/features/parent/`: `ParentLayout.tsx`, `ParentDashboard.tsx`, `ChildSelector.tsx`, `parentNav.ts`), rendered directly in `App.tsx` without nesting inside the admin sidebar. Features a 6-group desktop sidebar, fixed 5-button mobile bottom nav (`Home`, `Study`, `Fees`, `Chat`, `More`) with slide-over drawer and Urdu RTL support, persistent child selector, redesigned dashboard (4 KPI tiles, **Needs Your Attention**, Quick Actions, max 3 announcements/events), lazy query loading per `?tab=` section, and full English + Urdu labels in `src/i18n/messages.ts`. Existing card components, permissions, sibling payments, and privacy checks are preserved. Verified with ESLint, `tsc -b --noEmit`, `MyFormsCard.test.tsx` (`1 passed`), and `npm run build`.
+- **Receptionist Dashboard upgrade (`/office/dashboards`, no migration):** Added backward-compatible `active_students_count` and `pending_guardian_verifications` fields to `ReceptionQueueOut` (`dashboards/schemas.py`, `dashboards/service.py`, `office/api.ts`). Updated `DashboardsPage.tsx` so reception-only users get a full-width card (no unused `Period` input), 5 clickable KPI tiles (Active Students, Open Enquiries, Pending Admissions, Pending Guardian Links, Issued Docs), and permission-gated Quick Actions. Verified with Ruff, OpenAPI export, `client:generate`, ESLint, `tsc -b --noEmit`, and `DashboardsPage.test.tsx` (`3 passed`).
+- **Git state:** Uncommitted local changes exist since commit `ab5f32d`. Development DB (`taleemos`) remains untouched at `20261230_0071`; `taleemos_hybrid_test` is at `20261231_0075`. Live browser walkthroughs for these screens remain pending.
 
 ### Other ideas awaiting assignment
 

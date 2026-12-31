@@ -23,7 +23,12 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.audit import record_audit_event
 from app.core.tenancy import set_transaction_school_context
-from app.modules.files.authz import find_file_dependencies, is_financial_file, is_payroll_file
+from app.modules.files.authz import (
+    find_file_dependencies,
+    is_financial_file,
+    is_form_attachment,
+    is_payroll_file,
+)
 from app.modules.files.models import (
     ExportJob,
     RetentionExecutionLog,
@@ -121,6 +126,11 @@ async def preview_retention_cleanup(
         )
         for sf in files:
             deps = await find_file_dependencies(session, school_id, sf.id)
+            if is_form_attachment(sf):
+                result.protected_count += 1
+                reason = "Submitted form attachments are protected from automated deletion"
+                result.skip_reasons[reason] = result.skip_reasons.get(reason, 0) + 1
+                continue
             if is_payroll_file(sf) or is_financial_file(sf, deps):
                 result.protected_count += 1
                 reason = "Financial or payroll evidence is protected from automated deletion"
@@ -224,6 +234,11 @@ async def queue_policy_cleanup(
         )
         for sf in files:
             deps = await find_file_dependencies(session, school_id, sf.id)
+            if is_form_attachment(sf):
+                skipped_count += 1
+                reason = "Submitted form attachments are protected"
+                skip_reasons[reason] = skip_reasons.get(reason, 0) + 1
+                continue
             if is_payroll_file(sf) or is_financial_file(sf, deps):
                 skipped_count += 1
                 reason = "Financial or payroll evidence is protected"

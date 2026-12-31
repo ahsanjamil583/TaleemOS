@@ -212,23 +212,51 @@ async def run_subscription_maintenance_job(settings: Settings) -> dict[str, dict
         await engine.dispose()
 
 
+async def run_storage_cleanup_job(settings: Settings) -> dict[str, int]:
+    from pathlib import Path
+    from app.modules.files.retention import retry_pending_cleanup_jobs
+
+    engine = create_db_engine(settings)
+    try:
+        return await retry_pending_cleanup_jobs(
+            create_session_factory(engine),
+            storage_root=Path(settings.local_storage_root),
+            enforce_runtime_role=settings.enforce_runtime_role,
+        )
+    finally:
+        await engine.dispose()
+
+
 async def run_worker_loop(
     settings: Settings,
     *,
     poll_interval_seconds: float = 5.0,
     support_scan_interval_seconds: float = 3600.0,
     subscription_maintenance_interval_seconds: float = 3600.0,
+    storage_cleanup_interval_seconds: float = 60.0,
 ) -> None:
     worker_id = f"{socket.gethostname()}-{uuid.uuid4().hex[:8]}"
     adapter = build_delivery_adapter(settings)
     logger.info("Starting TaleemOS worker %s (external_delivery=%s)", worker_id, settings.external_delivery_enabled)
     last_support_scan: float | None = None
     last_sub_maintenance: float | None = None
+    last_storage_cleanup: float | None = None
     while True:
         stats = await run_worker_once(settings, worker_id=worker_id, adapter=adapter)
         if stats["claimed"] > 0 or stats["reclaimed"] > 0:
             logger.info("Worker cycle: %s", stats)
         now_mono = time.monotonic()
+        if (
+            last_storage_cleanup is None
+            or (now_mono - last_storage_cleanup) >= storage_cleanup_interval_seconds
+        ):
+            try:
+                cleanup_stats = await run_storage_cleanup_job(settings)
+                if cleanup_stats["cleaned"] > 0 or cleanup_stats["failed"] > 0:
+                    logger.info("Storage cleanup cycle: %s", cleanup_stats)
+            except Exception:
+                logger.exception("Storage cleanup background job failed")
+            last_storage_cleanup = now_mono
         if last_support_scan is None or (now_mono - last_support_scan) >= support_scan_interval_seconds:
             try:
                 scan_stats = await run_support_flag_scan_job(settings)

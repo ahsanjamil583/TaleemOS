@@ -36,17 +36,17 @@ function Metric({
   value,
   tone = "default",
   className = "",
+  onClick,
 }: {
   icon: IconName;
   label: string;
   value: string | number;
   tone?: "default" | "warning";
   className?: string;
+  onClick?: () => void;
 }) {
-  return (
-    <div
-      className={`flex items-center gap-3 rounded-[var(--radius-input)] bg-surface-secondary p-3 ${className}`}
-    >
+  const inner = (
+    <>
       <span
         className={tone === "warning" ? "t-icon-chip t-icon-chip-soft" : "t-icon-chip"}
         style={
@@ -63,6 +63,26 @@ function Metric({
         </p>
         <p className="t-tabular text-base font-semibold text-ink">{value}</p>
       </div>
+    </>
+  );
+
+  if (onClick) {
+    return (
+      <button
+        type="button"
+        onClick={onClick}
+        className={`flex w-full items-center gap-3 rounded-[var(--radius-input)] bg-surface-secondary p-3 text-left transition-colors hover:bg-canvas ${className}`}
+      >
+        {inner}
+      </button>
+    );
+  }
+
+  return (
+    <div
+      className={`flex items-center gap-3 rounded-[var(--radius-input)] bg-surface-secondary p-3 ${className}`}
+    >
+      {inner}
     </div>
   );
 }
@@ -190,7 +210,7 @@ export function DashboardsPage({
             </div>
           ) : null}
 
-          {showManagementView ? (
+          {showManagementView && (canOwner || canAccounts) ? (
             <div className="w-full sm:w-44">
               <Input
                 label="Period"
@@ -332,38 +352,131 @@ export function DashboardsPage({
           ) : null}
 
           {/* Bento: operational queues */}
-          <section aria-label="Operational queues" className="t-bento t-rise">
+          <section
+            aria-label="Operational queues"
+            className={
+              receptionQuery.data && accountsQuery.data ? "t-bento t-rise" : "t-rise space-y-6"
+            }
+          >
             {receptionQuery.data ? (
-              <Card className="t-bento-2 space-y-3">
+              <Card
+                className={`${accountsQuery.data ? "t-bento-2" : "w-full"} space-y-4`}
+              >
                 <div className="flex items-center gap-2.5">
                   <span className="t-icon-chip">
                     <Icon name="admissions" size={16} />
                   </span>
-                  <h2 className="t-card-heading">Reception &amp; Document Queue</h2>
+                  <div>
+                    <h2 className="t-card-heading">Reception &amp; Document Queue</h2>
+                    {!accountsQuery.data ? (
+                      <p className="text-xs text-ink-secondary">
+                        Live front-desk overview for students, admissions, guardians, and documents.
+                      </p>
+                    ) : null}
+                  </div>
                 </div>
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <div
+                  className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${
+                    accountsQuery.data ? "" : "lg:grid-cols-5"
+                  }`}
+                >
+                  <Metric
+                    icon="students"
+                    label="Active Students"
+                    value={receptionQuery.data.active_students_count ?? 0}
+                    onClick={() => onNavigate("/office/students")}
+                  />
                   <Metric
                     icon="communications"
                     label="Open Enquiries"
                     value={receptionQuery.data.open_enquiries}
+                    tone={receptionQuery.data.open_enquiries > 0 ? "warning" : "default"}
+                    onClick={() => onNavigate("/office/admissions")}
                   />
                   <Metric
                     icon="admissions"
                     label="Pending Admissions"
                     value={receptionQuery.data.pending_admissions}
+                    tone={receptionQuery.data.pending_admissions > 0 ? "warning" : "default"}
+                    onClick={() => onNavigate("/office/admissions")}
                   />
                   <Metric
-                    className="sm:col-span-2"
+                    icon="guardians"
+                    label="Pending Guardian Links"
+                    value={receptionQuery.data.pending_guardian_verifications ?? 0}
+                    tone={
+                      (receptionQuery.data.pending_guardian_verifications ?? 0) > 0
+                        ? "warning"
+                        : "default"
+                    }
+                    onClick={() => onNavigate("/office/guardians")}
+                  />
+                  <Metric
                     icon="documents"
                     label="Issued Docs"
                     value={receptionQuery.data.issued_documents_count}
+                    onClick={() => onNavigate("/office/documents")}
                   />
                 </div>
+
+                {!accountsQuery.data ? (
+                  <div className="border-t border-edge pt-4">
+                    <p className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-ink-muted">
+                      Quick Actions
+                    </p>
+                    <div className="grid grid-cols-2 gap-2.5 sm:flex sm:flex-wrap">
+                      {[
+                        {
+                          label: "Admissions",
+                          path: "/office/admissions",
+                          icon: "admissions" as IconName,
+                          show: perms.has("students.manage") || perms.has("setup.manage"),
+                        },
+                        {
+                          label: "Students",
+                          path: "/office/students",
+                          icon: "students" as IconName,
+                          show: perms.has("students.read") || perms.has("students.manage"),
+                        },
+                        {
+                          label: "Guardians",
+                          path: "/office/guardians",
+                          icon: "guardians" as IconName,
+                          show: perms.has("guardians.verify"),
+                        },
+                        {
+                          label: "Roster Import",
+                          path: "/office/imports",
+                          icon: "imports" as IconName,
+                          show: perms.has("students.manage") || perms.has("setup.manage"),
+                        },
+                        {
+                          label: "Templates & Cards",
+                          path: "/office/documents",
+                          icon: "documents" as IconName,
+                          show: perms.has("students.read") || perms.has("students.manage"),
+                        },
+                      ]
+                        .filter((a) => a.show)
+                        .map((action) => (
+                          <button
+                            key={action.path}
+                            type="button"
+                            onClick={() => onNavigate(action.path)}
+                            className="flex min-h-10 items-center justify-center gap-2 rounded-[var(--radius-button)] border border-edge bg-white px-4 py-2 text-xs font-semibold text-primary transition-colors hover:border-primary hover:bg-status-success-bg/40"
+                          >
+                            <Icon name={action.icon} size={15} className="shrink-0" />
+                            <span>{action.label}</span>
+                          </button>
+                        ))}
+                    </div>
+                  </div>
+                ) : null}
               </Card>
             ) : null}
 
             {accountsQuery.data ? (
-              <Card className="t-bento-2 space-y-3">
+              <Card className={`${receptionQuery.data ? "t-bento-2" : "w-full"} space-y-3`}>
                 <div className="flex items-center gap-2.5">
                   <span className="t-icon-chip">
                     <Icon name="finance" size={16} />

@@ -1,4 +1,4 @@
-import { apiRequest } from "../../auth/api";
+import { apiRequest, readCsrfCookie } from "../../auth/api";
 
 export interface FormFieldSpec {
   key: string;
@@ -275,21 +275,27 @@ export async function exportReportBlob(
   payload: ReportRunRequest
 ): Promise<Blob> {
   const origin = import.meta.env.VITE_API_ORIGIN ?? "";
-  const csrf = document.cookie
-    .split("; ")
-    .find((c) => c.startsWith("csrf_token="))
-    ?.split("=")[1];
+  const csrf = readCsrfCookie();
   const res = await fetch(`${origin}/api/v1/schools/${schoolId}/forms/reports/export/${format}`, {
     method: "POST",
     credentials: "include",
     headers: {
       "Content-Type": "application/json",
-      ...(csrf ? { "X-CSRF-Token": decodeURIComponent(csrf) } : {}),
+      ...(csrf ? { "X-CSRF-Token": csrf } : {}),
     },
     body: JSON.stringify(payload),
   });
   if (!res.ok) {
-    throw new Error(`Report export failed (HTTP ${res.status})`);
+    let detail = `Report export failed (HTTP ${res.status})`;
+    try {
+      const data = (await res.json()) as { detail?: unknown };
+      if (typeof data?.detail === "string" && data.detail.trim()) {
+        detail = data.detail.trim();
+      }
+    } catch {
+      // ignore non-JSON error body
+    }
+    throw new Error(detail);
   }
   return res.blob();
 }
@@ -323,4 +329,165 @@ export function formatReportValue(val: unknown, colType?: string): string {
     }
   }
   return String(val);
+}
+
+// =====================================================================
+// Parent & Staff Portal Forms API (Phases 1–5)
+// =====================================================================
+
+export interface MyAssignedFormItem {
+  id: string;
+  form_key: string;
+  title: string;
+  description?: string | null;
+  category: string;
+  audience_type: string;
+  response_policy: string;
+  allow_edit_until_close: boolean;
+  version: number;
+  opens_at?: string | null;
+  closes_at?: string | null;
+  published_at?: string | null;
+  confirmation_message?: string | null;
+  is_sensitive: boolean;
+  question_count: number;
+  fields_json: FormFieldSpec[];
+  portal_status: "pending" | "closing_soon" | "submitted" | "closed" | "scheduled" | string;
+  can_submit: boolean;
+  can_edit: boolean;
+  already_submitted_for_student: boolean;
+  student_id?: string | null;
+  student_name?: string | null;
+  section_name?: string | null;
+  my_submission?: FormSubmissionItem | null;
+}
+
+export interface FormAudiencePreviewItem {
+  form_id: string;
+  eligible_students: number;
+  eligible_guardians: number;
+  eligible_staff: number;
+  submitted_count: number;
+  pending_count: number;
+}
+
+export interface FormPendingRecipientItem {
+  recipient_type: string;
+  name: string;
+  student_id?: string | null;
+  student_name?: string | null;
+  section_name?: string | null;
+}
+
+export interface FormReminderResultItem {
+  form_id: string;
+  parents_reminded: number;
+  staff_reminded: number;
+  total_reminded: number;
+}
+
+export function listMyForms(
+  schoolId: string,
+  params: { studentId?: string | null; status?: string } = {}
+): Promise<MyAssignedFormItem[]> {
+  const qs = new URLSearchParams();
+  if (params.studentId) qs.set("student_id", params.studentId);
+  if (params.status && params.status !== "all") qs.set("status", params.status);
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  return apiRequest(`/schools/${schoolId}/forms/my-forms${suffix}`);
+}
+
+export function listMySubmissions(
+  schoolId: string,
+  studentId?: string | null
+): Promise<FormSubmissionItem[]> {
+  const qs = studentId ? `?student_id=${encodeURIComponent(studentId)}` : "";
+  return apiRequest(`/schools/${schoolId}/forms/my-submissions${qs}`);
+}
+
+export function submitFormPortal(
+  schoolId: string,
+  formId: string,
+  payload: {
+    answers: Record<string, unknown>;
+    subjectId?: string | null;
+    expectedVersion?: number;
+    idempotencyKey?: string;
+  }
+): Promise<FormSubmissionItem> {
+  const key =
+    payload.idempotencyKey?.trim() ||
+    (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID()
+      : `fsub-${Date.now()}`);
+  return apiRequest(`/schools/${schoolId}/forms/definitions/${formId}/submit`, {
+    method: "POST",
+    headers: { "Idempotency-Key": key },
+    body: JSON.stringify({
+      answers: payload.answers,
+      ...(payload.subjectId ? { subject_id: payload.subjectId } : {}),
+      ...(payload.expectedVersion !== undefined ? { expected_version: payload.expectedVersion } : {}),
+    }),
+  });
+}
+
+export function editFormSubmission(
+  schoolId: string,
+  submissionId: string,
+  payload: { answers: Record<string, unknown>; editReason?: string }
+): Promise<FormSubmissionItem> {
+  return apiRequest(`/schools/${schoolId}/forms/submissions/${submissionId}`, {
+    method: "PATCH",
+    body: JSON.stringify({
+      answers: payload.answers,
+      ...(payload.editReason ? { edit_reason: payload.editReason } : {}),
+    }),
+  });
+}
+
+export function getFormAudiencePreview(
+  schoolId: string,
+  formId: string
+): Promise<FormAudiencePreviewItem> {
+  return apiRequest(`/schools/${schoolId}/forms/definitions/${formId}/audience-preview`);
+}
+
+export function getFormPendingRecipients(
+  schoolId: string,
+  formId: string
+): Promise<FormPendingRecipientItem[]> {
+  return apiRequest(`/schools/${schoolId}/forms/definitions/${formId}/pending-recipients`);
+}
+
+export function sendFormReminders(
+  schoolId: string,
+  formId: string
+): Promise<FormReminderResultItem> {
+  return apiRequest(`/schools/${schoolId}/forms/definitions/${formId}/remind`, {
+    method: "POST",
+  });
+}
+
+export interface FormAttachmentUploadOut {
+  file_id: string;
+  filename: string;
+  size_bytes: number;
+  scan_status: string;
+  reference: string;
+}
+
+export function uploadFormAttachment(
+  schoolId: string,
+  formId: string,
+  payload: {
+    filename: string;
+    content_type: string;
+    content_base64: string;
+    student_id?: string | null;
+  }
+): Promise<FormAttachmentUploadOut> {
+  return apiRequest(`/schools/${schoolId}/forms/definitions/${formId}/attachments`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
 }

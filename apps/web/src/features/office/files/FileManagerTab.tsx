@@ -57,6 +57,7 @@ export function FileManagerTab({ schoolId }: FileManagerTabProps) {
   const [editName, setEditName] = useState("");
   const [editCat, setEditCat] = useState("general");
   const [editDesc, setEditDesc] = useState("");
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const listQuery = useQuery({
     queryKey: ["files", "browse", schoolId, search, category, classification, scanStatus, viewMode, sort, page, pageSize],
@@ -178,8 +179,13 @@ export function FileManagerTab({ schoolId }: FileManagerTabProps) {
       setError(null);
       setBanner(null);
     },
-    onSuccess: () => {
-      setBanner("File queued for safe cleanup.");
+    onSuccess: (res) => {
+      setConfirmDeleteId(null);
+      setBanner(
+        res.cleanup_status === "cleaned"
+          ? "File deleted and removed from active list."
+          : "File removed from active list and queued for safe cleanup."
+      );
       setSelectedFileId(null);
       refreshAll();
     },
@@ -647,13 +653,38 @@ export function FileManagerTab({ schoolId }: FileManagerTabProps) {
                   <button
                     type="button"
                     disabled={!detailQuery.data.can_delete || deleteMut.isPending}
-                    onClick={() => deleteMut.mutate(detailQuery.data!.id)}
-                    title={detailQuery.data.delete_blocked_reason || "Queue file for safe cleanup"}
+                    onClick={() => setConfirmDeleteId(detailQuery.data!.id)}
+                    title={detailQuery.data.delete_blocked_reason || "Delete this file"}
                     className="rounded border border-status-error bg-white px-2.5 py-1 text-[11px] font-medium text-status-error-text disabled:opacity-40"
                   >
                     Delete
                   </button>
                 </div>
+                {confirmDeleteId === detailQuery.data.id ? (
+                  <div className="space-y-2 rounded border border-status-error bg-surface-secondary p-2.5 text-[11px]">
+                    <p className="text-ink">
+                      Delete <strong>{detailQuery.data.display_name || detailQuery.data.original_filename}</strong>?
+                      It will immediately disappear from the active list and be removed safely.
+                    </p>
+                    <div className="flex gap-1.5">
+                      <button
+                        type="button"
+                        disabled={deleteMut.isPending}
+                        onClick={() => deleteMut.mutate(detailQuery.data!.id)}
+                        className="rounded bg-status-error-text px-2 py-1 text-white disabled:opacity-50"
+                      >
+                        {deleteMut.isPending ? "Deleting..." : "Confirm Delete"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(null)}
+                        className="rounded border border-edge bg-white px-2 py-1"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
                 {!detailQuery.data.can_delete && detailQuery.data.delete_blocked_reason ? (
                   <p className="text-[11px] text-ink-secondary">{detailQuery.data.delete_blocked_reason}</p>
                 ) : null}

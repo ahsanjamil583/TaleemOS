@@ -13,8 +13,9 @@ from app.modules.finance.funding_accounts import list_financial_accounts
 from app.modules.finance.models import BankSettlementLine, CashbookEntry, FeeInvoice
 from app.modules.finance.scope import campus_enrolments
 from app.modules.finance.service import campus_financial_report, payroll_obligations
+from app.modules.guardians.models import StudentGuardianLink
 from app.modules.setup.models import Section
-from app.modules.students.models import Enrolment, school_day
+from app.modules.students.models import Enrolment, Student, school_day
 
 
 async def get_owner_overview(
@@ -172,10 +173,36 @@ async def get_reception_queue(db: AsyncSession, school_id: uuid.UUID) -> s.Recep
         )
         or 0
     )
+    active_students = int(
+        (
+            await db.scalar(
+                select(func.count())
+                .select_from(Student)
+                .where(Student.school_id == school_id, Student.status == "active")
+            )
+        )
+        or 0
+    )
+    pending_guardian_verifications = int(
+        (
+            await db.scalar(
+                select(func.count())
+                .select_from(StudentGuardianLink)
+                .where(
+                    StudentGuardianLink.school_id == school_id,
+                    StudentGuardianLink.verification_status == "pending",
+                    StudentGuardianLink.revoked_at.is_(None),
+                )
+            )
+        )
+        or 0
+    )
     return s.ReceptionQueueOut(
         open_enquiries=open_enquiries,
         pending_admissions=pending_admissions,
         issued_documents_count=issued_docs,
+        active_students_count=active_students,
+        pending_guardian_verifications=pending_guardian_verifications,
     )
 
 

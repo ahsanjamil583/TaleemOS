@@ -1,13 +1,18 @@
+import base64
+import binascii
 import uuid
+from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import record_audit_event
 from app.core.policy import has_permission
 from app.core.tenancy import TenantContext, get_tenant_db
-from app.modules.forms import exports, reports_service, service
+from app.modules.files.models import StoredFile
+from app.modules.files.scanner import quarantine_and_scan_file
+from app.modules.forms import exports, portal_service, reports_service, service
 from app.modules.forms import schemas as s
 from app.modules.forms.templates import FORM_TEMPLATES, REPORT_TEMPLATES
 from app.modules.tenancy.models import School
@@ -71,6 +76,8 @@ async def create_form_version(
     db, actor = tenant_db
     await _require_any(db, actor, "forms.manage", "setup.manage")
     form = await service.create_form_version(db, actor, body)
+    if form.status in ("published", "scheduled"):
+        await portal_service.send_form_publication_notice(db, actor.school_id, form)
     out = await service._enrich_form_out(db, form, response_count=0)
     await db.commit()
     return out
@@ -99,6 +106,7 @@ async def publish_form(
     db, actor = tenant_db
     await _require_any(db, actor, "forms.publish", "forms.manage", "setup.manage")
     form = await service.set_form_status(db, actor, form_id, "publish", body)
+    await portal_service.send_form_publication_notice(db, actor.school_id, form)
     out = await service._enrich_form_out(db, form)
     await db.commit()
     return out
@@ -194,6 +202,181 @@ async def list_forms(
 # =====================================================================
 
 
+# =====================================================================
+# Parent & Staff Portal Forms + Reminders (Phases 1–4)
+# =====================================================================
+
+
+@router.get("/my-forms", response_model=list[s.MyAssignedFormOut])
+async def list_my_forms(
+    student_id: uuid.UUID | None = Query(default=None),
+    status_filter: str = Query(default="all", alias="status"),
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(get_tenant_db),
+):
+    db, actor = tenant_db
+    return await portal_service.list_my_assigned_forms(
+        db, actor, student_id=student_id, status_filter=status_filter
+    )
+
+
+@router.get("/my-submissions", response_model=list[s.FormSubmissionOut])
+async def list_my_submissions(
+    student_id: uuid.UUID | None = Query(default=None),
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(get_tenant_db),
+):
+    db, actor = tenant_db
+    return await portal_service.list_my_submissions(db, actor, student_id=student_id)
+
+
+@router.get("/definitions/{form_id}/audience-preview", response_model=s.FormAudiencePreviewOut)
+async def get_form_audience_preview(
+    form_id: uuid.UUID,
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(get_tenant_db),
+):
+    db, actor = tenant_db
+    await _require_any(db, actor, "forms.responses.read", "forms.manage", "setup.manage")
+    form = await db.scalar(
+        select(service.CustomFormDefinition).where(
+            service.CustomFormDefinition.school_id == actor.school_id,
+            service.CustomFormDefinition.id == form_id,
+        )
+    )
+    if form is None:
+        raise HTTPException(404, detail="Form not found")
+    return await portal_service.get_audience_preview(db, actor.school_id, form)
+
+
+@router.get("/definitions/{form_id}/pending-recipients", response_model=list[s.FormPendingRecipientOut])
+async def get_form_pending_recipients(
+    form_id: uuid.UUID,
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(get_tenant_db),
+):
+    db, actor = tenant_db
+    await _require_any(db, actor, "forms.responses.read", "forms.manage", "setup.manage")
+    return await portal_service.get_pending_recipients(db, actor, form_id)
+
+
+@router.post("/definitions/{form_id}/remind", response_model=s.FormReminderResultOut)
+async def send_form_reminder(
+    form_id: uuid.UUID,
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(get_tenant_db),
+):
+    db, actor = tenant_db
+    await _require_any(db, actor, "forms.publish", "forms.manage", "setup.manage")
+    res = await portal_service.send_form_reminders(db, actor, form_id)
+    await db.commit()
+    return res
+
+
+@router.post("/definitions/{form_id}/attachments", response_model=s.FormAttachmentUploadOut, status_code=status.HTTP_201_CREATED)
+async def upload_form_attachment(
+    form_id: uuid.UUID,
+    body: s.FormAttachmentUploadRequest,
+    request: Request,
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(get_tenant_db),
+):
+    """Upload and validate a file attachment strictly for an eligible form respondent."""
+    db, actor = tenant_db
+    form = await db.scalar(
+        select(service.CustomFormDefinition).where(
+            service.CustomFormDefinition.school_id == actor.school_id,
+            service.CustomFormDefinition.id == form_id,
+        )
+    )
+    if form is None:
+        raise HTTPException(404, detail="Form not found")
+    if not await service.eligible(db, actor, form, subject_id=body.student_id):
+        raise HTTPException(403, detail="You are not authorized to upload attachments for this form.")
+    has_file_field = any(
+        f.get("field_type") == "file" for f in (form.fields_json or [])
+    )
+    if not has_file_field:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="This form does not contain a file attachment question.",
+        )
+    now = datetime.now(timezone.utc)
+    if form.status != "published" or not form.is_active:
+        raise HTTPException(409, detail="This form is not currently accepting attachments.")
+    if form.opens_at is not None and now < form.opens_at:
+        raise HTTPException(409, detail="This form is not open for submissions yet.")
+    if form.closes_at is not None and now > form.closes_at:
+        raise HTTPException(409, detail="This form's closing date has passed.")
+
+    try:
+        raw_bytes = base64.b64decode(body.content_base64, validate=True)
+    except (binascii.Error, ValueError):
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Invalid file data")
+
+    settings = request.app.state.settings
+    outcome = quarantine_and_scan_file(
+        storage_root=settings.local_storage_root,
+        school_id=actor.school_id,
+        filename=body.filename,
+        declared_content_type=body.content_type.strip().lower(),
+        raw_bytes=raw_bytes,
+        max_bytes=settings.max_upload_bytes,
+        malware_scanner_backend=settings.malware_scanner_backend,
+        malware_scan_required=settings.malware_scan_required,
+        clamd_host=settings.clamd_host,
+        clamd_port=settings.clamd_port,
+    )
+    if outcome.scan_status == "quarantined":
+        raise HTTPException(
+            status_code=503,
+            detail=outcome.rejection_reason or "File held in quarantine because mandatory antivirus scanning is unavailable.",
+        )
+    if outcome.scan_status != "approved":
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=outcome.rejection_reason or "File type or content is not permitted.",
+        )
+
+    rec = StoredFile(
+        school_id=actor.school_id,
+        uploaded_by_user_id=actor.user_id,
+        original_filename=outcome.original_filename,
+        display_name=outcome.original_filename,
+        storage_key=outcome.storage_key,
+        declared_content_type=body.content_type.strip().lower(),
+        detected_content_type=outcome.detected_content_type,
+        size_bytes=outcome.size_bytes,
+        sha256_hex=outcome.sha256_hex,
+        category="form_attachments",
+        classification="confidential",
+        source_module="forms",
+        scan_status="approved",
+        malware_scan_status=outcome.malware_scan_status,
+        malware_scan_engine=outcome.malware_scan_engine,
+        malware_scanned_at=outcome.malware_scanned_at,
+        reviewed_at=datetime.now(timezone.utc),
+    )
+    db.add(rec)
+    await db.flush()
+    await record_audit_event(
+        db,
+        school_id=actor.school_id,
+        actor_user_id=actor.user_id,
+        actor_context=actor.context_type,
+        action="form.attachment_uploaded",
+        target_type="stored_file",
+        target_id=str(rec.id),
+        metadata={
+            "form_id": str(form.id),
+            "student_id": str(body.student_id) if body.student_id else None,
+            "filename": outcome.original_filename,
+        },
+    )
+    await db.commit()
+    return s.FormAttachmentUploadOut(
+        file_id=rec.id,
+        filename=rec.original_filename,
+        size_bytes=rec.size_bytes,
+        scan_status=rec.scan_status,
+        reference=f"stored-file:{rec.id}:{rec.original_filename}",
+    )
+
+
 @router.post("/definitions/{form_id}/submit", response_model=s.FormSubmissionOut)
 async def submit_form(
     form_id: uuid.UUID,
@@ -202,8 +385,6 @@ async def submit_form(
     tenant_db: tuple[AsyncSession, TenantContext] = Depends(get_tenant_db),
 ):
     db, actor = tenant_db
-    if actor.context_type != "guardian":
-        await _require_any(db, actor, "forms.read", "forms.manage", "setup.manage", "students.read")
     row = await service.submit_form(db, actor, form_id, body, idempotency_key=idempotency_key)
     await db.commit()
     return s.FormSubmissionOut(

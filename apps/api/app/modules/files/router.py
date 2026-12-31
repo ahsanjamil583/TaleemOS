@@ -3,7 +3,7 @@ import binascii
 import json
 import uuid
 import zipfile
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
@@ -18,7 +18,7 @@ from app.core.idempotency import (
     store_idempotency_receipt,
 )
 from app.core.outbox import enqueue_outbox_event
-from app.core.policy import has_permission, require_permission
+from app.core.policy import campuses_in_scope, has_permission, require_permission
 from app.core.tenancy import (
     TenantContext,
     get_authenticated_user_id,
@@ -186,7 +186,7 @@ async def get_files_overview_stats(
     all_files = list(
         await session.scalars(
             select(StoredFile)
-            .where(StoredFile.school_id == tenant.school_id, StoredFile.cleanup_status != "cleaned")
+            .where(StoredFile.school_id == tenant.school_id, StoredFile.cleanup_status == "active")
             .order_by(StoredFile.created_at.desc())
         )
     )
@@ -492,7 +492,7 @@ async def list_school_files(
     rows = (
         await session.scalars(
             select(StoredFile)
-            .where(StoredFile.school_id == tenant.school_id, StoredFile.cleanup_status != "cleaned")
+            .where(StoredFile.school_id == tenant.school_id, StoredFile.cleanup_status == "active")
             .order_by(StoredFile.created_at.desc())
             .limit(100)
         )
@@ -532,7 +532,7 @@ async def browse_school_files(
 
     stmt = select(StoredFile).where(
         StoredFile.school_id == tenant.school_id,
-        StoredFile.cleanup_status != "cleaned",
+        StoredFile.cleanup_status == "active",
     )
     if search and search.strip():
         like = f"%{search.strip()}%"
@@ -706,6 +706,12 @@ async def update_school_file_metadata(
     ):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Permission denied")
 
+    if record.cleanup_status != "active":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This file is queued for deletion or has already been removed and cannot be edited.",
+        )
+
     # Never allow downgrading classification of financial evidence
     if body.classification is not None and is_financial_file(record, deps) and body.classification != "financial_evidence":
         raise HTTPException(
@@ -777,6 +783,12 @@ async def archive_school_file(
     ):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Permission denied")
 
+    if record.cleanup_status != "active":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This file is queued for deletion or has already been removed and cannot be archived.",
+        )
+
     if record.archived_at is None:
         record.archived_at = datetime.now(timezone.utc)
         record.archived_by_user_id = tenant.user_id
@@ -822,6 +834,12 @@ async def restore_school_file(
     ):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Permission denied")
 
+    if record.cleanup_status != "active":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This file is queued for deletion or has already been removed and cannot be restored.",
+        )
+
     if record.archived_at is not None:
         record.archived_at = None
         record.archived_by_user_id = None
@@ -849,63 +867,107 @@ async def restore_school_file(
 async def delete_school_file(
     file_id: uuid.UUID,
     request: Request,
-    tenant_db: tuple[AsyncSession, TenantContext] = Depends(get_tenant_db),
+    school_id: uuid.UUID,
+    user_id: uuid.UUID = Depends(get_authenticated_user_id),
 ) -> StoredFileSummary:
-    """Guarded delete: blocks financial evidence and referenced files; uses recoverable cleanup queue."""
-    session, tenant = tenant_db
-    record = await session.scalar(
-        select(StoredFile)
-        .where(StoredFile.school_id == tenant.school_id, StoredFile.id == file_id)
-        .with_for_update()
-    )
-    if record is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File not found")
+    """Guarded two-phase delete: blocks financial/payroll/linked files, commits cleanup job before unlink."""
+    settings = request.app.state.settings
+    session_factory = request.app.state.db_session_factory
+    cleanup_job_id: uuid.UUID | None = None
 
-    deps = await find_file_dependencies(session, tenant.school_id, record.id)
-    scope = await get_actor_file_scope(session, tenant)
-    if not scope["can_manage_files"] or not await can_access_file(
-        session, tenant, record, scope=scope, deps=deps
-    ):
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Permission denied")
+    # Phase 1: Authorize, verify no dependencies, mark pending_cleanup, and enqueue durable job.
+    async with session_factory() as session:
+        async with session.begin():
+            tenant = await resolve_school_membership(
+                session,
+                user_id=user_id,
+                school_id=school_id,
+                context_type=(
+                    request.state.active_context_type
+                    if request.state.active_school_id == school_id
+                    else None
+                ),
+                use_runtime_role=settings.enforce_runtime_role,
+            )
+            record = await session.scalar(
+                select(StoredFile)
+                .where(StoredFile.school_id == tenant.school_id, StoredFile.id == file_id)
+                .with_for_update()
+            )
+            if record is None:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File not found")
 
-    if is_payroll_file(record) or is_financial_file(record, deps):
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Financial and payroll evidence is protected and cannot be deleted.",
-        )
-    if deps:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=f"Cannot delete this file because it is linked to {len(deps)} active school record(s). Archive it instead.",
-        )
+            deps = await find_file_dependencies(session, tenant.school_id, record.id)
+            scope = await get_actor_file_scope(session, tenant)
+            if not scope["can_manage_files"] or not await can_access_file(
+                session, tenant, record, scope=scope, deps=deps
+            ):
+                raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Permission denied")
 
-    if record.cleanup_status == "active":
-        bucket = "approved" if record.scan_status == "approved" else "quarantine"
-        cj = StorageCleanupJob(
-            school_id=tenant.school_id,
-            target_type="stored_file",
-            target_id=record.id,
-            storage_key=record.storage_key,
-            storage_bucket=bucket,
-            status="pending",
-            bytes_expected=max(0, int(record.size_bytes or 0)),
-            requested_by_user_id=tenant.user_id,
-        )
-        session.add(cj)
-        record.cleanup_status = "pending_cleanup"
-        await session.flush()
-        await record_audit_event(
-            session,
-            school_id=tenant.school_id,
-            actor_user_id=tenant.user_id,
-            actor_context=tenant.context_type,
-            action="file.delete_queued",
-            target_type="stored_file",
-            target_id=str(record.id),
-            metadata={"filename": record.display_name or record.original_filename},
-        )
-        await session.refresh(record)
-    return _file_summary(record)
+            if is_payroll_file(record) or is_financial_file(record, deps):
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="Financial and payroll evidence is protected and cannot be deleted.",
+                )
+            if deps:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=f"Cannot delete this file because it is linked to {len(deps)} active school record(s). Archive it instead.",
+                )
+
+            if record.cleanup_status == "active":
+                bucket = "approved" if record.scan_status == "approved" else "quarantine"
+                cj = StorageCleanupJob(
+                    school_id=tenant.school_id,
+                    target_type="stored_file",
+                    target_id=record.id,
+                    storage_key=record.storage_key,
+                    storage_bucket=bucket,
+                    status="pending",
+                    bytes_expected=max(0, int(record.size_bytes or 0)),
+                    requested_by_user_id=tenant.user_id,
+                )
+                session.add(cj)
+                record.cleanup_status = "pending_cleanup"
+                await session.flush()
+                cleanup_job_id = cj.id
+                await record_audit_event(
+                    session,
+                    school_id=tenant.school_id,
+                    actor_user_id=tenant.user_id,
+                    actor_context=tenant.context_type,
+                    action="file.delete_queued",
+                    target_type="stored_file",
+                    target_id=str(record.id),
+                    metadata={"filename": record.display_name or record.original_filename},
+                )
+
+    # Phase 2: Safely unlink physical file in a separate committed transaction.
+    if cleanup_job_id is not None:
+        async with session_factory() as cleanup_db:
+            async with cleanup_db.begin():
+                await set_transaction_school_context(
+                    cleanup_db,
+                    school_id,
+                    use_runtime_role=settings.enforce_runtime_role,
+                )
+                await process_cleanup_jobs_for_school(
+                    cleanup_db,
+                    school_id=school_id,
+                    storage_root=Path(settings.local_storage_root),
+                    job_ids=[cleanup_job_id],
+                )
+
+    async with session_factory() as read_db:
+        async with read_db.begin():
+            await set_transaction_school_context(
+                read_db,
+                school_id,
+                use_runtime_role=settings.enforce_runtime_role,
+            )
+            fresh = await read_db.get(StoredFile, file_id)
+            assert fresh is not None
+            return _file_summary(fresh)
 
 
 @router.get("/files/{file_id}", operation_id="downloadSchoolFile")
@@ -945,10 +1007,10 @@ async def download_school_file(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="File is quarantined or rejected and cannot be downloaded",
         )
-    if record.cleanup_status == "cleaned":
+    if record.cleanup_status != "active":
         raise HTTPException(
             status_code=status.HTTP_410_GONE,
-            detail="This file has already been removed by retention cleanup.",
+            detail="This file is queued for deletion or has already been removed.",
         )
 
     response = file_response(record, request.app.state.settings, inline=inline)
@@ -978,25 +1040,115 @@ async def download_school_file(
     operation_id="listAuditEvents",
 )
 async def list_audit_events(
+    action: str | None = Query(default=None, max_length=100),
+    target_type: str | None = Query(default=None, max_length=64),
+    from_date: date | None = Query(default=None),
+    to_date: date | None = Query(default=None),
+    limit: int = Query(default=100, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
     tenant_db: tuple[AsyncSession, TenantContext] = Depends(get_tenant_db),
 ) -> list[AuditEventSummary]:
     session, tenant = tenant_db
-    if not (
-        await has_permission(session, tenant, "audit.read")
-        or await has_permission(session, tenant, "roles.read")
-        or await has_permission(session, tenant, "roles.manage")
-    ):
+    if not await has_permission(session, tenant, "audit.read"):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Permission denied: audit.read")
 
+    allowed_campuses = await campuses_in_scope(session, tenant, "audit.read")
+    filters = [AuditEvent.school_id == tenant.school_id]
+    if allowed_campuses is not None:
+        filters.append(AuditEvent.scope_campus_id.in_(list(allowed_campuses)))
+    if action and action.strip():
+        filters.append(AuditEvent.action.ilike(f"%{action.strip()}%"))
+    if target_type and target_type.strip():
+        filters.append(AuditEvent.target_type == target_type.strip())
+    if from_date is not None:
+        filters.append(
+            AuditEvent.occurred_at >= datetime(from_date.year, from_date.month, from_date.day, tzinfo=timezone.utc)
+        )
+    if to_date is not None:
+        filters.append(
+            AuditEvent.occurred_at < datetime(to_date.year, to_date.month, to_date.day, tzinfo=timezone.utc) + timedelta(days=1)
+        )
+
     rows = (
-        await session.scalars(
-            select(AuditEvent)
-            .where(AuditEvent.school_id == tenant.school_id)
+        await session.execute(
+            select(AuditEvent, User.full_name)
+            .outerjoin(User, User.id == AuditEvent.actor_user_id)
+            .where(*filters)
             .order_by(AuditEvent.occurred_at.desc())
-            .limit(100)
+            .offset(offset)
+            .limit(limit)
         )
     ).all()
-    return [AuditEventSummary.model_validate(r) for r in rows]
+    items: list[AuditEventSummary] = []
+    for ev, actor_name in rows:
+        item = AuditEventSummary.model_validate(ev)
+        item.actor_name = actor_name
+        items.append(item)
+    return items
+
+
+@router.get(
+    "/audit-events/browse",
+    response_model=AuditEventPage,
+    operation_id="browseAuditEvents",
+)
+async def browse_audit_events(
+    search: str | None = Query(default=None, max_length=120),
+    action: str | None = Query(default=None, max_length=100),
+    target_type: str | None = Query(default=None, max_length=64),
+    from_date: date | None = Query(default=None),
+    to_date: date | None = Query(default=None),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=25, ge=1, le=100),
+    tenant_db: tuple[AsyncSession, TenantContext] = Depends(get_tenant_db),
+) -> AuditEventPage:
+    session, tenant = tenant_db
+    if not await has_permission(session, tenant, "audit.read"):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Permission denied: audit.read")
+
+    allowed_campuses = await campuses_in_scope(session, tenant, "audit.read")
+    filters = [AuditEvent.school_id == tenant.school_id]
+    if allowed_campuses is not None:
+        filters.append(AuditEvent.scope_campus_id.in_(list(allowed_campuses)))
+    if action and action.strip():
+        filters.append(AuditEvent.action.ilike(f"%{action.strip()}%"))
+    if search and search.strip():
+        like = f"%{search.strip()}%"
+        filters.append(
+            or_(
+                AuditEvent.action.ilike(like),
+                AuditEvent.target_type.ilike(like),
+                AuditEvent.reason.ilike(like),
+            )
+        )
+    if target_type and target_type.strip():
+        filters.append(AuditEvent.target_type == target_type.strip())
+    if from_date is not None:
+        filters.append(
+            AuditEvent.occurred_at >= datetime(from_date.year, from_date.month, from_date.day, tzinfo=timezone.utc)
+        )
+    if to_date is not None:
+        filters.append(
+            AuditEvent.occurred_at < datetime(to_date.year, to_date.month, to_date.day, tzinfo=timezone.utc) + timedelta(days=1)
+        )
+
+    total = int(await session.scalar(select(func.count(AuditEvent.id)).where(*filters)) or 0)
+    rows = (
+        await session.execute(
+            select(AuditEvent, User.full_name)
+            .outerjoin(User, User.id == AuditEvent.actor_user_id)
+            .where(*filters)
+            .order_by(AuditEvent.occurred_at.desc())
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        )
+    ).all()
+    items: list[AuditEventSummary] = []
+    for ev, actor_name in rows:
+        item = AuditEventSummary.model_validate(ev)
+        item.actor_name = actor_name
+        items.append(item)
+    return AuditEventPage(items=items, total=total, page=page, page_size=page_size)
 
 
 @router.get(
